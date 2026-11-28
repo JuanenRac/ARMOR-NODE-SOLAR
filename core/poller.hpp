@@ -224,10 +224,10 @@ class Poller {
     last_rx_ms_ = now_ms;
     raw_.add(data, length);
     if (capture_) capture_(false, data, length);
-    if (kind_ == config::Kind::kVoltronic) rx_voltronic(data, length, now_ms);
+    if (driver_) rx_driver(data, length, now_ms);
+    else if (kind_ == config::Kind::kVoltronic) rx_voltronic(data, length, now_ms);
     else if (kind_ == config::Kind::kPylontech) rx_pylontech(data, length, now_ms);
     else if (kind_ == config::Kind::kAnt) rx_ant(data, length, now_ms);
-    else if (driver_) rx_driver(data, length, now_ms);
   }
 
   // A whole reading, if one is ready: the topic and the JSON payload (timestamped with the node's clock, `wall_ms`). False when none is.
@@ -1009,7 +1009,7 @@ class Poller {
   // else gives the cycle up, and the next one starts at the next poll.
   void on_timeout(std::uint64_t now_ms) {
     ++stats_.timeouts;
-    if (kind_ == config::Kind::kPylontech) { settling_ = true; settle_started_ms_ = now_ms; }
+    if (kind_ == config::Kind::kPylontech && !driver_) { settling_ = true; settle_started_ms_ = now_ms; }
     if (step_ == Step::kBat) {
       // a module that did not answer for its cells keeps the ones of its last turn
       const int number = modules_[module_at_].number;
