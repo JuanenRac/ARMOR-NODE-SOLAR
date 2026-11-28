@@ -644,6 +644,7 @@ static void start_mux(const config::Settings& settings) {
     s.enabled = cfg.enabled && (in_profile || usb);
     s.soft = false;
     s.kind = cfg.kind; s.name = cfg.name;
+    s.rs485_frames = cfg.kind == "pylontech" && cfg.dialect == "rs485";
     s.baud = config::effective_baud(cfg);
     s.invert = cfg.invert;
     s.poll_s = config::effective_poll_s(cfg);
@@ -683,6 +684,7 @@ void start(const config::Settings& settings, Publish publish) {
     s.enabled = cfg.enabled;
     s.soft = config::is_soft_port(i);
     s.kind = cfg.kind; s.name = cfg.name;
+    s.rs485_frames = cfg.kind == "pylontech" && cfg.dialect == "rs485";
     s.baud = config::effective_baud(cfg);
     s.rx = cfg.rx; s.tx = cfg.tx; s.de = cfg.de; s.poll_s = config::effective_poll_s(cfg);
     s.invert = cfg.invert;
@@ -761,7 +763,7 @@ std::string start_console(std::size_t index, const std::string& command) {
   if (index >= config::kPortCount) return "no_port";
   Slot& slot = g_slots[index];
   std::lock_guard<std::mutex> guard(slot.lock);
-  if (!slot.status.enabled || slot.status.kind != "pylontech") return "not_pylontech";
+  if (!slot.status.enabled || slot.status.kind != "pylontech" || slot.status.rs485_frames) return "not_pylontech";
   std::string canonical;
   if (!solar::console::allowed(command, canonical)) return "not_allowed";
   if (slot.console.state == "running" || g_probe_port.load() == static_cast<int>(index)) return "busy";
@@ -799,7 +801,7 @@ BatteryPortFacts battery_port_facts(std::size_t index) {
   Slot& slot = g_slots[index];
   std::lock_guard<std::mutex> guard(slot.lock);
   facts = slot.facts;
-  facts.pylontech = slot.status.enabled && slot.status.kind == "pylontech";
+  facts.pylontech = slot.status.enabled && slot.status.kind == "pylontech" && !slot.status.rs485_frames;
   return facts;
 }
 
@@ -808,7 +810,7 @@ std::string start_battery_job(std::size_t index, std::shared_ptr<BatteryJob> job
   if (!job) return "no_port";
   Slot& slot = g_slots[index];
   std::lock_guard<std::mutex> guard(slot.lock);
-  if (!slot.status.enabled || slot.status.kind != "pylontech") return "not_pylontech";
+  if (!slot.status.enabled || slot.status.kind != "pylontech" || slot.status.rs485_frames) return "not_pylontech";
   if (slot.battery_running || slot.battery_job || g_probe_port.load() == static_cast<int>(index)) return "busy";
   slot.battery_job = std::move(job);
   slot.battery_running = true;

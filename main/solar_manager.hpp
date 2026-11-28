@@ -50,6 +50,7 @@ void start(const config::Settings& settings, Publish publish);
 struct PortStatus {
   int number = 0;             // 1 to 10
   bool enabled = false;
+  bool rs485_frames = false;  // a Pylontech port read by RS485 frames: no console, so nothing is typed or written there
   bool soft = false;
   std::string kind, name;
   int baud = 0, rx = -1, tx = -1, de = -1, poll_s = 0;

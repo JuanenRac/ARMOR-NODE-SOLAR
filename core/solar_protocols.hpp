@@ -9,7 +9,9 @@
 
 #include "driver_bms.hpp"
 #include "driver_modbus.hpp"
+#include "driver_pylontech_rs485.hpp"
 #include "driver_vedirect.hpp"
+#include "modbus_table.hpp"
 #include "solar_config.hpp"
 
 namespace armor::solar::protocols {
@@ -44,8 +46,12 @@ constexpr std::array<Protocol, 19> kProtocols{{
     {"jk-rs485", "jk", "", 115200, "battery"},
 }};
 
-// The driver of a binary or stream protocol, or none (the Voltronic, Pylontech and ANT-BMS ports are handled by the poller itself).
+// The driver of a binary or stream protocol, or none (the Voltronic, Pylontech console and ANT-BMS ports are handled by the poller itself). Two dialects are opt-in and not in
+// the shared catalogue yet: a Pylontech stack over RS485 ("rs485") and a charge controller read from a register table ("srne-mppt-table").
 inline std::unique_ptr<drivers::Driver> make_driver(config::Kind kind, std::string_view dialect) {
+  if (kind == config::Kind::kPylontech && dialect == "rs485") return std::make_unique<drivers::PylontechRs485Driver>();
+  if (kind == config::Kind::kModbus && dialect == "srne-mppt-table")
+    return std::make_unique<drivers::ModbusTableDriver>(drivers::kSrneMpptTable, sizeof drivers::kSrneMpptTable / sizeof drivers::kSrneMpptTable[0]);
   if (kind == config::Kind::kModbus)
     return std::make_unique<drivers::ModbusDriver>(dialect == "srne-hybrid" ? drivers::ModbusMap::kSrneHybrid : dialect == "srne-mppt" ? drivers::ModbusMap::kSrneMppt : drivers::ModbusMap::kSmg2);
   if (kind == config::Kind::kDaly) return std::make_unique<drivers::DalyDriver>();

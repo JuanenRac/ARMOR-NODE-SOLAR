@@ -319,7 +319,7 @@ inline bool valid_dialect(Kind kind, const std::string& dialect) {
     return false;
   };
   if (kind == Kind::kVoltronic) return among({"auto", "pi30", "pi00", "revo", "pi17", "pi18", "pi41", "pi34"});
-  if (kind == Kind::kModbus) return among({"auto", "smg2", "srne-hybrid", "srne-mppt"});
+  if (kind == Kind::kModbus) return among({"auto", "smg2", "srne-hybrid", "srne-mppt", "srne-mppt-table"});
   if (kind == Kind::kVedirect) return among({"auto", "monitor", "mppt", "inverter", "monitor-hex"});
   return true;
 }

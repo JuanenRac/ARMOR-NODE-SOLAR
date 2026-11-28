@@ -1294,7 +1294,57 @@ static void test_modbus_table() {
   CHECK(std::fabs(driver.out().status.pv_v - 100.0) < 1e-9 && std::fabs(driver.out().status.pv_a - 2.5) < 1e-9 && driver.out().status.pv_w == 500);
 }
 
+// The RS485 port and the register table, as a Poller drives them: what is asked, what comes out, and that nothing but a reading is ever sent.
+static void test_rs485_port() {
+  using armor::solar::Poller;
+  namespace p = armor::solar::pylontech;
+  Poller poller(armor::config::Kind::kPylontech, "n1", "stack", 10, 0, "rs485");
+  const std::vector<std::uint8_t> first = poller.next_tx(0);
+  CHECK(std::string(first.begin(), first.end()) == p::build_frame(0x20, 2, 0x46, 0x42, "FF"));
+  poller.on_rx(first.data(), first.size(), 5);   // the line echoes the request
+  const std::string values = rs485_real::kUs2000Three;
+  poller.on_rx(reinterpret_cast<const std::uint8_t*>(values.data()), values.size(), 10);
+  const std::vector<std::uint8_t> second = poller.next_tx(20);
+  CHECK(std::string(second.begin(), second.end()) == p::build_frame(0x20, 2, 0x46, 0x92, "02"));
+  const std::string limits = "~20024600B014026EF05AA0022BFDD5C0F915\r";
+  poller.on_rx(reinterpret_cast<const std::uint8_t*>(limits.data()), limits.size(), 30);
+  CHECK(poller.modules().size() == 3 && poller.modules()[2].number == 3 && poller.modules()[0].present);
+  CHECK(poller.modules()[0].cells_v.size() == 15 && poller.modules()[0].max_charge_a > 0 && poller.modules()[0].max_discharge_a > 0);
+  std::string topic, payload;
+  CHECK(poller.take_message(1000, topic, payload) && payload.find("\"max_charge_a\"") != std::string::npos);
+
+  // a silent stack publishes nothing; limits that never come do not lose the values
+  Poller silent(armor::config::Kind::kPylontech, "n1", "stack", 10, 0, "rs485");
+  silent.next_tx(0);
+  silent.next_tx(60000);
+  CHECK(!silent.take_message(1000, topic, payload) && silent.stats().timeouts == 1);
+  Poller half(armor::config::Kind::kPylontech, "n1", "stack", 10, 0, "rs485");
+  half.next_tx(0);
+  half.on_rx(reinterpret_cast<const std::uint8_t*>(values.data()), values.size(), 10);
+  half.next_tx(20);
+  half.next_tx(60000);
+  CHECK(half.take_message(1000, topic, payload) && half.modules().size() == 3);
+
+  Poller table(armor::config::Kind::kModbus, "n1", "mppt", 5, 0, "srne-mppt-table");
+  const std::vector<std::uint8_t> ask = table.next_tx(0);
+  CHECK(ask.size() == 8 && ask[1] == 0x03);
+  const auto reply = [&](std::initializer_list<unsigned> words, std::uint64_t at) {
+    std::vector<std::uint8_t> out{1, 3, static_cast<std::uint8_t>(words.size() * 2)};
+    for (const unsigned w : words) { out.push_back(static_cast<std::uint8_t>(w >> 8)); out.push_back(static_cast<std::uint8_t>(w)); }
+    const std::uint16_t crc = armor::solar::drivers::crc16_modbus(out.data(), out.size());
+    out.push_back(static_cast<std::uint8_t>(crc));
+    out.push_back(static_cast<std::uint8_t>(crc >> 8));
+    table.on_rx(out.data(), out.size(), at);
+  };
+  reply({88, 531, 124}, 10);
+  CHECK(table.next_tx(20).size() == 8);
+  reply({702, 21, 147}, 30);
+  CHECK(table.take_message(1000, topic, payload) && table.status().battery_percent == 88 && table.status().pv_w == 147);
+  CHECK(armor::config::valid_dialect(armor::config::Kind::kModbus, "srne-mppt-table"));
+}
+
 int main() {
+  test_rs485_port();
   test_pylontech_rs485_info();
   test_modbus_table();
   test_pylontech_cells_not_read();
