@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.7.9] - RS485 and register-table reading, off by default, not tested on a board
+
 - **A Pylontech port can be read over RS485** (off by default: the port's protocol variant "RS485 frames"): the analogue values of the whole stack and the master's charge limits, reading only. Battery maintenance and the console are refused on such a port. Checked on a computer with frames captured by others; not tried on a battery or a board.
 - **A Modbus port can read a charge controller from a register table** (off by default: "SRNE MPPT (register table)"). Not tried on a controller.
 - **The web panel shows what the stack and the inverter count:** the stack's own charge, health and recommended limits, and the panel and load energy of the day, month, year and total, each only when the equipment says it.
