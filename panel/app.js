@@ -244,6 +244,7 @@ const PAGES = [
   { id: "network", icon: "⇄", label: "navNetwork", group: "navNetwork" },
   { id: "wifi", icon: "◌", label: "navWifi", group: "navNetwork" },
   { id: "broker", icon: "⌁", label: "navBroker", group: "navNetwork" },
+  { id: "setup", icon: "⚙", label: "navSetup", group: "navSetup" },
   { id: "users", icon: "☺", label: "navUsers", group: "navSystem" },
   { id: "update", icon: "⟳", label: "navUpdate", group: "navSystem" },
   { id: "help", icon: "?", label: "navHelp", group: "navSystem" },
@@ -347,7 +348,12 @@ function networkPage() {
     card(t("webTitle"), field("webMode", "web.mode", { type: "select", options: [["both", t("webBoth")], ["https", t("webHttps")], ["http", t("webHttp")]] }),
       field("adminSources", "web.admin_sources", { hint: t("adminSourcesHint") }),
       S.status && S.status.web ? el("p", { class: "muted" }, t(S.status.web.https ? "webRunning" : "webNotRunning")) : null,
-      S.status && S.status.web && S.status.web.cert_sha256 ? el("p", { class: "muted mono" }, t("webFingerprint") + ": " + S.status.web.cert_sha256) : null, note(t("webNote"), "info")),
+      S.status && S.status.web && S.status.web.cert_sha256 ? el("p", { class: "muted mono" }, t("webFingerprint") + ": " + S.status.web.cert_sha256) : null, note(t("webNote"), "info")));
+}
+
+function setupPage() {
+  const cfg = S.cfg;
+  return el("div", { class: "grid wide" },
     card(t("clockTitle"),
       field("timeZone", "time.zone", { type: "select", options: TIME_ZONES.some(z => z[0] === S.cfg.time.zone) ? TIME_ZONES.map(z => z) : [[S.cfg.time.zone, S.cfg.time.zone]].concat(TIME_ZONES) }),
       field("ntpEnabled", "time.ntp_enabled", { type: "checkbox", rerender: true }),
@@ -1372,6 +1378,7 @@ function render(full = true) {
   let content;
   switch (S.page) {
     case "network": content = networkPage(); break;
+    case "setup": content = setupPage(); break;
     case "wifi": content = wifiPage(); break;
     case "broker": content = brokerPage(); break;
     case "ports": content = portsPage(); break;
