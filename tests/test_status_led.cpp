@@ -92,7 +92,7 @@ static void setting() {
   CHECK(refused(R"({"status_led":{"enabled":true,"pin":22}})", "status_led.pin"));      // a pin the chip does not have
   CHECK(refused(R"({"status_led":{"enabled":true,"pin":33}})", "status_led.pin"));      // the PSRAM
   // the pin of a port is not the LED's
-  CHECK(refused(R"({"ports":[{"enabled":true,"kind":"pylontech","name":"b","rx":4,"tx":48}],"status_led":{"enabled":true}})", "status_led.pin"));
+  CHECK(refused(R"({"ports":[{"enabled":true,"kind":"pylontech","name":"b","rx":4,"tx":48}],"status_led":{"enabled":true}})", "ports.0.tx"));   // the later claimant is the one refused
   // off, a pin that would conflict is not looked at
   CHECK(config::load(R"({"ports":[{"enabled":true,"kind":"pylontech","name":"b","rx":4,"tx":48}],"status_led":{"enabled":false}})", base, out, problems));
 }
