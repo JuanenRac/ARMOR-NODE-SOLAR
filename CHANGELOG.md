@@ -4,9 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.8.0.0] - Status LED, Configuration page and the USB inverter as its own card, not tried on a board
+
 - **The inverter on the USB socket is shown apart from the serial ports:** it no longer asks for a port number, pins, speed or polarity. Turning it on picks by itself the last free one of the ten slots where the node keeps its settings (named `inverter-usb`) and shows it in its own card, "Inverter on the USB socket", above the serial ports, which are listed without it. The hint now says that the USB interface of many inverters is powered by the host, so the 5 V of the cable must reach it. In the eight languages.
 - **The panel has a Configuration page:** the Network page keeps what is the network (the address of the cable, the name of the node and the secure access) and the clock, Bluetooth, automatic restart, security, battery writing and the backup of the settings moved to a page of their own, Configuration, in its own group of the menu. In the eight languages.
-
 - **The RGB LED of the ESP32-S3 board can be a status light** (off by default: `status_led.enabled`; GPIO 48 on the s3-wifi board, `status_led.pin` to change it, `status_led.brightness` 1 to 100 percent, 10 by default): green when every port that is switched on reads well, yellow when none has answered yet, orange when some do not answer, amber and blinking without a network, red and blinking (twice a second at most) while the node raises an alert, blue while it starts. Driven through the RMT peripheral; checked on a computer for the colours and the setting; not tried on a board.
 
 ## [0.7.9] - RS485 and register-table reading, off by default, not tested on a board
