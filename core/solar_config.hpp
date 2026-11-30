@@ -212,6 +212,14 @@ struct UsbHost {
 // Whether port `index` (0 to 9) is the one read through the USB.
 inline bool on_usb(const UsbHost& usb, std::size_t index) { return usb.enabled && usb.port == static_cast<int>(index) + 1; }
 
+// The RGB LED of the board as a status light (core/status_led.hpp): green all well, yellow or orange a port does not read, red blinking an alert, amber blinking no network. OFF unless the owner turns it on.
+// `pin` is the data pin of the WS2812: GPIO 48 on the s3-wifi board (its on-board LED); the s3-eth board has none (-1) and an owner who fits one names its pin. `brightness` is a percent.
+struct StatusLed {
+  bool enabled = false;
+  int pin = board::kHasEthernet ? -1 : 48;
+  int brightness = 10;
+};
+
 struct Settings {
   std::string node_id;
   std::string node_name;
@@ -265,6 +273,7 @@ struct Settings {
   SummarySettings summary;
   CellLimits cell_limits;
   UsbHost usb;
+  StatusLed status_led;
 };
 
 struct Problem {
@@ -619,6 +628,11 @@ inline void read_settings(const json::Value& document, Settings& s, Problems& pr
     read_text(*usb, "vid", s.usb.vid, 4, "usb_host.vid", problems);
     read_text(*usb, "pid", s.usb.pid, 4, "usb_host.pid", problems);
   }
+  if (const json::Value* led = document.get("status_led"); led != nullptr && led->is_object()) {
+    read_bool(*led, "enabled", s.status_led.enabled, "status_led.enabled", problems);
+    read_int(*led, "pin", s.status_led.pin, -1, board::kLastGpio, "status_led.pin", problems);
+    read_int(*led, "brightness", s.status_led.brightness, 1, 100, "status_led.brightness", problems);
+  }
   if (const json::Value* capture = document.get("capture"); capture != nullptr && capture->is_object()) {
     read_bool(*capture, "enabled", s.capture_enabled, "capture.enabled", problems);
     read_int(*capture, "frames", s.capture_frames, framecap::kMinFrames, framecap::kMaxFrames, "capture.frames", problems);
@@ -814,6 +828,9 @@ inline Problems validate(const Settings& s) {
     if (s.leds.led9 >= 0) claim(s.leds.led9, "leds", "leds.led9");
     if (s.leds.led10 >= 0) claim(s.leds.led10, "leds", "leds.led10");
   }
+  if (s.status_led.enabled) {
+    if (s.status_led.pin < 0) bad(problems, "status_led.pin", "required"); else claim(s.status_led.pin, "status_led", "status_led.pin");
+  }
   if (s.summary.temperature_low_c >= s.summary.temperature_high_c) bad(problems, "summary.temperature_low_c", "range");
   // the limits keep their order: an alarm is never inside the warning it follows
   const CellLimits& l = s.cell_limits;
@@ -921,6 +938,7 @@ inline std::string to_json(const Settings& s, bool secrets) {
   w.key("system").begin_object().field("auto_restart_hours", s.auto_restart_hours).field("login_limit_per_minute", s.login_limit_per_minute).field("web_recovery", s.web_recovery).field("web_recovery_after_s", s.web_recovery_after_s).end_object();
   w.key("security").begin_object().field("seal_secrets", s.seal_secrets).field("ota_check_board", s.ota_check_board).field("ota_require_board_mark", s.ota_require_board_mark).field("control_require_sig", s.control_require_sig).field("ota_invalidate_rejected", s.ota_invalidate_rejected).end_object();
   w.key("usb_host").begin_object().field("enabled", s.usb.enabled).field("port", s.usb.port).field("vid", s.usb.vid).field("pid", s.usb.pid).end_object();
+  w.key("status_led").begin_object().field("enabled", s.status_led.enabled).field("pin", s.status_led.pin).field("brightness", s.status_led.brightness).end_object();
   w.key("capture").begin_object().field("enabled", s.capture_enabled).field("frames", s.capture_frames).end_object();
   w.key("cell_limits").begin_object().field("low_alarm_mv", s.cell_limits.low_alarm_mv).field("low_warn_mv", s.cell_limits.low_warn_mv).field("high_warn_mv", s.cell_limits.high_warn_mv)
       .field("high_alarm_mv", s.cell_limits.high_alarm_mv).field("delta_warn_mv", s.cell_limits.delta_warn_mv).field("delta_bad_mv", s.cell_limits.delta_bad_mv)

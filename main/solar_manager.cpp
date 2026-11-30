@@ -31,6 +31,8 @@ extern "C" {
 #include "mqtt_link.hpp"
 #include "mux_board.hpp"
 #include "port_leds_hw.hpp"
+#include "network.hpp"
+#include "status_led_hw.hpp"
 #include "psram_mem.hpp"
 #include "psram_new.hpp"
 #include "uart_ports.hpp"
@@ -105,6 +107,12 @@ void summary_tick(std::uint64_t now_ms) {
     }
   }
   for (std::size_t port = 0; port < lit.size(); ++port) leds::alert(port, lit[port]);
+  {
+    bool any = false;
+    for (bool on : lit) any = any || on;
+    statusled_hw::alert(any);
+    statusled_hw::network(network::has_ip());
+  }
   if (!topic.empty() && g_publish) g_publish(topic, payload);
 }
 
@@ -313,6 +321,7 @@ void fill(Slot& slot, const solar::Poller& poller, std::uint32_t overruns, std::
     s.slave_module = poller.slave_module();
     s.state = poller.state(now);
     s.error = stats.last_error;
+    if (!cause.empty()) statusled_hw::port_result(slot.index, false); else if (stats.readings > 0) statusled_hw::port_result(slot.index, true);
     s.detail = poller.detail();
     s.bytes_rx = stats.bytes_rx; s.bytes_tx = stats.bytes_tx; s.replies_ok = stats.replies_ok; s.replies_bad = stats.replies_bad; s.timeouts = stats.timeouts; s.readings = stats.readings;
     s.overruns = overruns;
@@ -604,8 +613,8 @@ void group_task(void* argument) {
     solar::MuxTurn turn = group->step(*line, clock, 20);
     if (group->write_failures() != reported_failures) { reported_failures = group->write_failures(); ESP_LOGW(kTag, "group %c: a request could not be sent", static_cast<char>('A' + job.group)); }
     if (turn.reading && g_publish) g_publish(turn.topic, turn.payload);
-    if (turn.reading) leds::good(turn.port);
-    if (turn.ended && turn.failed) leds::bad(turn.port);
+    if (turn.reading) { leds::good(turn.port); statusled_hw::port_result(turn.port, true); }
+    if (turn.ended && turn.failed) { leds::bad(turn.port); statusled_hw::port_result(turn.port, false); }
     if (turn.reading && turn.active) summary_note(*group->members()[turn.member].poller, turn.port, uptime_ms());
     summary_tick(uptime_ms());
     if (!turn.active) continue;
@@ -654,6 +663,7 @@ static void start_mux(const config::Settings& settings) {
     if (s.enabled) g_groups[where.group].ports.push_back(i);
   }
   leds::start(settings.leds, settings);
+  if (statusled_hw::start(settings.status_led)) statusled_hw::ports_enabled(settings);
   for (std::size_t g = 0; g < config::kMuxGroups; ++g) {
     if (g_groups[g].ports.empty()) continue;
     xTaskCreate(group_task, (std::string("mux-") + static_cast<char>('A' + g)).c_str(), 8192, &g_groups[g], 5, nullptr);

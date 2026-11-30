@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The RGB LED of the ESP32-S3 board can be a status light** (off by default: `status_led.enabled`; GPIO 48 on the s3-wifi board, `status_led.pin` to change it, `status_led.brightness` 1 to 100 percent, 10 by default): green when every port that is switched on reads well, yellow when none has answered yet, orange when some do not answer, amber and blinking without a network, red and blinking (twice a second at most) while the node raises an alert, blue while it starts. Driven through the RMT peripheral; checked on a computer for the colours and the setting; not tried on a board.
+
 ## [0.7.9] - RS485 and register-table reading, off by default, not tested on a board
 
 - **A Pylontech port can be read over RS485** (off by default: the port's protocol variant "RS485 frames"): the analogue values of the whole stack and the master's charge limits, reading only. Battery maintenance and the console are refused on such a port. Checked on a computer with frames captured by others; not tried on a battery or a board.
