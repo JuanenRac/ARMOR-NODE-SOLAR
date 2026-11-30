@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The shared firmware base follows the contract:** the wire check of the messages knows `cells_balancing` of a solar battery module (the file `core/armor_wire.hpp` and `firmware_base.lock` are written by `sync_firmware_base.py` of ARMOR-COMMON).
+
 ## [0.8.0.0] - Status LED, Configuration page and the USB inverter as its own card, not tried on a board
 
 - **The inverter on the USB socket is shown apart from the serial ports:** it no longer asks for a port number, pins, speed or polarity. Turning it on picks by itself the last free one of the ten slots where the node keeps its settings (named `inverter-usb`) and shows it in its own card, "Inverter on the USB socket", above the serial ports, which are listed without it. The hint now says that the USB interface of many inverters is powered by the host, so the 5 V of the cable must reach it. In the eight languages.
