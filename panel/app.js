@@ -94,7 +94,7 @@ function field(labelKey, path, options = {}) {
   const disabled = !isAdmin() || options.disabled;
   let input;
   if (options.type === "checkbox") {
-    input = el("input", { type: "checkbox", checked: !!current, disabled, onchange: e => { setValue(path, e.target.checked); if (options.rerender) render(); } });
+    input = el("input", { type: "checkbox", checked: !!current, disabled, onchange: e => { setValue(path, e.target.checked); if (options.after) options.after(e.target.checked); if (options.rerender) render(); } });
     return el("label", { class: "check", tip: labelKey }, input, t(labelKey), problem ? el("span", { class: "err" }, problemText(problem)) : null);
   }
   if (options.type === "select") {
@@ -730,16 +730,35 @@ function pairMismatch(index) {
   return (ttl(a) && rs232(b)) || (rs232(a) && ttl(b)) ? other + 1 : 0;
 }
 
+// The USB inverter keeps its settings in one of the ten slots of the node; the panel picks that slot by itself (the last free one) and shows it apart from the serial ports.
+const usbSlot = () => { const usb = S.cfg && S.cfg.usb_host; return usb && usb.enabled && usb.port >= 1 && usb.port <= 10 ? usb.port - 1 : -1; };
+function usbToggled(on) {
+  const usb = S.cfg.usb_host;
+  if (on) {
+    let slot = S.cfg.ports.findIndex((p, i) => i === usb.port - 1 && p.enabled && p.kind === "voltronic");
+    if (slot < 0) slot = [9, 8, 7, 6, 5, 4, 3, 2, 1, 0].find(i => !S.cfg.ports[i].enabled);
+    if (slot === undefined) return;
+    const port = S.cfg.ports[slot];
+    if (!port.enabled) { port.enabled = true; port.kind = "voltronic"; port.name = "inverter-usb"; port.rx = -1; port.tx = -1; port.de = -1; }
+    usb.port = slot + 1;
+  } else {
+    const port = S.cfg.ports[usb.port - 1];
+    if (port && port.name === "inverter-usb") port.enabled = false;
+  }
+  refreshBar();
+}
+
 function portCard(index) {
+  const isUsb = index === usbSlot();
   const mux = S.cfg.profile === "mux", slot = mux ? muxSlotOf(index) : null;
   const cfg = S.cfg.ports[index], base = "ports." + index + ".", soft = !mux && index >= 3, st = portStatus(index), kind = kindOf(cfg.kind);
   const bauds = soft ? SOFT_BAUDS : HARDWARE_BAUDS;
   const kindChanged = value => { if (!cfg.name || /^port\d$/.test(cfg.name)) setValue(base + "name", (value === "voltronic" || value === "modbus" ? "inverter" : value === "raw" ? "monitor" : value === "vedirect" ? "victron" : "battery") + "-" + (index + 1)); };
-  return el("section", { class: "card" }, el("h2", {}, t("portN", index + 1), " · " + (mux ? t("portGroup", "ABC"[slot.group], slot.channel + 1) : t(soft ? "portEmulated" : "portHardware")), cfg.enabled ? " · " + t(kind[1]).split(" (")[0] : ""),
+  return el("section", { class: "card" }, el("h2", {}, isUsb ? t("usbInverterTitle") : t("portN", index + 1), isUsb ? "" : " · " + (mux ? t("portGroup", "ABC"[slot.group], slot.channel + 1) : t(soft ? "portEmulated" : "portHardware")), cfg.enabled ? " · " + t(kind[1]).split(" (")[0] : ""),
     field("portEnabled", base + "enabled", { type: "checkbox", rerender: true }),
     cfg.enabled && pairMismatch(index) ? note(t("pairMismatch", index + 1, pairMismatch(index)), "") : null,
     cfg.enabled ? [
-      el("div", { class: "row" },
+      isUsb ? null : el("div", { class: "row" },
         field("equipment", base + "kind", { type: "select", rerender: true, after: kindChanged, groups: KIND_GROUPS.map(([title, ids]) => [t(title), ids.map(id => [id, t(kindOf(id)[1])])]) }),
         field("baudRate", base + "baud", { type: "select", number: true, options: [[0, t("baudKind", kind[2])]].concat(bauds.map(b => [b, String(b)])) })),
       cfg.kind === "pylontech" ? el("p", { class: "hint" }, t("pylontechBaudHint")) : null,
@@ -753,7 +772,7 @@ function portCard(index) {
         cfg.kind === "vedirect" ? field("dialectLabel", base + "dialect", { type: "select", options: [["auto", t("dialectAuto")], ["monitor", "BMV / SmartShunt"], ["monitor-hex", "BMV / SmartShunt (HEX)"], ["inverter", "Phoenix inverter"], ["mppt", "SmartSolar MPPT"]], hint: t("vedirectHint") }) : null,
         cfg.kind === "voltronic" && (cfg.dialect === "auto" || cfg.dialect === "pi30") ? field("parallelLabel", base + "parallel", { type: "number", min: 0, max: 10, hint: t("parallelHint") }) : null),
       cfg.kind === "voltronic" && (cfg.dialect === "auto" || cfg.dialect === "pi30") ? [field("pv2Label", base + "pv2", { type: "checkbox" }), el("p", { class: "hint" }, t("pv2Hint"))] : null,
-      mux ? [field("invertLabel", base + "invert", { type: "checkbox" }), el("p", { class: "hint" }, t("invertHint"))]
+      isUsb ? null : mux ? [field("invertLabel", base + "invert", { type: "checkbox" }), el("p", { class: "hint" }, t("invertHint"))]
         : [el("div", { class: "row" }, field("rxPin", base + "rx", { type: "select", number: true, options: pinOptions(cfg.rx, false, base + "rx") }),
           field("txPin", base + "tx", { type: "select", number: true, options: pinOptions(cfg.tx, true, base + "tx") }),
           field("dePin", base + "de", { type: "select", number: true, options: pinOptions(cfg.de, true, base + "de"), hint: t("dePinHint") })),
@@ -803,15 +822,15 @@ function limitsCard() {
 function usbCard() {
   const usb = S.cfg.usb_host;
   if (!usb || (S.status && S.status.network && S.status.network.board === "s3-eth")) return null;
-  return card(t("usbTitle"), note(t("usbWarn")), field("usbEnabled", "usb_host.enabled", { type: "checkbox", rerender: true }),
-    usb.enabled ? el("div", { class: "row" }, field("usbPort", "usb_host.port", { type: "select", number: true, options: Array.from({ length: 10 }, (_, i) => [i + 1, t("portN", i + 1)]) }),
+  return card(t("usbTitle"), note(t("usbWarn")), field("usbEnabled", "usb_host.enabled", { type: "checkbox", rerender: true, after: usbToggled }),
+    usb.enabled ? el("div", { class: "row" },
       field("usbVid", "usb_host.vid", { max: 4, placeholder: "0665" }), field("usbPid", "usb_host.pid", { max: 4, placeholder: "5161" })) : null,
     el("p", { class: "hint" }, t("usbHint")), el("p", { class: "hint" }, t("usbRecover")));
 }
 
 function portsPage() {
-  return el("div", {}, note(t("portsWarn")), el("p", { class: "muted" }, t("portsIntro")), note(t("portsRestart"), "info"), captureCard(), limitsCard(), usbCard(),
-    el("div", { class: "grid wide" }, [boardCard()].concat(Array.from({ length: S.cfg.profile === "mux" ? Math.min(10, muxPortCount()) : 10 }, (_, i) => i).map(portCard))));
+  return el("div", {}, note(t("portsWarn")), el("p", { class: "muted" }, t("portsIntro")), note(t("portsRestart"), "info"), captureCard(), limitsCard(), usbCard(), usbSlot() >= 0 ? el("div", { class: "grid wide" }, portCard(usbSlot())) : null,
+    el("div", { class: "grid wide" }, [boardCard()].concat(Array.from({ length: S.cfg.profile === "mux" ? Math.min(10, muxPortCount()) : 10 }, (_, i) => i).filter(i => i !== usbSlot()).map(portCard))));
 }
 
 // ---- the readings page --------------------------------------------------------------------------------------------------------------
