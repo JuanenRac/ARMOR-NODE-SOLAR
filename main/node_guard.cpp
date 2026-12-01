@@ -17,8 +17,10 @@ extern "C" {
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 }
+#include "battery_maintenance.hpp"
 #include "core/boot_report.hpp"
 #include "core/node_health.hpp"
+#include "core/restart_hold.hpp"
 #include "node_control.hpp"
 #include "node_diag.hpp"
 #include "node_health.hpp"
@@ -55,6 +57,8 @@ std::atomic<bool> g_broker_in_use{false};
 std::atomic<bool> g_broker_connected{false};
 std::atomic<std::uint64_t> g_last_publish_ms{0};
 std::atomic<bool> g_writing_firmware{false};
+std::atomic<bool> g_battery_busy{false};   // an operation on a battery is under way (looked at by the guard task)
+std::atomic<unsigned> g_oom_waits{0};      // how many times a failed allocation has waited for it
 
 std::uint64_t now_ms() { return static_cast<std::uint64_t>(esp_timer_get_time()) / 1000ULL; }
 std::uint32_t uptime_s() { return static_cast<std::uint32_t>(static_cast<std::uint64_t>(esp_timer_get_time()) / 1000000ULL); }
@@ -94,6 +98,8 @@ void load_ledger() {
 // node restarts at once. When it must not (an image is being written, a second one within a minute, the limit of restarts is used up) it aborts, as it would without this handler: a loop of them
 // stays visible.
 void out_of_memory() {
+  // While a battery is being written, give the other tasks a moment to free memory and let `new` try again (returning from this handler does that): a restart would cut the battery's update. Bounded.
+  if (g_battery_busy.load() && g_oom_waits.fetch_add(1) < restarthold::kOomWaits) { vTaskDelay(pdMS_TO_TICKS(restarthold::kOomWaitMs)); return; }
   static std::atomic<bool> inside{false};
   if (inside.exchange(true)) std::abort();
   const std::uint32_t up = uptime_s();
@@ -130,6 +136,8 @@ void guard_task(void*) {
   std::uint64_t degraded_at_ms = 0;
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(kLookEveryMs));
+    g_battery_busy = maintenance::busy();
+    if (!g_battery_busy.load()) g_oom_waits = 0;
     const membudget::Snapshot memory = memory::snapshot();
     const std::uint64_t now = now_ms();
 

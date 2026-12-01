@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A restart no longer cuts an operation on a battery:** every scheduled restart (an update from GitHub, the server's order, the node's own guard, the panel) waits until the operation ends (an hour at most), a failed allocation waits and tries again first, and no operation can be started while a firmware is being written or a restart is a minute away. New host test; not tried on a board or against a battery.
+- **A serial converter unplugged while it was being opened is no longer lost** (the port stayed on a dead device until a restart). Not tried on a board.
 - **A request body sent drop by drop no longer keeps the panel mute:** besides the fifteen seconds without a byte, the whole body now has 20 s plus 1 s per KB. Not tried on a board.
 - **Rescue network on a house network that uses 192.168.4.x:** a gateway at `192.168.4.1` is no longer pinged while the rescue network is open (the node holds that address there, answered itself and closed the network in under a minute), and a house network wider than /24 that covers `192.168.4.x` no longer gets past `web.admin_sources` while it is open.
 - **The card of the USB inverter says more about what it cannot read:** a device that is not taken is shown with its device and interface class next to its VID:PID, a HID device that is not the VID:PID set says so (it used to be called neither HID nor serial converter), and so does a HID device that could not be opened; the help of the panel explains it, in eight languages. New host test; not tried on a board.

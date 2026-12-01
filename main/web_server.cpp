@@ -5,6 +5,7 @@
 // JSON. Errors are short codes ({"error":"invalid"}), never sentences: the panel translates them into the eight languages.
 // The panel itself (index.html, app.js, style.css) is embedded compressed in the firmware, so an update of the firmware updates it too.
 #include "web_server.hpp"
+#include "core/restart_hold.hpp"
 #include "web_recovery.hpp"
 #include "node_diag.hpp"
 #include "node_guard.hpp"
@@ -1340,7 +1341,19 @@ void register_handlers(httpd_handle_t server, bool redirect_only) {
   }
 }
 
-void restart_now(void*) { network::disconnect_before_restart(); esp_restart(); }
+restarthold::Hold g_restart_hold;              // only the restart timer's callback touches it
+std::atomic<std::uint64_t> g_restart_due_ms{0};  // when the scheduled restart is due (0: none)
+
+// The one door of every scheduled restart (the panel, the server's order, the update, the guard): while an operation on a battery is under way it is asked again later.
+void restart_now(void*) {
+  if (!g_restart_hold.may_restart(maintenance::busy(), static_cast<std::uint64_t>(esp_timer_get_time()) / 1000ULL)) {
+    ESP_LOGW(kTag, "the restart waits: an operation on a battery is under way");
+    restart_after(restarthold::kRetryMs);
+    return;
+  }
+  network::disconnect_before_restart();
+  esp_restart();
+}
 }  // namespace
 
 void restart_after(unsigned delay_ms) {
@@ -1354,8 +1367,11 @@ void restart_after(unsigned delay_ms) {
     if (esp_timer_create(&args, &timer) != ESP_OK) { esp_restart(); return; }
   }
   esp_timer_stop(timer);
+  g_restart_due_ms = static_cast<std::uint64_t>(esp_timer_get_time()) / 1000ULL + delay_ms;
   esp_timer_start_once(timer, static_cast<std::uint64_t>(delay_ms) * 1000ULL);
 }
+
+bool restart_imminent() { return restarthold::imminent(g_restart_due_ms.load(), static_cast<std::uint64_t>(esp_timer_get_time()) / 1000ULL); }
 
 bool long_request_running() { return g_long_requests.load() > 0; }
 

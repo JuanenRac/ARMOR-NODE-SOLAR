@@ -29,11 +29,13 @@ extern "C" {
 #include "core/battery_stage.hpp"
 #include "core/json.hpp"
 #include "entropy.hpp"
+#include "github_update.hpp"
 #include "mqtt_link.hpp"
 #include "node_control.hpp"
 #include "node_store.hpp"
 #include "psram_new.hpp"
 #include "solar_manager.hpp"
+#include "web_server.hpp"
 
 namespace armor::maintenance {
 namespace {
@@ -327,7 +329,11 @@ void arm_resume(const Context& ctx, const std::string& typed, const json::Value&
   say(r);
 }
 
+// A firmware being written or a restart about to happen would cut what is started now.
+bool node_about_to_restart() { return github_update::writing() || web::restart_imminent(); }
+
 void arm(const Context& ctx, bat::Op op, const json::Value& in) {
+  if (node_about_to_restart()) { reject(ctx, bat::refusal::kBusy); return; }
   const std::string typed = in.string_or("serial", "");
   const json::Value params = params_of(in);
   if (needs_clock(op) && !mqtt_link::clock_is_set()) { reject(ctx, bat::refusal::kClockNotSet); return; }
@@ -405,6 +411,7 @@ void arm(const Context& ctx, bat::Op op, const json::Value& in) {
 // ---- execute: the token and the same operation ----------------------------------------------------------------------------------------------
 
 void execute(const Context& ctx, bat::Op op, const json::Value& in) {
+  if (node_about_to_restart()) { reject(ctx, bat::refusal::kBusy); return; }
   const std::string typed = in.string_or("serial", ""), token = in.string_or("token", "");
   const json::Value params = params_of(in);
   bat::Armed armed;
@@ -573,7 +580,7 @@ std::string arm_from_panel(const std::string& user, const std::string& session, 
   {
     std::lock_guard<std::mutex> guard(g_lock);
     if (!g_enabled || g_ready == nullptr) return "battery_write_disabled";
-    if (g_guard.busy(port)) return bat::refusal::kBusy;
+    if (g_guard.busy(port) || node_about_to_restart()) return bat::refusal::kBusy;
     if (op == bat::Op::kFirmwareUpdate) {
       // the image's figures are the node's own, never values from the browser
       g_stage.expire(uptime_ms());
