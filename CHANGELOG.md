@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A request body sent drop by drop no longer keeps the panel mute:** besides the fifteen seconds without a byte, the whole body now has 20 s plus 1 s per KB. Not tried on a board.
 - **Rescue network on a house network that uses 192.168.4.x:** a gateway at `192.168.4.1` is no longer pinged while the rescue network is open (the node holds that address there, answered itself and closed the network in under a minute), and a house network wider than /24 that covers `192.168.4.x` no longer gets past `web.admin_sources` while it is open.
 - **The card of the USB inverter says more about what it cannot read:** a device that is not taken is shown with its device and interface class next to its VID:PID, a HID device that is not the VID:PID set says so (it used to be called neither HID nor serial converter), and so does a HID device that could not be opened; the help of the panel explains it, in eight languages. New host test; not tried on a board.
 - **The status LED turns violet while a firmware is written** (an installation from GitHub, an upload from the panel or a copy of the running slot): the colour was described but the LED was never told. Not tried on a board.
