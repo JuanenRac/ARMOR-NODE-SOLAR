@@ -781,6 +781,9 @@ function portCard(index) {
         cfg.kind === "vedirect" ? field("dialectLabel", base + "dialect", { type: "select", options: [["auto", t("dialectAuto")], ["monitor", "BMV / SmartShunt"], ["monitor-hex", "BMV / SmartShunt (HEX)"], ["inverter", "Phoenix inverter"], ["mppt", "SmartSolar MPPT"]], hint: t("vedirectHint") }) : null,
         cfg.kind === "voltronic" && (cfg.dialect === "auto" || cfg.dialect === "pi30") ? field("parallelLabel", base + "parallel", { type: "number", min: 0, max: 10, hint: t("parallelHint") }) : null),
       cfg.kind === "voltronic" && (cfg.dialect === "auto" || cfg.dialect === "pi30") ? [field("pv2Label", base + "pv2", { type: "checkbox" }), el("p", { class: "hint" }, t("pv2Hint"))] : null,
+      cfg.kind === "voltronic" || cfg.kind === "modbus" || (cfg.kind === "vedirect" && cfg.dialect !== "monitor" && cfg.dialect !== "monitor-hex") ? [el("div", { class: "row" },
+        field("calCurrentLabel", base + "current_factor", { type: "number", min: 0.5, max: 2, step: 0.01 }),
+        field("calPowerLabel", base + "power_factor", { type: "number", min: 0.5, max: 2, step: 0.01 })), el("p", { class: "hint" }, t("calHint"))] : null,
       isUsb ? null : mux ? [field("invertLabel", base + "invert", { type: "checkbox" }), el("p", { class: "hint" }, t("invertHint"))]
         : [el("div", { class: "row" }, field("rxPin", base + "rx", { type: "select", number: true, options: pinOptions(cfg.rx, false, base + "rx") }),
           field("txPin", base + "tx", { type: "select", number: true, options: pinOptions(cfg.tx, true, base + "tx") }),

@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "board_s3.hpp"
+#include "calibration.hpp"
 #include "admin_sources.hpp"
 #include "web_recovery.hpp"
 #include "command_sig.hpp"
@@ -148,6 +149,9 @@ struct PortConfig {
   int cells_per_cycle = 0;        // Pylontech: the cells of this many modules per cycle, in rotation (0: every module every cycle); the others keep their last cells
   bool pv2 = false;               // inverter (standard dialect): also ask the second PV input (QPIGS2)
   int parallel = 0;               // inverter (standard dialect): also ask this many units of a parallel system (QPGS0 to QPGS<n-1>); 0: none
+  // Inverter: correction of the readings against an external meter, applied once on the node (core/calibration.hpp). 1.0 changes nothing; 0.5 to 2.0, two decimals.
+  double current_factor = 1.0;    // multiplies the battery and PV currents
+  double power_factor = 1.0;      // multiplies the output and PV power
 };
 
 // One group of the mux profile: a hardware UART (TX, RX) in front of which a 74HC4052 chooses the port with two select pins.
@@ -445,6 +449,14 @@ inline void read_int(const json::Value& parent, const char* name, int& target, l
   if (value < lowest || value > highest) { bad(problems, path, "range"); return; }
   target = static_cast<int>(value);
 }
+// A calibration factor: absent keeps the stored one (an older document has none), a number outside 0.5 to 2.0 is refused, the rest is kept with two decimals.
+inline void read_factor(const json::Value& parent, const char* name, double& target, const std::string& path, Problems& problems) {
+  const json::Value* member = parent.get(name);
+  if (member == nullptr) return;
+  if (!member->is_number()) { bad(problems, path, "invalid"); return; }
+  if (!solar::calibration::valid_factor(member->number)) { bad(problems, path, "range"); return; }
+  target = solar::calibration::rounded(member->number);
+}
 }  // namespace detail
 
 // Applies the members present in `document` on top of `settings`; whatever the document omits stays as it was. The result is checked
@@ -577,6 +589,8 @@ inline void read_settings(const json::Value& document, Settings& s, Problems& pr
       read_int(item, "cells_per_cycle", port.cells_per_cycle, 0, 8, base + "cells_per_cycle", problems);
       read_bool(item, "pv2", port.pv2, base + "pv2", problems);
       read_int(item, "parallel", port.parallel, 0, 10, base + "parallel", problems);
+      read_factor(item, "current_factor", port.current_factor, base + "current_factor", problems);
+      read_factor(item, "power_factor", port.power_factor, base + "power_factor", problems);
     }
   }
   read_text(document, "profile", s.profile, 8, "profile", problems);
@@ -903,6 +917,9 @@ inline Problems validate(const Settings& s) {
     if (mux && i >= mux_ports && !usb) { bad(problems, base + "enabled", "not_in_profile"); continue; }
     if (port.invert && (usb || (!mux && is_soft_port(i)))) bad(problems, base + "invert", "invalid");
     if (port.cells_per_cycle < 0 || port.cells_per_cycle > 8) bad(problems, base + "cells_per_cycle", "range");
+    if (!solar::calibration::valid_factor(port.current_factor)) bad(problems, base + "current_factor", "range");
+    if (!solar::calibration::valid_factor(port.power_factor)) bad(problems, base + "power_factor", "range");
+    if ((port.current_factor != 1.0 || port.power_factor != 1.0) && port.kind != "voltronic" && port.kind != "modbus" && port.kind != "vedirect") bad(problems, port.current_factor != 1.0 ? base + "current_factor" : base + "power_factor", "invalid");   // only the kinds that make an inverter message
     if ((port.pv2 || port.parallel != 0) && (port.kind != "voltronic" || (port.dialect != "auto" && port.dialect != "pi30"))) bad(problems, port.pv2 ? base + "pv2" : base + "parallel", "invalid");   // only the standard dialect has QPIGS2 and QPGS
     Kind kind = Kind::kVoltronic;
     const bool kind_ok = kind_from_text(port.kind, kind);
@@ -966,7 +983,8 @@ inline std::string to_json(const Settings& s, bool secrets) {
   for (const PortConfig& port : s.ports) {
     w.begin_object().field("enabled", port.enabled).field("kind", port.kind).field("name", port.name).field("baud", port.baud).field("rx", port.rx).field("tx", port.tx)
         .field("de", port.de).field("poll_s", port.poll_s).field("modules", port.modules).field("dialect", port.dialect).field("invert", port.invert)
-        .field("cells_per_cycle", port.cells_per_cycle).field("pv2", port.pv2).field("parallel", port.parallel).end_object();
+        .field("cells_per_cycle", port.cells_per_cycle).field("pv2", port.pv2).field("parallel", port.parallel);
+    w.key("current_factor").number(port.current_factor).key("power_factor").number(port.power_factor).end_object();
   }
   w.end_array();
   w.field("profile", s.profile);

@@ -36,6 +36,10 @@ add_executable(emit_samples emit_samples.cpp)
 add_executable(emit_poller_samples emit_poller_samples.cpp)
 
 add_executable(test_limits test_limits.cpp)
+# the calibration factors of an inverter port: settings, limits and what the poller does with them
+add_executable(test_calibration test_calibration.cpp)
+# the decoder of the JK BMS Bluetooth frames (the link itself is not wired)
+add_executable(test_jk_ble test_jk_ble.cpp)
 # how much memory four stacks of eight batteries take, with limits (it counts every allocation)
 add_executable(test_memory test_memory.cpp)
 
@@ -98,6 +102,8 @@ add_test(NAME image_board COMMAND test_image_board)
 add_test(NAME image_board_alt COMMAND test_image_board_alt)
 add_test(NAME shared_eth COMMAND test_shared_eth)
 add_test(NAME limits COMMAND test_limits)
+add_test(NAME calibration COMMAND test_calibration)
+add_test(NAME jk_ble COMMAND test_jk_ble)
 add_test(NAME memory COMMAND test_memory)
 
 # the panel's texts: eight languages in every row and a text for every error the firmware can answer with
