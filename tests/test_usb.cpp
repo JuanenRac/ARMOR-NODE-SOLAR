@@ -257,7 +257,7 @@ static void migration() {
   CHECK(out.ports[0].enabled && out.ports[0].name == "battery-1" && out.ports[0].rx == 16);   // nothing else moves
   // what is written is the new form: no usb_host.port, eleven ports, and it reads back the same
   const std::string written = config::to_json(out, true);
-  CHECK(written.find("\"usb_host\":{\"enabled\":true,\"vid\":\"0665\",\"pid\":\"5161\"}") != std::string::npos);
+  CHECK(written.find("\"usb_host\":{\"enabled\":true,\"vid\":\"0665\",\"pid\":\"5161\",\"quiet_log\":true,\"storm_after_s\":30,\"calm_s\":15,\"retry_pause_ms\":1000}") != std::string::npos);
   config::Settings back;
   CHECK(config::load(written, base, back, problems) && back.ports[config::kUsbSlot].name == "inverter-usb" && back.ports[config::kUsbSlot].poll_s == 9 && !back.ports[9].enabled);
   CHECK(config::to_json(back, true) == written);

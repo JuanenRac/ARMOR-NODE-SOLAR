@@ -422,6 +422,7 @@ void port_task(void* argument) {
     std::uint16_t vid = 0, pid = 0;
     usbhid::parse_id(g_usb.vid, vid);
     usbhid::parse_id(g_usb.pid, pid);
+    usbhost::set_limits(g_usb.errors);
     port = usbhost::open(vid, pid, error);
     if (port) port->set_line(options.baud, false);   // the speed of a serial converter inside the inverter (a HID inverter ignores it)
   } else {
@@ -493,9 +494,10 @@ void port_task(void* argument) {
       if (usb) {
         const std::string id = usbhost::device_id();
         const bool there = usbhost::connected();
+        const bool unreadable = usbhost::unreadable();
         std::lock_guard<std::mutex> guard(slot.lock);
         slot.status.detail = id.empty() ? std::string() : "USB " + id;
-        if (!there) { slot.status.state = "waiting"; slot.status.error = id.empty() ? "usb_no_device" : "usb_not_hid"; }
+        if (!there) { slot.status.state = "waiting"; slot.status.error = !id.empty() ? "usb_not_hid" : unreadable ? "usb_unreadable" : "usb_no_device"; }
       }
       if (after < slot.raw_wanted_until_ms.load() && (usb || poller.raw().total() != last_raw_total)) {
         last_raw_total = poller.raw().total();
