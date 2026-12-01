@@ -18,6 +18,7 @@ extern "C" {
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_system.h"
+#include "esp_timer.h"
 #include "esp_ota_ops.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -272,7 +273,8 @@ InstallResult install(const CheckResult& offer) {
   if (total > target->size) { result.error = "bad_size"; esp_http_client_close(client); esp_http_client_cleanup(client); return result; }
   esp_ota_handle_t handle = 0;
   ++g_generation;   // beginning an update erases the slot: what was known of it is gone
-  if (esp_ota_begin(target, total, &handle) != ESP_OK) { result.error = "ota_begin"; esp_http_client_close(client); esp_http_client_cleanup(client); return result; }
+  // Each part of the slot is erased just before it is written: erasing the whole image at once keeps the flash busy for a long time in one go, with nothing moving on the screen or the panel.
+  if (esp_ota_begin(target, OTA_WITH_SEQUENTIAL_WRITES, &handle) != ESP_OK) { result.error = "ota_begin"; esp_http_client_close(client); esp_http_client_cleanup(client); return result; }
   mbedtls_sha256_context sha;
   mbedtls_sha256_init(&sha);
   mbedtls_sha256_starts(&sha, 0);
@@ -282,7 +284,12 @@ InstallResult install(const CheckResult& offer) {
   constexpr std::size_t kChunk = 2048;
   std::size_t got = 0;
   bool first = true, failed = false;
+  const std::int64_t started_us = esp_timer_get_time();
+  unsigned pieces = 0;
   while (got < total) {
+    // No install may stay for ever (a read that stops is already ended by the client's timeout): a server that trickles bytes is given up after 15 minutes.
+    if (esp_timer_get_time() - started_us > 15LL * 60 * 1000 * 1000) { result.error = "upload_stalled"; failed = true; break; }
+    if (++pieces % 16 == 0) vTaskDelay(1);   // the other tasks (the screen, the touch, the web page) get a turn while the flash is written
     const int n = esp_http_client_read(client, reinterpret_cast<char*>(chunk), kChunk);
     if (n < 0) { result.error = "read_error"; failed = true; break; }
     if (n == 0) { result.error = "short_read"; failed = true; break; }
@@ -495,7 +502,7 @@ void copy_task(void*) {
   { std::lock_guard<std::mutex> guard(g_lock); g_copy.total = total; g_copy.done = 0; }
   esp_ota_handle_t handle = 0;
   ++g_generation;
-  if (esp_ota_begin(to, total, &handle) != ESP_OK) { finish_copy("ota_begin", ""); vTaskDelete(nullptr); return; }
+  if (esp_ota_begin(to, OTA_WITH_SEQUENTIAL_WRITES, &handle) != ESP_OK) { finish_copy("ota_begin", ""); vTaskDelete(nullptr); return; }
   constexpr std::size_t kChunk = 4096;
   std::unique_ptr<std::uint8_t[]> buffer(new (std::nothrow) std::uint8_t[kChunk]);
   if (!buffer) { esp_ota_abort(handle); finish_copy("no_memory", ""); vTaskDelete(nullptr); return; }

@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **An update from GitHub no longer erases the whole slot before the first byte:** each part is erased just before it is written, the other tasks get a turn between pieces, and an install that lasts more than 15 minutes is given up. Not tried on a board.
+
 ## [0.8.0.2] - USB inverter on its own port, panel current of the Voltronic inverters corrected, calibration and settings page, not tried on a board
 
 - **The log no longer repeats a warning while the node looks for a USB serial converter:** the look wrote
