@@ -11,7 +11,7 @@ stand-ins for the equipment, the messages it makes are accepted by ARMOR-COMMON,
 
 ## Configuration from a phone over Bluetooth
 
-The node listens over Bluetooth Low Energy (NimBLE) with the same channel as the radar node's, so the ARMOR app on a phone finds it as `ARMOR-XXXXXX` and sets up its name, Wi-Fi, address, broker and Bluetooth mode, with the panel's users and set-up code ([BLE_PROVISIONING.md](BLE_PROVISIONING.md)). The setting `ble.mode` (Network page) is `setup` by default (the node listens only while it has no user), `always` or `off` (the Bluetooth stack is not even started). What a node lists in its settings differs between the three kinds of A.R.M.O.R. node, and the app only touches what they all have. The radio side builds for both boards and the framing and the access rules are tested on a computer; **it has never run on a board and no phone has talked to it.**
+The node listens over Bluetooth Low Energy (NimBLE) with the same channel as the radar node's, so the ARMOR app on a phone finds it as `ARMOR-XXXXXX` and sets up its name, Wi-Fi, address, broker and Bluetooth mode, with the panel's users and set-up code ([BLE_PROVISIONING.md](BLE_PROVISIONING.md)). The setting `ble.mode` (Configuration page) is `setup` by default (the node listens only while it has no user), `always` or `off` (the Bluetooth stack is not even started). What a node lists in its settings differs between the three kinds of A.R.M.O.R. node, and the app only touches what they all have. The radio side builds for both boards and the framing and the access rules are tested on a computer; **it has never run on a board and no phone has talked to it.**
 
 ## The two boards
 
@@ -135,7 +135,7 @@ Tested on a computer with a stand-in line; it has not run on a board or against 
 ## Writing to a battery (off by default)
 
 The one-question console above only reads. Changing what a Pylontech battery keeps (its clock, counters, limits, outputs, serial number, firmware) is a separate capability, **off unless the owner
-turns it on** in the node (Network page of the panel, *Battery maintenance*: the switch and the battery's service password, which is kept only here), in the server (`ARMOR_BATTERY_WRITE=1`) and in
+turns it on** in the node (Configuration page of the panel, *Battery maintenance*: the switch and the battery's service password, which is kept only here), in the server (`ARMOR_BATTERY_WRITE=1`) and in
 the broker's access list. It does not go through the panel at all: the server sends the node typed orders on `armor/solar/<node>/maintenance/command` and the node answers on `.../result`
 (ARMOR-COMMON `docs/CONTRACTS.md`). How it works, what is checked first and what each operation sends: [BATTERY_MAINTENANCE.md](BATTERY_MAINTENANCE.md). **Untried on a real battery**: the staged plan
 for a spare one is [BATTERY_BENCH_TEST_PLAN.md](BATTERY_BENCH_TEST_PLAN.md).
