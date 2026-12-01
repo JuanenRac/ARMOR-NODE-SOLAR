@@ -6,7 +6,8 @@
 // written back to the panel: a section sent without a password (or with an empty one) keeps the stored one, and "password_set" tells the panel that
 // there is one.
 //
-// A node has ten serial ports: three hardware UARTs and seven emulated ones (armor::board). A port can read an inverter of the Voltronic / MPP Solar
+// A node has ten serial ports: three hardware UARTs and seven emulated ones (armor::board), and an eleventh place, independent of them, for an inverter on the native USB
+// (port 11, no pins). A port can read an inverter of the Voltronic / MPP Solar
 // family, a Pylontech battery through its console, or just show what arrives ("raw", to look at a protocol that is not decoded yet). A node may read only
 // inverters, only batteries or a mix: each port is independent.
 #pragma once
@@ -36,7 +37,10 @@ namespace armor::config {
 
 constexpr int kVersion = 1;
 constexpr std::size_t kMaxPasswordText = 64;
+// The ten serial ports, and the places of the settings: those ten and the eleventh, the inverter on the native USB (index kUsbSlot, port number 11), which is no serial port.
 constexpr std::size_t kPortCount = static_cast<std::size_t>(board::kPortCount);
+constexpr std::size_t kSlotCount = static_cast<std::size_t>(board::kSlotCount);
+constexpr std::size_t kUsbSlot = static_cast<std::size_t>(board::kUsbSlot);
 // The "mux" profile: a base board with 74HC4052 multiplexers in front of the UARTs, so that up to three hardware UARTs serve up to ten ports (4, 4 and 2 in the default wiring).
 constexpr std::size_t kMuxGroups = 3;
 constexpr std::size_t kMuxPorts = 10;
@@ -204,14 +208,15 @@ struct SummarySettings {
 };
 
 // An inverter on the chip's native USB, as host (core/usb_hid_link.hpp; the s3-wifi board only). OFF unless the owner turns it on: while it is on, that socket is no longer the console or a way to flash.
-// The port it names is read through the USB instead of its pins; everything else about it (name, protocol, readings, MQTT) is the same. `vid` and `pid`: four hexadecimal digits, empty takes any HID device.
+// The inverter is port 11 (settings.ports[kUsbSlot]): a place of its own that takes no serial port, no pins and no LED; its name, dialect, reading interval and (for a serial converter inside the
+// inverter) speed are those of any inverter port, and it is on exactly when `enabled` is. `vid` and `pid`: four hexadecimal digits, empty takes any HID device.
+// Older settings named one of the ten serial ports here ("port", 1 to 10); that is still read (see read_settings) and its settings move to port 11, but it is never written.
 struct UsbHost {
   bool enabled = false;
-  int port = 1;   // 1 to 10
   std::string vid, pid;
 };
-// Whether port `index` (0 to 9) is the one read through the USB.
-inline bool on_usb(const UsbHost& usb, std::size_t index) { return usb.enabled && usb.port == static_cast<int>(index) + 1; }
+// Whether port `index` (0 to 10) is the one read through the USB: only the eleventh, and only while it is on.
+inline bool on_usb(const UsbHost& usb, std::size_t index) { return usb.enabled && index == kUsbSlot; }
 
 // The RGB LED of the board as a status light (core/status_led.hpp): green all well, yellow or orange a port does not read, red blinking an alert, amber blinking no network. OFF unless the owner turns it on.
 // `pin` is the data pin of the WS2812: GPIO 48 on the s3-wifi board (its on-board LED); the s3-eth board has none (-1) and an owner who fits one names its pin. `brightness` is a percent.
@@ -232,7 +237,7 @@ struct Settings {
   Station sta;
   Mqtt mqtt;
   Clock time;
-  std::array<PortConfig, kPortCount> ports;
+  std::array<PortConfig, kSlotCount> ports;   // the ten serial ports, then the inverter on the USB (ports[kUsbSlot]: `enabled` follows usb.enabled)
   std::string profile = "direct";     // "direct": every port has its own pins; "mux": the eight ports of the base board with multiplexers
   std::array<MuxGroup, kMuxGroups> mux;
   LedPins leds;
@@ -294,8 +299,8 @@ inline const char* to_text(BlePasskeyMode v) { return v == BlePasskeyMode::kRand
 inline const char* to_text(BleMode v) { return v == BleMode::kAlways ? "always" : v == BleMode::kOff ? "off" : "setup"; }
 inline const char* to_text(WebMode v) { return v == WebMode::kHttps ? "https" : v == WebMode::kHttp ? "http" : "both"; }
 
-// Whether a port is a hardware UART or an emulated one, from its number (0 to 9).
-constexpr bool is_soft_port(std::size_t index) { return index >= static_cast<std::size_t>(board::kHardwarePorts); }
+// Whether a port is an emulated UART, from its index (0 to 9); the hardware ones come first. The USB inverter (index 10) is no serial port at all.
+constexpr bool is_soft_port(std::size_t index) { return index >= static_cast<std::size_t>(board::kHardwarePorts) && index < kPortCount; }
 
 // The speeds a port may use: a hardware UART any common one; an emulated one only the slow ones (it is timed by software: 19200 is the limit).
 inline const std::vector<int>& allowed_bauds(bool soft) {
@@ -346,17 +351,28 @@ inline int effective_poll_s(const PortConfig& port) {
 
 // ---- the defaults of a node that has never been configured ---------------------------------------------------------------------
 
+// A port as a node that was never configured has it: off, with the pins and the name of its place. The USB inverter (index kUsbSlot) has no pins, is called "inverter-usb" and reads at 9600.
+inline PortConfig default_port(std::size_t index) {
+  PortConfig port;
+  if (index < kPortCount) {
+    port.rx = board::kDefaultPins[index].rx;
+    port.tx = board::kDefaultPins[index].tx;
+    port.de = board::kDefaultPins[index].de;
+    port.name = "port" + std::to_string(index + 1);
+  } else {
+    port.name = "inverter-usb";
+    port.baud = 9600;   // only for a serial converter inside the inverter (most Voltronic inverters talk at 9600); a HID inverter ignores it
+  }
+  return port;
+}
+
 // `mac_tail` is the last three bytes of the node's MAC as six lowercase hexadecimal digits: it makes the first identity unique.
 inline Settings default_settings(std::string_view mac_tail) {
   Settings s;
   s.node_id = "solar-" + std::string(mac_tail);
   s.node_name = s.node_id;
-  for (std::size_t i = 0; i < kPortCount; ++i) {
-    s.ports[i].rx = board::kDefaultPins[i].rx;
-    s.ports[i].tx = board::kDefaultPins[i].tx;
-    s.ports[i].de = board::kDefaultPins[i].de;
-    s.ports[i].name = "port" + std::to_string(i + 1);
-  }
+  for (std::size_t i = 0; i < kPortCount; ++i) s.ports[i] = default_port(i);
+  s.ports[kUsbSlot] = default_port(kUsbSlot);
   // The wiring of the base board (ESP32-S3-WROOM-1 N16R8 or the Waveshare ESP32-S3-ETH; none of these is a reserved pin on either): three UARTs and their multiplexers, and the LEDs' shift register.
   s.mux[0] = {15, 16, 17, 18, 4};
   s.mux[1] = {1, 2, 38, 46, 4};
@@ -538,23 +554,26 @@ inline void read_settings(const json::Value& document, Settings& s, Problems& pr
     }
   }
   if (const json::Value* ports = document.get("ports"); ports != nullptr) {
-    if (!ports->is_array() || ports->items.size() > kPortCount) bad(problems, "ports", "invalid");
+    if (!ports->is_array() || ports->items.size() > kSlotCount) bad(problems, "ports", "invalid");
     else for (std::size_t i = 0; i < ports->items.size(); ++i) {
       const json::Value& item = ports->items[i];
       const std::string base = "ports." + std::to_string(i) + ".";
       if (!item.is_object()) { bad(problems, base + "enabled", "invalid"); continue; }
       PortConfig& port = s.ports[i];
-      read_bool(item, "enabled", port.enabled, base + "enabled", problems);
+      const bool usb_slot = i == kUsbSlot;   // port 11: no serial line, so no pins, no inversion, and it is on when usb_host.enabled is (set below)
+      if (!usb_slot) read_bool(item, "enabled", port.enabled, base + "enabled", problems);
       read_text(item, "kind", port.kind, 12, base + "kind", problems);
       read_text(item, "name", port.name, 32, base + "name", problems);
       read_int(item, "baud", port.baud, 0, 921600, base + "baud", problems);
-      read_int(item, "rx", port.rx, -1, board::kLastGpio, base + "rx", problems);
-      read_int(item, "tx", port.tx, -1, board::kLastGpio, base + "tx", problems);
-      read_int(item, "de", port.de, -1, board::kLastGpio, base + "de", problems);
+      if (!usb_slot) {
+        read_int(item, "rx", port.rx, -1, board::kLastGpio, base + "rx", problems);
+        read_int(item, "tx", port.tx, -1, board::kLastGpio, base + "tx", problems);
+        read_int(item, "de", port.de, -1, board::kLastGpio, base + "de", problems);
+      }
       read_int(item, "poll_s", port.poll_s, 0, 3600, base + "poll_s", problems);
       read_int(item, "modules", port.modules, 0, 16, base + "modules", problems);
       read_text(item, "dialect", port.dialect, 12, base + "dialect", problems);
-      read_bool(item, "invert", port.invert, base + "invert", problems);
+      if (!usb_slot) read_bool(item, "invert", port.invert, base + "invert", problems);
       read_int(item, "cells_per_cycle", port.cells_per_cycle, 0, 8, base + "cells_per_cycle", problems);
       read_bool(item, "pv2", port.pv2, base + "pv2", problems);
       read_int(item, "parallel", port.parallel, 0, 10, base + "parallel", problems);
@@ -626,10 +645,28 @@ inline void read_settings(const json::Value& document, Settings& s, Problems& pr
   }
   if (const json::Value* usb = document.get("usb_host"); usb != nullptr && usb->is_object()) {
     read_bool(*usb, "enabled", s.usb.enabled, "usb_host.enabled", problems);
-    read_int(*usb, "port", s.usb.port, 1, static_cast<long long>(kPortCount), "usb_host.port", problems);
     read_text(*usb, "vid", s.usb.vid, 4, "usb_host.vid", problems);
     read_text(*usb, "pid", s.usb.pid, 4, "usb_host.pid", problems);
+    // An older document names the serial port the inverter used to take ("port", 1 to 10) and carries no port 11. Its settings move to port 11 and that serial port is free again; the
+    // number itself is never kept nor written. A document that carries port 11 is the new form: the number is only checked.
+    int legacy_port = 0;
+    read_int(*usb, "port", legacy_port, 1, static_cast<long long>(kSlotCount), "usb_host.port", problems);
+    const json::Value* ports = document.get("ports");
+    const bool carries_slot = ports != nullptr && ports->is_array() && ports->items.size() > kUsbSlot;
+    if (legacy_port >= 1 && legacy_port <= static_cast<int>(kPortCount) && s.usb.enabled && !carries_slot) {
+      const std::size_t from = static_cast<std::size_t>(legacy_port - 1);
+      PortConfig moved = s.ports[from];
+      if (!moved.enabled || moved.kind != "voltronic") bad(problems, "usb_host.port", "invalid");   // as before: the port named has to be an inverter that is on
+      else {
+        moved.rx = moved.tx = moved.de = -1;
+        moved.invert = false;
+        moved.modules = moved.cells_per_cycle = 0;
+        s.ports[kUsbSlot] = moved;
+        s.ports[from] = default_port(from);
+      }
+    }
   }
+  s.ports[kUsbSlot].enabled = s.usb.enabled;   // port 11 is on exactly when the USB inverter is
   if (const json::Value* led = document.get("status_led"); led != nullptr && led->is_object()) {
     read_bool(*led, "enabled", s.status_led.enabled, "status_led.enabled", problems);
     read_text(*led, "purpose", s.status_led.purpose, 12, "status_led.purpose", problems);
@@ -848,17 +885,23 @@ inline Problems validate(const Settings& s) {
   if (!usbhid::parse_id(s.usb.pid, usb_id)) bad(problems, "usb_host.pid", "invalid");
   if (s.usb.enabled) {
     if (board::kHasEthernet) bad(problems, "usb_host.enabled", "invalid");   // one socket and no second way to flash it
-    const bool inverter = s.usb.port >= 1 && s.usb.port <= static_cast<int>(kPortCount) && s.ports[static_cast<std::size_t>(s.usb.port - 1)].enabled && s.ports[static_cast<std::size_t>(s.usb.port - 1)].kind == "voltronic";
-    if (!inverter) bad(problems, "usb_host.port", "invalid");
   }
+  // port 11 is the USB inverter and is on exactly when usb_host is (read_settings keeps it so)
+  if (s.ports[kUsbSlot].enabled != s.usb.enabled) bad(problems, "ports." + std::to_string(kUsbSlot) + ".enabled", "invalid");
   const std::size_t mux_ports = mux_port_count(s.mux);
-  for (std::size_t i = 0; i < kPortCount; ++i) {
+  for (std::size_t i = 0; i < kSlotCount; ++i) {
     const PortConfig& port = s.ports[i];
     if (!port.enabled) continue;
     const std::string base = "ports." + std::to_string(i) + ".", who = "port" + std::to_string(i + 1);
-    const bool usb = on_usb(s.usb, i);   // read through the USB: no pins, no line speed of its own
+    const bool usb = i == kUsbSlot;   // read through the USB: no pins, no inversion, a line speed only for a serial converter inside the inverter
+    if (usb) {
+      if (port.kind != "voltronic") bad(problems, base + "kind", "invalid");   // only an inverter of the Voltronic family speaks through that socket
+      if (port.rx >= 0) bad(problems, base + "rx", "invalid");
+      if (port.tx >= 0) bad(problems, base + "tx", "invalid");
+      if (port.de >= 0) bad(problems, base + "de", "invalid");
+    }
     if (mux && i >= mux_ports && !usb) { bad(problems, base + "enabled", "not_in_profile"); continue; }
-    if (port.invert && !mux && !usb && is_soft_port(i)) bad(problems, base + "invert", "invalid");
+    if (port.invert && (usb || (!mux && is_soft_port(i)))) bad(problems, base + "invert", "invalid");
     if (port.cells_per_cycle < 0 || port.cells_per_cycle > 8) bad(problems, base + "cells_per_cycle", "range");
     if ((port.pv2 || port.parallel != 0) && (port.kind != "voltronic" || (port.dialect != "auto" && port.dialect != "pi30"))) bad(problems, port.pv2 ? base + "pv2" : base + "parallel", "invalid");   // only the standard dialect has QPIGS2 and QPGS
     Kind kind = Kind::kVoltronic;
@@ -871,7 +914,7 @@ inline Problems validate(const Settings& s) {
     const bool soft = !mux && is_soft_port(i);   // in the mux profile every port is served by a hardware UART
     const std::vector<int>& speeds = allowed_bauds(soft);
     const int baud = kind_ok ? effective_baud(port) : port.baud;
-    if (!usb && kind_ok && std::find(speeds.begin(), speeds.end(), baud) == speeds.end()) bad(problems, base + "baud", soft ? "too_fast_for_emulated" : "range");
+    if (kind_ok && std::find(speeds.begin(), speeds.end(), baud) == speeds.end()) bad(problems, base + "baud", soft ? "too_fast_for_emulated" : "range");   // port 11: the speed of a converter inside the inverter
     if (!mux && !usb) {
       if (port.rx < 0) bad(problems, base + "rx", "required"); else claim(port.rx, who, base + "rx");
       if (port.tx >= 0) claim(port.tx, who, base + "tx"); else if (kind_ok && info_of(kind).needs_tx) bad(problems, base + "tx", "required");
@@ -941,7 +984,7 @@ inline std::string to_json(const Settings& s, bool secrets) {
   w.key("time").begin_object().field("ntp_enabled", s.time.ntp_enabled).field("ntp", s.time.ntp).field("zone", s.time.zone).end_object();
   w.key("system").begin_object().field("auto_restart_hours", s.auto_restart_hours).field("login_limit_per_minute", s.login_limit_per_minute).field("web_recovery", s.web_recovery).field("web_recovery_after_s", s.web_recovery_after_s).end_object();
   w.key("security").begin_object().field("seal_secrets", s.seal_secrets).field("ota_check_board", s.ota_check_board).field("ota_require_board_mark", s.ota_require_board_mark).field("control_require_sig", s.control_require_sig).field("ota_invalidate_rejected", s.ota_invalidate_rejected).end_object();
-  w.key("usb_host").begin_object().field("enabled", s.usb.enabled).field("port", s.usb.port).field("vid", s.usb.vid).field("pid", s.usb.pid).end_object();
+  w.key("usb_host").begin_object().field("enabled", s.usb.enabled).field("vid", s.usb.vid).field("pid", s.usb.pid).end_object();
   w.key("status_led").begin_object().field("enabled", s.status_led.enabled).field("purpose", s.status_led.purpose).field("pin", s.status_led.pin).field("brightness", s.status_led.brightness).end_object();
   w.key("capture").begin_object().field("enabled", s.capture_enabled).field("frames", s.capture_frames).end_object();
   w.key("cell_limits").begin_object().field("low_alarm_mv", s.cell_limits.low_alarm_mv).field("low_warn_mv", s.cell_limits.low_warn_mv).field("high_warn_mv", s.cell_limits.high_warn_mv)

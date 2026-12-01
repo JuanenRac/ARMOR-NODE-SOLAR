@@ -174,7 +174,7 @@ std::string status_json() {
   w.key("tasks").raw(taskhealth::json());
   taskhealth::warn_if_low();
   w.key("ports").begin_array();
-  for (std::size_t i = 0; i < config::kPortCount; ++i) write_port(w, i);
+  for (std::size_t i = 0; i < config::kSlotCount; ++i) write_port(w, i);
   w.end_array().end_object();
   return w.str();
 }
@@ -183,7 +183,7 @@ std::string ports_json() {
   const memory::ExternalScope in_psram;
   json::Writer w;
   w.begin_object().key("ports").begin_array();
-  for (std::size_t i = 0; i < config::kPortCount; ++i) write_port(w, i);
+  for (std::size_t i = 0; i < config::kSlotCount; ++i) write_port(w, i);
   w.end_array().key("catalog").begin_array();
   for (int gpio = board::kFirstGpio; gpio <= board::kLastGpio; ++gpio) {
     const board::PinInfo info = board::pin_info(gpio);

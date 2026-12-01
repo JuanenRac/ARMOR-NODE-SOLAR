@@ -67,7 +67,7 @@ struct Slot {
   std::atomic<bool> probe_requested{false};
   bool open = false;
 };
-std::array<Slot, config::kPortCount> g_slots;
+std::array<Slot, config::kSlotCount> g_slots;
 config::UsbHost g_usb;
 // The native USB stays a console and a way to flash for this long after a start, before it becomes a host.
 constexpr unsigned kUsbHostDelayMs = 15000;
@@ -639,7 +639,7 @@ void group_task(void* argument) {
 // The mux profile: the eight ports of the base board, their groups and the LEDs.
 static void start_mux(const config::Settings& settings) {
   for (std::size_t g = 0; g < config::kMuxGroups; ++g) { g_groups[g].group = g; g_groups[g].pins = settings.mux[g]; g_groups[g].ports.clear(); }
-  for (std::size_t i = 0; i < config::kPortCount; ++i) {
+  for (std::size_t i = 0; i < config::kSlotCount; ++i) {
     Slot& slot = g_slots[i];
     const config::PortConfig& cfg = settings.ports[i];
     slot.index = i;
@@ -648,7 +648,7 @@ static void start_mux(const config::Settings& settings) {
     PortStatus& s = slot.status;
     s.number = static_cast<int>(i + 1);
     config::MuxSlot where;
-    const bool in_profile = config::mux_slot_of(settings.mux, i, where);
+    const bool in_profile = i < config::kPortCount && config::mux_slot_of(settings.mux, i, where);   // port 11 (the USB inverter) is on no multiplexer
     const bool usb = config::on_usb(g_usb, i);
     s.usb = usb;
     s.enabled = cfg.enabled && (in_profile || usb);
@@ -684,7 +684,7 @@ void start(const config::Settings& settings, Publish publish) {
   g_summary_wanted.store(settings.summary.publish || settings.summary.alerts);
   set_capture(settings.capture_enabled, settings.capture_frames);
   if (config::profile_is_mux(settings.profile)) { start_mux(settings); return; }
-  for (std::size_t i = 0; i < config::kPortCount; ++i) {
+  for (std::size_t i = 0; i < config::kSlotCount; ++i) {
     Slot& slot = g_slots[i];
     const config::PortConfig& cfg = settings.ports[i];
     slot.index = i;
@@ -692,23 +692,25 @@ void start(const config::Settings& settings, Publish publish) {
     slot.config = cfg;
     PortStatus& s = slot.status;
     s.number = static_cast<int>(i + 1);
-    s.enabled = cfg.enabled;
+    const bool usb_inverter = config::on_usb(g_usb, i);
+    const bool enabled = cfg.enabled && (i != config::kUsbSlot || usb_inverter);   // port 11 runs only as the USB inverter (never on the Ethernet board)
+    s.enabled = enabled;
     s.soft = config::is_soft_port(i);
     s.kind = cfg.kind; s.name = cfg.name;
     s.rs485_frames = cfg.kind == "pylontech" && cfg.dialect == "rs485";
     s.baud = config::effective_baud(cfg);
     s.rx = cfg.rx; s.tx = cfg.tx; s.de = cfg.de; s.poll_s = config::effective_poll_s(cfg);
     s.invert = cfg.invert;
-    s.usb = config::on_usb(g_usb, i);
+    s.usb = usb_inverter;
     if (s.usb) { s.soft = false; s.rx = s.tx = s.de = -1; }
-    s.state = cfg.enabled ? "starting" : "disabled";
-    if (!cfg.enabled) continue;
+    s.state = enabled ? "starting" : "disabled";
+    if (!enabled) continue;
     xTaskCreate(port_task, ("port" + std::to_string(i + 1)).c_str(), 6144, &slot, 5, nullptr);
   }
 }
 
 std::string start_bms_settings(std::size_t index) {
-  if (index >= config::kPortCount) return "no_port";
+  if (index >= config::kSlotCount) return "no_port";
   Slot& slot = g_slots[index];
   std::lock_guard<std::mutex> guard(slot.lock);
   if (!slot.status.enabled || slot.status.kind != "ant") return "not_ant";
@@ -722,7 +724,7 @@ std::string start_bms_settings(std::size_t index) {
 }
 
 std::string start_probe(std::size_t index, bool fast) {
-  if (index >= config::kPortCount) return "no_port";
+  if (index >= config::kSlotCount) return "no_port";
   const memory::ExternalScope in_psram;
   // the record of a probe is a few hundred kilobytes: only with external memory to spare
   if (memory::snapshot().psram_free < 1024u * 1024u) return "no_memory";
@@ -771,7 +773,7 @@ std::size_t probe_log_read(std::size_t from, char* out, std::size_t capacity) {
 }
 
 std::string start_console(std::size_t index, const std::string& command) {
-  if (index >= config::kPortCount) return "no_port";
+  if (index >= config::kSlotCount) return "no_port";
   Slot& slot = g_slots[index];
   std::lock_guard<std::mutex> guard(slot.lock);
   if (!slot.status.enabled || slot.status.kind != "pylontech" || slot.status.rs485_frames) return "not_pylontech";
@@ -786,21 +788,21 @@ std::string start_console(std::size_t index, const std::string& command) {
 }
 
 ConsoleStatus console_status(std::size_t index) {
-  if (index >= config::kPortCount) return {};
+  if (index >= config::kSlotCount) return {};
   Slot& slot = g_slots[index];
   std::lock_guard<std::mutex> guard(slot.lock);
   return slot.console;
 }
 
 BmsSettingsStatus bms_settings(std::size_t index) {
-  if (index >= config::kPortCount) return {};
+  if (index >= config::kSlotCount) return {};
   Slot& slot = g_slots[index];
   std::lock_guard<std::mutex> guard(slot.lock);
   return slot.settings;
 }
 
 PortStatus status(std::size_t index) {
-  if (index >= config::kPortCount) return {};
+  if (index >= config::kSlotCount) return {};
   Slot& slot = g_slots[index];
   std::lock_guard<std::mutex> guard(slot.lock);
   return slot.status;
@@ -808,7 +810,7 @@ PortStatus status(std::size_t index) {
 
 BatteryPortFacts battery_port_facts(std::size_t index) {
   BatteryPortFacts facts;
-  if (index >= config::kPortCount) return facts;
+  if (index >= config::kSlotCount) return facts;
   Slot& slot = g_slots[index];
   std::lock_guard<std::mutex> guard(slot.lock);
   facts = slot.facts;
@@ -817,7 +819,7 @@ BatteryPortFacts battery_port_facts(std::size_t index) {
 }
 
 std::string start_battery_job(std::size_t index, std::shared_ptr<BatteryJob> job) {
-  if (index >= config::kPortCount) return "no_port";
+  if (index >= config::kSlotCount) return "no_port";
   if (!job) return "no_port";
   Slot& slot = g_slots[index];
   std::lock_guard<std::mutex> guard(slot.lock);
@@ -830,7 +832,7 @@ std::string start_battery_job(std::size_t index, std::shared_ptr<BatteryJob> job
 }
 
 bool cancel_battery_job(std::size_t index) {
-  if (index >= config::kPortCount) return false;
+  if (index >= config::kSlotCount) return false;
   Slot& slot = g_slots[index];
   std::lock_guard<std::mutex> guard(slot.lock);
   if (!slot.battery_job || slot.battery_job->committed.load()) return false;
@@ -857,7 +859,7 @@ std::string capture_json() {
 }
 
 std::string raw_dump(std::size_t index) {
-  if (index >= config::kPortCount) return "";
+  if (index >= config::kSlotCount) return "";
   Slot& slot = g_slots[index];
   // The dump (128 lines of hexadecimal) is made by the port's task only for a while after somebody asks for it: nobody is looking most of the time, and it was built every second.
   // The first answer can be an older dump; the panel asks again every few seconds.
@@ -867,7 +869,7 @@ std::string raw_dump(std::size_t index) {
 }
 
 std::shared_ptr<const std::string> reading(std::size_t index) {
-  if (index >= config::kPortCount) return nullptr;
+  if (index >= config::kSlotCount) return nullptr;
   Slot& slot = g_slots[index];
   std::lock_guard<std::mutex> guard(slot.lock);
   return slot.reading;

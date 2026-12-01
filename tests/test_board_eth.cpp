@@ -52,7 +52,7 @@ static void test_profile_and_pins() {
 static void test_default_pins_are_all_usable() {
   // every default pin of every port is assignable, and no two ports share one: all ten ports can be enabled at once
   config::Settings s = wired_settings();
-  for (std::size_t i = 0; i < s.ports.size(); ++i) {
+  for (std::size_t i = 0; i < config::kPortCount; ++i) {
     const board::DefaultPins pins = board::kDefaultPins[i];
     CHECK(board::assignable(pins.rx) && board::assignable(pins.tx) && (pins.de < 0 || board::assignable(pins.de)));
     CHECK(s.ports[i].rx == pins.rx && s.ports[i].tx == pins.tx && s.ports[i].de == pins.de);

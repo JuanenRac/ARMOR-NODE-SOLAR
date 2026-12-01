@@ -51,7 +51,7 @@ static bool has(const config::Problems& problems, const std::string& path, const
 
 static void test_defaults_and_pins() {
   const config::Settings s = config::default_settings("a1b2c3");
-  CHECK(s.node_id == "solar-a1b2c3" && s.ports.size() == 10 && !s.ports[0].enabled);
+  CHECK(s.node_id == "solar-a1b2c3" && s.ports.size() == 11 && !s.ports[0].enabled);
   CHECK(s.ports[0].rx == 16 && s.ports[0].tx == 15 && s.ports[0].de == 7 && s.ports[6].rx == 21 && s.ports[6].tx == 47 && s.ports[3].de == -1);
   CHECK(s.ports[9].rx == 42 && s.ports[9].tx == 1 && board::kHardwarePorts + board::kSoftPorts == board::kPortCount && board::kSoftPorts == 7);
   CHECK(!board::kHasEthernet && std::string(board::kId) == "s3-wifi" && s.uplink == config::Uplink::kWifi && s.ip.dhcp);
@@ -898,7 +898,7 @@ static void test_ant_port() {
 static void test_ten_ports() {
   // all ten ports at once on their default pins: none of the pins is shared, reserved or missing, and the ten names differ
   config::Settings s = valid_settings();
-  for (std::size_t i = 0; i < s.ports.size(); ++i) { s.ports[i].enabled = true; s.ports[i].kind = i % 2 ? "ant" : "voltronic"; s.ports[i].name = "device-" + std::to_string(i + 1); }
+  for (std::size_t i = 0; i < config::kPortCount; ++i) { s.ports[i].enabled = true; s.ports[i].kind = i % 2 ? "ant" : "voltronic"; s.ports[i].name = "device-" + std::to_string(i + 1); }
   CHECK(config::validate(s).empty());
   CHECK(!config::is_soft_port(2) && config::is_soft_port(3) && config::is_soft_port(9));
   // a document with the ten ports round-trips

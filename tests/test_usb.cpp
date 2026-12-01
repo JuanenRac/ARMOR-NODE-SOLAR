@@ -196,13 +196,24 @@ static void setting() {
   CHECK(!base.usb.enabled);   // off until the owner turns it on
   config::Settings out;
   config::Problems problems;
-  CHECK(config::load(R"({"ports":[{"enabled":true,"kind":"voltronic","name":"inv"}],"usb_host":{"enabled":true,"port":1,"vid":"0665","pid":"5161"}})", base, out, problems));
-  CHECK(out.usb.enabled && out.usb.port == 1 && out.usb.vid == "0665" && out.usb.pid == "5161");
+  // turning it on needs nothing else: port 11 comes with its own name, protocol and speed, and no pins
+  CHECK(config::load(R"({"usb_host":{"enabled":true,"vid":"0665","pid":"5161"}})", base, out, problems));
+  CHECK(out.usb.enabled && out.usb.vid == "0665" && out.usb.pid == "5161");
+  const config::PortConfig& eleven = out.ports[config::kUsbSlot];
+  CHECK(eleven.enabled && eleven.kind == "voltronic" && eleven.name == "inverter-usb" && eleven.baud == 9600 && eleven.rx == -1 && eleven.tx == -1 && eleven.de == -1);
+  CHECK(config::on_usb(out.usb, config::kUsbSlot) && !config::on_usb(out.usb, 0) && !config::on_usb(out.usb, 9));
   config::Settings again;
   CHECK(config::load(config::to_json(out, true), base, again, problems));
-  CHECK(again.usb.enabled && again.usb.vid == "0665");
-  // the port of the USB needs no pins
-  CHECK(config::load(R"({"ports":[{"enabled":true,"kind":"voltronic","name":"inv","rx":-1,"tx":-1}],"usb_host":{"enabled":true,"port":1}})", base, out, problems));
+  CHECK(again.usb.enabled && again.usb.vid == "0665" && again.ports[config::kUsbSlot].enabled && again.ports[config::kUsbSlot].name == "inverter-usb");
+  // the settings of the inverter are those of any inverter port; the pins and the inversion a document names for port 11 are not read
+  CHECK(config::load(R"({"ports":[],"usb_host":{"enabled":true}})", base, out, problems));
+  std::string eleven_doc = R"({"usb_host":{"enabled":true},"ports":[)";
+  for (int i = 0; i < 10; ++i) eleven_doc += R"({"enabled":false},)";
+  eleven_doc += R"({"enabled":false,"kind":"voltronic","name":"roof-inverter","baud":2400,"poll_s":7,"dialect":"pi30","rx":5,"tx":6,"de":7,"invert":true,"pv2":true,"parallel":2}]})";
+  CHECK(config::load(eleven_doc, base, out, problems));
+  const config::PortConfig& set = out.ports[config::kUsbSlot];
+  CHECK(set.enabled && set.name == "roof-inverter" && set.baud == 2400 && set.poll_s == 7 && set.dialect == "pi30" && set.pv2 && set.parallel == 2);
+  CHECK(set.rx == -1 && set.tx == -1 && set.de == -1 && !set.invert);   // no pins, no inversion on the USB
   const auto refused = [&base](const char* document, const char* path) {
     config::Settings s;
     config::Problems p;
@@ -210,11 +221,133 @@ static void setting() {
     for (const config::Problem& problem : p) if (problem.path == path) return true;
     return false;
   };
-  CHECK(refused(R"({"usb_host":{"enabled":true,"port":1}})", "usb_host.port"));   // the port is off
-  CHECK(refused(R"({"ports":[{"enabled":true,"kind":"pylontech","name":"b"}],"usb_host":{"enabled":true,"port":1}})", "usb_host.port"));
-  CHECK(refused(R"({"usb_host":{"port":11}})", "usb_host.port"));
   CHECK(refused(R"({"usb_host":{"vid":"66"}})", "usb_host.vid"));
   CHECK(refused(R"({"usb_host":{"pid":"zzzz"}})", "usb_host.pid"));
+  // port 11 only reads an inverter of the Voltronic family, with a name, at a speed a converter can keep
+  CHECK(refused(R"({"usb_host":{"enabled":true},"ports":[{},{},{},{},{},{},{},{},{},{},{"kind":"pylontech"}]})", "ports.10.kind"));
+  CHECK(refused(R"({"usb_host":{"enabled":true},"ports":[{},{},{},{},{},{},{},{},{},{},{"name":"Bad Name"}]})", "ports.10.name"));
+  CHECK(refused(R"({"usb_host":{"enabled":true},"ports":[{},{},{},{},{},{},{},{},{},{},{"baud":300}]})", "ports.10.baud"));
+  CHECK(refused(R"({"usb_host":{"enabled":true},"ports":[{},{},{},{},{},{},{},{},{},{},{"dialect":"nope"}]})", "ports.10.dialect"));
+  CHECK(refused(R"({"usb_host":{"enabled":true},"ports":[{},{},{},{},{},{},{},{},{},{},{"poll_s":1}]})", "ports.10.poll_s"));
+  // its name may not be the name of another port that is on
+  CHECK(refused(R"({"usb_host":{"enabled":true},"ports":[{"enabled":true,"kind":"voltronic","name":"inverter-usb"}]})", "ports.10.name"));
+  // port 11 is the inverter of the USB and nothing else: more than eleven ports are no document
+  CHECK(refused(R"({"ports":[{},{},{},{},{},{},{},{},{},{},{},{}]})", "ports"));
+  CHECK(refused(R"({"usb_host":{"port":12}})", "usb_host.port"));
+}
+
+// A node configured before port 11 existed named the serial port that carried the inverter in usb_host.port. Reading that document moves its settings to port 11 and frees that port.
+static void migration() {
+  config::Settings base = config::default_settings("a1b2c3");
+  base.sta.enabled = true;
+  base.sta.ssid = "bench";
+  config::Settings out;
+  config::Problems problems;
+  const char* legacy = R"({"ports":[{"enabled":true,"kind":"pylontech","name":"battery-1","rx":16,"tx":15,"de":7},{"enabled":false},{"enabled":false},{"enabled":false},{"enabled":false},)"
+                       R"({"enabled":false},{"enabled":false},{"enabled":false},{"enabled":false},{"enabled":true,"kind":"voltronic","name":"inverter-usb","baud":2400,"poll_s":9,"dialect":"pi30","rx":-1,"tx":-1,"de":-1,"pv2":true}],)"
+                       R"("usb_host":{"enabled":true,"port":10,"vid":"0665","pid":"5161"}})";
+  CHECK(config::load(legacy, base, out, problems));
+  // port 11 has what port 10 had; port 10 is a free serial port again, with its own pins and name
+  const config::PortConfig& moved = out.ports[config::kUsbSlot];
+  CHECK(out.usb.enabled && out.usb.vid == "0665" && out.usb.pid == "5161");
+  CHECK(moved.enabled && moved.kind == "voltronic" && moved.name == "inverter-usb" && moved.baud == 2400 && moved.poll_s == 9 && moved.dialect == "pi30" && moved.pv2);
+  CHECK(moved.rx == -1 && moved.tx == -1 && moved.de == -1);
+  const config::PortConfig& freed = out.ports[9];
+  CHECK(!freed.enabled && freed.name == "port10" && freed.kind == "voltronic" && freed.baud == 0 && !freed.pv2 && freed.rx == board::kDefaultPins[9].rx && freed.tx == board::kDefaultPins[9].tx);
+  CHECK(out.ports[0].enabled && out.ports[0].name == "battery-1" && out.ports[0].rx == 16);   // nothing else moves
+  // what is written is the new form: no usb_host.port, eleven ports, and it reads back the same
+  const std::string written = config::to_json(out, true);
+  CHECK(written.find("\"usb_host\":{\"enabled\":true,\"vid\":\"0665\",\"pid\":\"5161\"}") != std::string::npos);
+  config::Settings back;
+  CHECK(config::load(written, base, back, problems) && back.ports[config::kUsbSlot].name == "inverter-usb" && back.ports[config::kUsbSlot].poll_s == 9 && !back.ports[9].enabled);
+  CHECK(config::to_json(back, true) == written);
+  // the same with the inverter in another serial port, and a serial port in use in between: only the named one moves
+  const char* middle = R"({"ports":[{"enabled":true,"kind":"ant","name":"ant-1","rx":16,"tx":15},{"enabled":true,"kind":"voltronic","name":"inverter-usb","dialect":"revo"}],"usb_host":{"enabled":true,"port":2}})";
+  CHECK(config::load(middle, base, out, problems));
+  CHECK(out.ports[config::kUsbSlot].enabled && out.ports[config::kUsbSlot].name == "inverter-usb" && out.ports[config::kUsbSlot].dialect == "revo");
+  CHECK(!out.ports[1].enabled && out.ports[1].name == "port2" && out.ports[1].dialect == "auto" && out.ports[1].rx == board::kDefaultPins[1].rx);
+  CHECK(out.ports[0].enabled && out.ports[0].kind == "ant");
+  // a document that carries port 11 is the new form: the number is only checked and ignored, and port 10 is left alone
+  std::string both = R"({"usb_host":{"enabled":true,"port":3},"ports":[)";
+  for (int i = 0; i < 9; ++i) both += R"({"enabled":true,"kind":"voltronic","name":"inv-)" + std::to_string(i + 1) + R"("},)";
+  both += R"({"enabled":true,"kind":"voltronic","name":"inv-10"},{"enabled":true,"kind":"voltronic","name":"usb-one"}]})";
+  CHECK(config::load(both, base, out, problems));
+  CHECK(out.ports[2].enabled && out.ports[2].name == "inv-3" && out.ports[config::kUsbSlot].name == "usb-one");
+  // an old document that turns the USB inverter off frees nothing and moves nothing
+  base.ports[3] = {true, "voltronic", "boiler", 0, 9, 10, -1, 0, 0};
+  CHECK(config::load(R"({"usb_host":{"enabled":false,"port":4}})", base, out, problems));
+  CHECK(!out.usb.enabled && !out.ports[config::kUsbSlot].enabled && out.ports[3].enabled && out.ports[3].name == "boiler" && out.ports[3].rx == 9);
+  // an old document that names a port that is not an inverter that is on is refused as before, naming usb_host.port
+  const auto refused = [&base](const char* document) {
+    config::Settings s;
+    config::Problems p;
+    if (config::load(document, base, s, p)) return false;
+    for (const config::Problem& problem : p) if (problem.path == "usb_host.port") return true;
+    return false;
+  };
+  CHECK(refused(R"({"usb_host":{"enabled":true,"port":1}})"));   // port 1 is off
+  CHECK(refused(R"({"ports":[{"enabled":true,"kind":"pylontech","name":"b"}],"usb_host":{"enabled":true,"port":1}})"));
+  CHECK(refused(R"({"usb_host":{"enabled":true,"port":0}})"));
+  CHECK(refused(R"({"usb_host":{"enabled":true,"port":"3"}})"));
+  // a stored document of the old firmware is read the same way, and what else it holds is kept
+  base.mqtt.password = "keep-me";
+  CHECK(config::load(R"({"usb_host":{"enabled":true,"port":4}})", base, out, problems));
+  CHECK(out.ports[config::kUsbSlot].name == "boiler" && out.mqtt.password == "keep-me" && !out.ports[3].enabled);
+}
+
+// The ten serial ports keep their pins, speeds and limits; port 11 takes none of them and claims no pin.
+static void independence() {
+  config::Settings s = config::default_settings("a1b2c3");
+  s.sta.enabled = true;
+  s.sta.ssid = "bench";
+  CHECK(s.ports.size() == 11 && config::kPortCount == 10 && config::kSlotCount == 11 && config::kUsbSlot == 10 && board::kUsbSlot == 10);
+  for (std::size_t i = 0; i < config::kPortCount; ++i) {
+    CHECK(s.ports[i].rx == board::kDefaultPins[i].rx && s.ports[i].tx == board::kDefaultPins[i].tx && s.ports[i].de == board::kDefaultPins[i].de);
+    CHECK(s.ports[i].name == "port" + std::to_string(i + 1) && !s.ports[i].enabled);
+  }
+  CHECK(config::is_soft_port(3) && config::is_soft_port(9) && !config::is_soft_port(2) && !config::is_soft_port(10));
+  CHECK(config::validate(s).empty());
+  // all ten serial ports on at once, as always, and the USB inverter on top of them: no name, pin or speed in common
+  for (std::size_t i = 0; i < config::kPortCount; ++i) { s.ports[i].enabled = true; s.ports[i].kind = i % 2 ? "ant" : "voltronic"; s.ports[i].name = "device-" + std::to_string(i + 1); }
+  s.usb.enabled = true;
+  s.ports[config::kUsbSlot].enabled = true;
+  CHECK(config::validate(s).empty());
+  // the ten serial ports are written and read back exactly, with the eleventh after them
+  config::Settings back;
+  config::Problems problems;
+  CHECK(config::load(config::to_json(s, true), config::default_settings("000000"), back, problems));
+  for (std::size_t i = 0; i < config::kPortCount; ++i) CHECK(back.ports[i].name == s.ports[i].name && back.ports[i].rx == s.ports[i].rx && back.ports[i].tx == s.ports[i].tx && back.ports[i].de == s.ports[i].de && back.ports[i].enabled);
+  CHECK(back.ports[config::kUsbSlot].enabled && back.ports[config::kUsbSlot].name == "inverter-usb");
+  // the pins of the ten ports are checked as before, with the USB inverter on
+  s.ports[1].rx = s.ports[0].rx;
+  bool conflict = false;
+  for (const config::Problem& p : config::validate(s)) conflict = conflict || (p.path == "ports.1.rx" && p.code == "conflict");
+  CHECK(conflict);
+  s.ports[1].rx = board::kDefaultPins[1].rx;
+  // port 11 claims no pin: pins that were its own never clash with a serial port, and a pin named for it is refused rather than taken
+  s.ports[config::kUsbSlot].rx = 16;
+  bool pin_refused = false;
+  for (const config::Problem& p : config::validate(s)) pin_refused = pin_refused || p.path == "ports.10.rx";
+  CHECK(pin_refused);
+  s.ports[config::kUsbSlot].rx = -1;
+  // on and off follow usb_host.enabled alone
+  s.ports[config::kUsbSlot].enabled = false;
+  bool mismatch = false;
+  for (const config::Problem& p : config::validate(s)) mismatch = mismatch || (p.path == "ports.10.enabled" && p.code == "invalid");
+  CHECK(mismatch);
+  s.usb.enabled = false;
+  CHECK(config::validate(s).empty());
+  s.ports[config::kUsbSlot].kind = "pylontech";   // nothing about port 11 is checked while the USB inverter is off
+  s.ports[config::kUsbSlot].name = "";
+  CHECK(config::validate(s).empty());
+  // the multiplexer profile does not take it in: port 11 is outside the groups and still works
+  config::Settings mux = config::default_settings("a1b2c3");
+  mux.sta.enabled = true;
+  mux.sta.ssid = "bench";
+  mux.profile = "mux";
+  mux.mux[0].channels = 4; mux.mux[1].channels = 4; mux.mux[2].channels = 4; mux.mux[2].s1 = 43;   // twelve places in the groups: more than the ten ports
+  CHECK(config::load(R"({"usb_host":{"enabled":true}})", mux, back, problems));
+  CHECK(back.ports[config::kUsbSlot].enabled);
 }
 
 // The edges of the line and of the setting: nothing to take, a device seen while one is taken, ports and identifiers out of place.
@@ -271,6 +404,8 @@ int main() {
   ids();
   polling();
   setting();
+  migration();
+  independence();
   edges();
   std::printf(g_failures == 0 ? "usb: all checks passed\n" : "usb: %d checks failed\n", g_failures);
   return g_failures == 0 ? 0 : 1;

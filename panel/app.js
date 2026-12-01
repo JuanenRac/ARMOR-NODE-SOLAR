@@ -743,36 +743,13 @@ function pairMismatch(index) {
   return (ttl(a) && rs232(b)) || (rs232(a) && ttl(b)) ? other + 1 : 0;
 }
 
-// The USB inverter keeps its settings in one of the ten slots of the node; the panel picks that slot by itself (the last free one) and shows it apart from the serial ports.
-const usbSlot = () => { const usb = S.cfg && S.cfg.usb_host; return usb && usb.enabled && usb.port >= 1 && usb.port <= 10 ? usb.port - 1 : -1; };
+// The USB inverter is port 11: a place of its own after the ten serial ports. It is on exactly when usb_host.enabled is, and has no pins.
+const USB_PORT = 10;
+const usbOn = () => !!(S.cfg && S.cfg.usb_host && S.cfg.usb_host.enabled);
 function usbToggled(on) {
-  const usb = S.cfg.usb_host;
-  if (on) {
-    let slot = S.cfg.ports.findIndex((p, i) => i === usb.port - 1 && p.enabled && p.kind === "voltronic");
-    if (slot < 0) slot = [9, 8, 7, 6, 5, 4, 3, 2, 1, 0].find(i => !S.cfg.ports[i].enabled);
-    if (slot === undefined) return;
-    const port = S.cfg.ports[slot];
-    if (!port.enabled) { port.enabled = true; port.kind = "voltronic"; port.name = "inverter-usb"; port.rx = -1; port.tx = -1; port.de = -1; port.baud = 9600; }
-    usb.port = slot + 1;
-  } else {
-    const port = S.cfg.ports[usb.port - 1];
-    if (port && port.name === "inverter-usb") port.enabled = false;
-  }
+  const port = S.cfg.ports[USB_PORT];
+  if (port) port.enabled = !!on;
   refreshBar();
-}
-
-// The slots a USB inverter may keep its settings in: the one it has and the ones that are not in use (a slot of a serial port in use is never offered).
-function usbSlotOptions() {
-  const usb = S.cfg.usb_host;
-  return S.cfg.ports.map((p, i) => [i + 1, t("portN", i + 1)]).filter(([n]) => n === usb.port || !S.cfg.ports[n - 1].enabled);
-}
-// Moving the USB inverter to another slot: its settings go with it and the old slot is left free (off).
-function usbSlotMoved() {
-  const usb = S.cfg.usb_host, target = S.cfg.ports[usb.port - 1];
-  const old = S.cfg.ports.findIndex((p, i) => i !== usb.port - 1 && p.enabled && p.name === "inverter-usb");
-  if (old >= 0) { Object.assign(target, S.cfg.ports[old], { rx: -1, tx: -1, de: -1 }); S.cfg.ports[old].enabled = false; }
-  else if (!target.enabled) { target.enabled = true; target.kind = "voltronic"; target.name = "inverter-usb"; target.rx = -1; target.tx = -1; target.de = -1; }
-  refreshBar(); render();
 }
 
 // The speed of the USB inverter: it matters only when its USB is a serial converter inside; a HID inverter ignores it.
@@ -781,13 +758,13 @@ function usbSpeedRow(base, bauds, kind) {
 }
 
 function portCard(index) {
-  const isUsb = index === usbSlot();
+  const isUsb = index === USB_PORT;
   const mux = S.cfg.profile === "mux", slot = mux ? muxSlotOf(index) : null;
-  const cfg = S.cfg.ports[index], base = "ports." + index + ".", soft = !mux && index >= 3, st = portStatus(index), kind = kindOf(cfg.kind);
+  const cfg = S.cfg.ports[index], base = "ports." + index + ".", soft = !mux && index >= 3 && !isUsb, st = portStatus(index), kind = kindOf(cfg.kind);
   const bauds = soft ? SOFT_BAUDS : HARDWARE_BAUDS;
   const kindChanged = value => { if (!cfg.name || /^port\d$/.test(cfg.name)) setValue(base + "name", (value === "voltronic" || value === "modbus" ? "inverter" : value === "raw" ? "monitor" : value === "vedirect" ? "victron" : "battery") + "-" + (index + 1)); };
   return el("section", { class: "card" }, el("h2", {}, isUsb ? t("usbInverterTitle") : t("portN", index + 1), isUsb ? "" : " · " + (mux ? t("portGroup", "ABC"[slot.group], slot.channel + 1) : t(soft ? "portEmulated" : "portHardware")), cfg.enabled ? " · " + t(kind[1]).split(" (")[0] : ""),
-    field("portEnabled", base + "enabled", { type: "checkbox", rerender: true }),
+    isUsb ? null : field("portEnabled", base + "enabled", { type: "checkbox", rerender: true }),
     cfg.enabled && pairMismatch(index) ? note(t("pairMismatch", index + 1, pairMismatch(index)), "") : null,
     cfg.enabled ? [
       isUsb ? usbSpeedRow(base, bauds, kind) : el("div", { class: "row" },
@@ -850,23 +827,19 @@ function limitsCard() {
     el("div", { class: "row" }, Object.keys(LIMIT_DEFAULTS).map(key => field("limit_" + key, "cell_limits." + key, { type: "number" }))));
 }
 
-// The native USB as host for an inverter (off by default; the s3-wifi board only).
+// The inverter on the native USB (off by default; the s3-wifi board only): its own section and its own port, number 11, apart from the ten serial ports.
 function usbCard() {
   const usb = S.cfg.usb_host;
   if (!usb || (S.status && S.status.network && S.status.network.board === "s3-eth")) return null;
   return card(t("usbTitle"), note(t("usbWarn")), field("usbEnabled", "usb_host.enabled", { type: "checkbox", rerender: true, after: usbToggled }),
     usb.enabled ? el("div", { class: "row" },
-      field("usbSlot", "usb_host.port", { type: "select", number: true, after: usbSlotMoved, options: usbSlotOptions() }),
       field("usbVid", "usb_host.vid", { max: 4, placeholder: "0665" }), field("usbPid", "usb_host.pid", { max: 4, placeholder: "5161" })) : null,
     el("p", { class: "hint" }, t("usbHint")), el("p", { class: "hint" }, t("usbRecover")));
 }
 
-// Where the slot of the USB inverter would be in the list of ports: said, so that the port does not look gone.
-const usbSlotNote = index => el("section", { class: "card" }, el("h2", {}, t("portN", index + 1), " · ", t("usbInverterTitle")), note(t("usbSlotNote", index + 1), "info"));
-
 function portsPage() {
-  return el("div", {}, note(t("portsWarn")), el("p", { class: "muted" }, t("portsIntro")), note(t("portsRestart"), "info"), captureCard(), limitsCard(), usbCard(), usbSlot() >= 0 ? el("div", { class: "grid wide" }, portCard(usbSlot())) : null,
-    el("div", { class: "grid wide" }, [boardCard()].concat(Array.from({ length: S.cfg.profile === "mux" ? Math.min(10, muxPortCount()) : 10 }, (_, i) => i).map(i => (i === usbSlot() ? usbSlotNote(i) : portCard(i))))));
+  return el("div", {}, note(t("portsWarn")), el("p", { class: "muted" }, t("portsIntro")), note(t("portsRestart"), "info"), captureCard(), limitsCard(), usbCard(), usbOn() ? el("div", { class: "grid wide" }, portCard(USB_PORT)) : null,
+    el("div", { class: "grid wide" }, [boardCard()].concat(Array.from({ length: S.cfg.profile === "mux" ? Math.min(10, muxPortCount()) : 10 }, (_, i) => i).map(i => portCard(i)))));
 }
 
 // ---- the readings page --------------------------------------------------------------------------------------------------------------
