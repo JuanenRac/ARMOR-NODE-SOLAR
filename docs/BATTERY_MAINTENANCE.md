@@ -15,7 +15,7 @@ the same runner on the node.
 
 ## The three locks of the server's way
 
-1. **The node.** The setting `battery.write_enabled` (Network page of the node's panel, administrators) and the battery's **service password**, which the console asks for before it accepts a change.
+1. **The node.** The setting `battery.write_enabled` (Configuration page of the node's panel, administrators) and the battery's **service password**, which the console asks for before it accepts a change.
    The password is stored only in the node, like the other secrets of its settings; the panel only learns that there is one, and it appears in no answer, no log, no message and no transcript.
 2. **The server.** `ARMOR_BATTERY_WRITE=1`. Without it the server sends nothing and every route says so.
 3. **The broker.** Its access list has to let the server publish `armor/solar/<node>/maintenance/command` and let the node publish `.../result` (see ARMOR-COMMON's `docs/CONTRACTS.md`).

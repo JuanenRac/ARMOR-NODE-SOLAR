@@ -7,7 +7,7 @@ configuration** as the web panel's, with the same users and the same set-up code
 
 ## When a node listens
 
-The setting *Bluetooth* (Network page of the panel, `ble.mode` in the settings) has three values:
+The setting *Bluetooth* (Configuration page of the panel, `ble.mode` in the settings) has three values:
 
 | Value | The node advertises |
 |---|---|

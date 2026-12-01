@@ -63,6 +63,23 @@ def check_panel_features(table, problems):
         problems.append("the voice page suggests an address other than the port 18090 where ARMOR-VOICE-AI listens")
 
 
+def check_menu_split(table, problems):
+    """The Network page holds only the network; the clock, Bluetooth, the restart, the security and the backup are on the Configuration page, which the menu and the help offer."""
+    app = (ROOT / "panel" / "app.js").read_text(encoding="utf-8")
+    bodies = {}
+    for name in ("networkPage", "setupPage"):
+        start = app.find(f"function {name}(")
+        bodies[name] = app[start:app.find("\n}", start)] if start >= 0 else ""
+    for card in ("clockTitle", "bleTitle", "systemTitle", "configBackupTitle"):
+        if f't("{card}")' in bodies["networkPage"] or f't("{card}")' not in bodies["setupPage"]:
+            problems.append(f"the card {card} belongs to the Configuration page, not to the Network page")
+    if '{ id: "setup",' not in app or 'case "setup": content = setupPage();' not in app or '"network", "setup",' not in app:
+        problems.append("the menu, the router or the help does not offer the Configuration page")
+    for key, words in (("help_broker_text", "Network page"), ("e_no_password", "Network page")):
+        if words in table.get(key, [""])[0]:
+            problems.append(f"{key} still sends the person to the Network page for something on the Configuration page")
+
+
 def main():
     text = (ROOT / "panel" / "text.js").read_text(encoding="utf-8")
     table = rows(text)
@@ -85,6 +102,7 @@ def main():
         problems.append("e_http is missing (the download's HTTP status)")
     check_help_and_frames(table, problems)
     check_panel_features(table, problems)
+    check_menu_split(table, problems)
     if problems:
         print("PANEL_TEXT=FAIL")
         for problem in problems:
