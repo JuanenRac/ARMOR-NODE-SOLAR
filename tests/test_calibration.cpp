@@ -124,6 +124,17 @@ static void test_settings() {
   problems.clear();
   const std::string modbus = R"({"ports":[{"enabled":true,"kind":"modbus","name":"inv-2","rx":4,"tx":5,"dialect":"smg2","power_factor":0.9}]})";
   CHECK(config::load(modbus, base, out, problems) && near(out.ports[0].power_factor, 0.9));
+  // the inverter on the USB socket is port 11 and takes the factors like any other inverter port: read, checked and written back
+  problems.clear();
+  const std::string empty_ten = R"({},{},{},{},{},{},{},{},{},{},)";
+  const std::string usb_doc = R"({"usb_host":{"enabled":true},"ports":[)" + empty_ten + R"({"current_factor":1.1,"power_factor":0.95}]})";
+  CHECK(config::load(usb_doc, base, out, problems) && near(out.ports[config::kUsbSlot].current_factor, 1.1) && near(out.ports[config::kUsbSlot].power_factor, 0.95));
+  problems.clear();
+  config::Settings usb_again;
+  CHECK(config::load(config::to_json(out, true), config::default_settings("a1b2c3"), usb_again, problems) && near(usb_again.ports[config::kUsbSlot].current_factor, 1.1)
+        && near(usb_again.ports[config::kUsbSlot].power_factor, 0.95));
+  problems.clear();
+  CHECK(!config::load(R"({"usb_host":{"enabled":true},"ports":[)" + empty_ten + R"({"power_factor":2.5}]})", base, out, problems) && has_problem(problems, "ports.10.power_factor", "range"));
   // the helpers
   CHECK(calibration::valid_factor(0.5) && calibration::valid_factor(2.0) && calibration::valid_factor(1.0) && !calibration::valid_factor(0.4999) && !calibration::valid_factor(2.0001));
   CHECK(!calibration::valid_factor(std::nan("")) && !calibration::valid_factor(INFINITY));
