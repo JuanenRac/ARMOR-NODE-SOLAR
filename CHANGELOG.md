@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **An ANT-BMS says which cells it is balancing:** the balancer's mask of both protocols (byte 132 of the old frame, 70 + offset of the new one) goes out as `balancing` and `cells_balancing`; a mask that names a cell the battery does not have is left out. Read from the public description of the protocol; the captured frames all have it at zero, so nothing has been seen balancing yet. New host test.
+
 - **The two opt-in variants are in the protocol catalogue:** `pylontech-rs485` (115200, 9600 with the battery's DIP switch 1 on) and `modbus-srne-mppt-table` are listed like ARMOR-COMMON's table, and the protocol and compatibility pages no longer say that the RS485 reply is not decoded or that nothing sends the questions. Both stay off unless the port's variant is chosen. Not tried on real equipment.
 - **The sign-in and set-up screens keep what is typed when the language changes:** user name, password, the ticks, the set-up code and the Wi-Fi of the first set-up were emptied by choosing another language. What was typed stays only in memory and is forgotten once the node has taken it. A shared test draws both screens in the eight languages. Not tried on a board.
 
