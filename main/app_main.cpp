@@ -165,7 +165,28 @@ extern "C" void app_main() {
   }
   if (!network_ok) ESP_LOGE(kTag, "the network could not be started: the node stays local");
   // A fixed address that is wrong: after a while with no answer from the gateway the set-up network opens beside it, and closes when the gateway is back (system.gateway_rescue).
-  if (network_ok) armor::gatewayrescue::start(settings, plan, armor::netplan::plan_network(settings, true, armor::store::setup_code(), armor::store::mac_tail(), armor::store::mac_sum()), setup);
+  if (network_ok) {
+    const armor::netplan::Plan rescue_plan = armor::netplan::plan_network(settings, true, armor::store::setup_code(), armor::store::mac_tail(), armor::store::mac_sum());
+    armor::gatewayrescue::Config rescue;
+    rescue.enabled = settings.gateway_rescue;
+    rescue.setup = setup;
+    rescue.dhcp = settings.ip.dhcp;
+    rescue.own_access_point = plan.ap.enabled;
+    rescue.station = plan.station;
+    rescue.wired = plan.wired;
+    rescue.after_s = settings.gateway_rescue_after_s;
+    rescue.ap.ssid = rescue_plan.ap.ssid;
+    rescue.ap.password = rescue_plan.ap.password;
+    rescue.ap.country = rescue_plan.ap.country;
+    rescue.ap.channel = rescue_plan.ap.channel;
+    rescue.ap.max_clients = rescue_plan.ap.max_clients;
+    rescue.ap.tx_power_dbm = rescue_plan.ap.tx_power_dbm;
+    rescue.has_ip = [] { return armor::network::status().has_ip; };
+    rescue.other_access_point = [] { return armor::network::status().ap_active; };
+    rescue.broker_connected = [] { return armor::mqtt_link::connected(); };
+    rescue.upload_running = [] { return armor::web::long_request_running(); };
+    armor::gatewayrescue::start(rescue);
+  }
   armor::clocksync::start(settings);
   // With the native USB as a host (usb_host, off by default) that socket is no console, so Improv is not listened for.
   if (setup || !settings.usb.enabled || armor::board::kHasEthernet) armor::improv_serial::start();   // Improv Wi-Fi over the USB cable (ESP Web Tools)

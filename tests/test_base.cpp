@@ -15,6 +15,7 @@
 #include "../core/stored_load.hpp"
 #include "../core/ed25519_verify.hpp"
 #include "../core/fw_trust.hpp"
+#include "../core/gateway_rescue.hpp"
 #include "../core/improv.hpp"
 #include "../core/json.hpp"
 #include "../core/ble_window.hpp"
@@ -31,6 +32,7 @@
 #include "../main/core/stored_load.hpp"
 #include "../main/core/ed25519_verify.hpp"
 #include "../main/core/fw_trust.hpp"
+#include "../main/core/gateway_rescue.hpp"
 #include "../main/core/improv.hpp"
 #include "../main/core/json.hpp"
 #include "../main/core/ble_window.hpp"
@@ -1100,7 +1102,54 @@ static void test_node_guard_dead_man_and_probation() {
   CHECK(!settings_reverted(7, 7) && settings_reverted(7, 8));
 }
 
+// The rules of the rescue network of a fixed address whose gateway does not answer (system.gateway_rescue).
+static void test_gateway_rescue() {
+  namespace gr = armor::gatewayrescue;
+  // only a node that is set up, on a fixed address, with a way in and no access point of its own
+  CHECK(gr::applies(true, false, false, false, true, false) && gr::applies(true, false, false, false, false, true));
+  CHECK(!gr::applies(false, false, false, false, true, false) && !gr::applies(true, true, false, false, true, false));
+  CHECK(!gr::applies(true, false, true, false, true, false) && !gr::applies(true, false, false, true, true, false) && !gr::applies(true, false, false, false, false, false));
+  CHECK(gr::answered(true, false, false) && gr::answered(false, true, false) && gr::answered(false, false, true) && !gr::answered(false, false, false));
+
+  const std::uint64_t start = gr::kGraceMs + 1000;
+  gr::Watch watch(300);
+  CHECK(watch.look(1000, false, false, false) == gr::Action::kNone && watch.silent_for_s(1000) == 0);   // nothing is judged right after a start
+  CHECK(watch.look(start, false, false, false) == gr::Action::kNone);
+  CHECK(watch.look(start + 299000, false, false, false) == gr::Action::kNone && watch.silent_for_s(start + 299000) == 299 && !watch.open());
+  CHECK(watch.look(start + 300000, false, false, false) == gr::Action::kOpen && watch.open());
+  CHECK(watch.look(start + 315000, false, false, false) == gr::Action::kNone && watch.open());
+  // it closes after a few answered rounds in a row, not after one
+  CHECK(watch.look(start + 330000, true, false, false) == gr::Action::kNone && watch.look(start + 345000, true, false, false) == gr::Action::kNone);
+  CHECK(watch.look(start + 360000, false, false, false) == gr::Action::kNone);   // silent again: the count of good rounds starts over
+  CHECK(watch.look(start + 375000, true, false, false) == gr::Action::kNone && watch.look(start + 390000, true, false, false) == gr::Action::kNone);
+  CHECK(watch.look(start + 405000, true, false, true) == gr::Action::kNone && watch.open());   // an upload over it is not cut
+  CHECK(watch.look(start + 420000, true, false, true) == gr::Action::kNone);
+  CHECK(watch.look(start + 435000, true, false, false) == gr::Action::kClose && !watch.open() && watch.silent_for_s(start + 435000) == 0);
+  // a short outage never opens it: one answer starts the count again, and so does another access point
+  CHECK(watch.look(start + 500000, false, false, false) == gr::Action::kNone && watch.look(start + 700000, true, false, false) == gr::Action::kNone);
+  CHECK(watch.look(start + 715000, false, false, false) == gr::Action::kNone && watch.look(start + 1000000, false, true, false) == gr::Action::kNone);
+  CHECK(watch.look(start + 1015000, false, false, false) == gr::Action::kNone && watch.look(start + 1300000, false, false, false) == gr::Action::kNone);
+  CHECK(watch.look(start + 1315000, false, false, false) == gr::Action::kOpen);
+  // a network that could not be opened is asked for again at the next round
+  watch.open_failed();
+  CHECK(!watch.open() && watch.look(start + 1330000, false, false, false) == gr::Action::kOpen && watch.open());
+  // a time out of range is put inside it
+  gr::Watch low(1);
+  CHECK(low.look(start, false, false, false) == gr::Action::kNone && low.look(start + 119000, false, false, false) == gr::Action::kNone && low.look(start + 120000, false, false, false) == gr::Action::kOpen);
+  gr::Watch high(100000);
+  CHECK(high.look(start, false, false, false) == gr::Action::kNone && high.look(start + 3599000, false, false, false) == gr::Action::kNone && high.look(start + 3600000, false, false, false) == gr::Action::kOpen);
+  // who the panel lets in because of it: only the rescue network while it is open
+  CHECK(gr::admits(true, 0xC0A80402u, 0xC0A80132u) && gr::admits(true, 0xC0A80402u, 0));
+  CHECK(!gr::admits(false, 0xC0A80402u, 0xC0A80132u) && !gr::admits(true, 0xC0A80102u, 0xC0A80132u) && !gr::admits(true, 0xC0A80402u, 0xC0A80432u));
+  // a house network wider than /24 that covers 192.168.4.x: its addresses are not the rescue network's
+  CHECK(!gr::admits(true, 0xC0A80414u, 0xC0A80005u, 0xFFFF0000u) && !gr::admits(true, 0xC0A80414u, 0xC0A80501u, 0xFFFFF800u));
+  CHECK(gr::admits(true, 0xC0A80402u, 0xC0A80532u, 0xFFFFFF00u) && gr::admits(true, 0xC0A80402u, 0x0A000005u, 0xFF000000u));
+  // a gateway with the node's own address on the rescue network answers itself while that network is open
+  CHECK(!gr::ping_tells(true, 0xC0A80401u) && gr::ping_tells(false, 0xC0A80401u) && gr::ping_tells(true, 0xC0A80101u));
+}
+
 int main() {
+  test_gateway_rescue();
   test_node_guard_gate_and_streams();
   test_node_guard_out_of_memory();
   test_node_guard_dead_man_and_probation();
