@@ -36,6 +36,7 @@ extern "C" {
 #include "github_update.hpp"
 #include "battery_maintenance.hpp"
 #include "clock_sync.hpp"
+#include "gateway_rescue.hpp"
 #include "mqtt_link.hpp"
 #include "node_health.hpp"
 #include "node_control.hpp"
@@ -163,6 +164,8 @@ extern "C" void app_main() {
     armor::network::arm_rescue(armor::netplan::plan_network(settings, true, armor::store::setup_code(), armor::store::mac_tail(), armor::store::mac_sum()), 90);
   }
   if (!network_ok) ESP_LOGE(kTag, "the network could not be started: the node stays local");
+  // A fixed address that is wrong: after a while with no answer from the gateway the set-up network opens beside it, and closes when the gateway is back (system.gateway_rescue).
+  if (network_ok) armor::gatewayrescue::start(settings, plan, armor::netplan::plan_network(settings, true, armor::store::setup_code(), armor::store::mac_tail(), armor::store::mac_sum()), setup);
   armor::clocksync::start(settings);
   // With the native USB as a host (usb_host, off by default) that socket is no console, so Improv is not listened for.
   if (setup || !settings.usb.enabled || armor::board::kHasEthernet) armor::improv_serial::start();   // Improv Wi-Fi over the USB cable (ESP Web Tools)
