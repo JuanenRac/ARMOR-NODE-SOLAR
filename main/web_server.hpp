@@ -21,5 +21,6 @@ TlsStatus tls_status();
 
 // Restarts the node after `delay_ms` (the answer that caused it has time to leave).
 void restart_after(unsigned delay_ms);
+bool restart_imminent();   // a restart is scheduled within the next minute
 
 }  // namespace armor::web

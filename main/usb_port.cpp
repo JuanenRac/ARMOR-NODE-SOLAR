@@ -275,7 +275,7 @@ std::mutex g_serial_lock;                  // guards the FIFO and the counters
 std::deque<std::uint8_t> g_serial_fifo;
 std::uint32_t g_serial_dropped = 0;
 CdcAcmDevice* g_serial = nullptr;  // guarded by g_send_lock: a request is not sent while the device is closed
-bool g_serial_gone = false;
+std::atomic<bool> g_serial_gone{false};   // set by the driver's task
 int g_serial_baud = 9600;                   // what the port asks (the settings of the port); the line is set to it when the device is taken and whenever the port says
 std::string g_serial_id;
 
@@ -336,6 +336,7 @@ void serial_task(void*) {
     config.event_cb = serial_event;
     config.data_cb = serial_data;
     config.user_arg = nullptr;
+    g_serial_gone = false;   // before the open: an unplug told while it runs must not be forgotten
     CdcAcmDevice* device = esp_usb::VCP::open(&config);
     if (device != nullptr) {
       cdc_acm_line_coding_t coding{};
@@ -346,7 +347,6 @@ void serial_task(void*) {
       if (device->line_coding_set(&coding) != ESP_OK) ESP_LOGW(kTag, "the speed of the serial converter could not be set");
       { std::lock_guard<std::mutex> guard(g_serial_lock); g_serial_fifo.clear(); g_serial_id = "serial converter"; }
       std::lock_guard<std::mutex> sending(g_send_lock);
-      g_serial_gone = false;
       g_serial = device;
       ESP_LOGW(kTag, "a serial converter was taken at %d baud", g_serial_baud);
     }
