@@ -308,3 +308,9 @@ Settings `usb_host`: `enabled` (false), `vid` and `pid` (four hexadecimal digits
 - **The socket stops being a console:** 15 seconds after a start the native USB becomes a host: no serial log, no Improv, no flashing on that socket. To get it back: turn the setting off in the panel and restart; or flash through the **USB to serial** socket (hold BOOT while resetting if the tool does not enter the download mode by itself); or update over the network; or erase the settings with the BOOT button (8 s within the first 30 s). A node in set-up (no user) never starts the host.
 - **When it does not answer:** *Show raw data* of the port starts with two `USB` lines (device seen, VID:PID, device and interface class, reports and bytes each way) followed by the exchanges. Copy all of it. The port says *no USB device* or *not the expected HID adapter*.
 - **Never run on a board or against an inverter.** The probe of a port is not offered on the USB one.
+
+## Address of the node: DHCP or fixed
+
+Every board offers it, with only Wi-Fi or with a cable, for whichever connection the node uses: on the *Network* page and on the first screen (set-up). Automatic (DHCP) is the default; a fixed address takes the address, mask and gateway (checked together) and up to two DNS servers (with none, the gateway is used). A change applies after a restart.
+
+**A wrong fixed address.** The node counts it as having an address, so the set-up access point does not open for it: it opens by itself only when the node has no network of its own and gets no address in 90 seconds. To correct a wrong one, join the node's own Wi-Fi network (keep it switched on, *Wi-Fi* page) and open `192.168.4.1`. As a last resort hold BOOT for 8 seconds in the first 30 seconds after power-up (erases users and settings).

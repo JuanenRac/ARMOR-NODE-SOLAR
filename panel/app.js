@@ -338,12 +338,14 @@ const isWired = () => hasEthernet() && S.cfg.uplink === "ethernet";
 function networkPage() {
   const cfg = S.cfg, wired = isWired();
   return el("div", { class: "grid wide" },
-    hasEthernet() ? card(t("netTitle"),
-      field("uplink", "uplink", { type: "select", rerender: true, options: [["ethernet", t("uplinkEthernet")], ["wifi", t("uplinkWifi")]] }),
+    // DHCP or a fixed address is for every board and either connection; only the choice of cable or Wi-Fi, and what speaks of the cable, depend on the board.
+    card(t(wired ? "netTitle" : "addressTitle"),
+      hasEthernet() ? field("uplink", "uplink", { type: "select", rerender: true, options: [["ethernet", t("uplinkEthernet")], ["wifi", t("uplinkWifi")]] }) : null,
       field("dhcp", "ip.dhcp", { type: "checkbox", rerender: true }),
       !cfg.ip.dhcp ? el("div", { class: "row" }, field("address", "ip.address"), field("netmask", "ip.netmask"), field("gateway", "ip.gateway"), field("dns1", "ip.dns1"), field("dns2", "ip.dns2")) : null,
-      S.status && S.status.network && S.status.network.ethernet_ok === false ? note(t("ethernetMissing"), "bad") : null,
-      note(t("wiredNote"), "info")) : null,
+      hasEthernet() && S.status && S.status.network && S.status.network.ethernet_ok === false ? note(t("ethernetMissing"), "bad") : null,
+      note(t("ipApplyNote"), "info"),
+      wired ? note(t("wiredNote"), "info") : null),
     card(t("nodeTitle"), field("hostname", "node.hostname", { hint: t("hostnameHint") }), field("nodeName", "node.name"), field("nodeId", "node.id"), note(t("netRestartNote"), "info")),
     card(t("webTitle"), field("webMode", "web.mode", { type: "select", options: [["both", t("webBoth")], ["https", t("webHttps")], ["http", t("webHttp")]] }),
       field("adminSources", "web.admin_sources", { hint: t("adminSourcesHint") }),
@@ -1460,7 +1462,7 @@ function rememberUserName(on, user) { try { if (on && user) localStorage.setItem
 // What is typed on the sign-in and set-up screens lives outside the screens: choosing another language draws them again, and nothing typed may be lost.
 // It is only in memory, and it is emptied as soon as the node has taken it.
 const LOGIN = { user: null, password: "", remember: false, keepUser: false };
-const SETUP = { code: "", user: "admin", password: "", language: "", wifi_ssid: "", wifi_password: "" };
+const SETUP = { code: "", user: "admin", password: "", language: "", wifi_ssid: "", wifi_password: "", ip: { dhcp: true, address: "", netmask: "255.255.255.0", gateway: "", dns1: "", dns2: "" } };
 
 function loginScreen() {
   if (LOGIN.user === null) { LOGIN.user = rememberedUser(); LOGIN.keepUser = LOGIN.user !== ""; }
@@ -1482,6 +1484,15 @@ function loginScreen() {
     message, el("button", { class: "b primary", type: "submit" }, t("signIn")), langPicker()));
 }
 
+// The address the node takes on the connection it will use: automatic unless the person types a fixed one here, on the first screen.
+function setupAddress(form) {
+  const ip = form.ip;
+  const input = name => el("label", { class: "field" }, el("span", {}, t(name)), el("input", { id: "setup-ip-" + name, value: ip[name], autocomplete: "off", maxLength: 15, oninput: e => { ip[name] = e.target.value.trim(); } }));
+  return [el("h3", {}, t("addressTitle")), el("p", { class: "hint" }, t("setupIpHelp")),
+    el("label", { class: "check" }, el("input", { id: "setup-dhcp", type: "checkbox", checked: ip.dhcp, onchange: e => { ip.dhcp = e.target.checked; render(); } }), t("dhcp")),
+    ip.dhcp ? null : ["address", "netmask", "gateway", "dns1", "dns2"].map(input)];
+}
+
 function setupScreen() {
   const form = SETUP;
   const message = el("p", { class: "err" });
@@ -1490,7 +1501,8 @@ function setupScreen() {
     form.language = LANGS[lang][0];
     const r = await api("POST", "setup", form);
     if (r.ok) { form.password = ""; form.wifi_password = ""; S.rebooting = true; render(); setTimeout(() => { const wait = async () => { const q = await api("GET", "session"); if (q.ok) location.reload(); else setTimeout(wait, 2000); }; wait(); }, 6000); return; }
-    message.textContent = errorText(r.data.error);
+    const refused = (r.data.problems || []).map(p => p.path.startsWith("ip.") ? t(p.path.slice(3)) : p.path);
+    message.textContent = errorText(r.data.error) + (refused.length ? " (" + refused.join(", ") + ")" : "");
   };
   return el("div", { class: "center" }, el("form", { class: "login", onsubmit: submit },
     el("div", { class: "brand" }, el("div", { class: "brand-mark" }, "A"), el("div", {}, el("strong", {}, "A.R.M.O.R."), el("small", {}, S.session.node_id))), el("h1", {}, t("setupTitle")),
@@ -1503,6 +1515,7 @@ function setupScreen() {
       el("h3", {}, t(hasEthernet() ? "setupWifiOptionalTitle" : "setupWifiTitle")), el("p", { class: "hint" }, t(hasEthernet() ? "setupWifiOptionalHelp" : "setupWifiHelp")),
       el("label", { class: "field" }, el("span", {}, t("ssid")), el("input", { id: "setup-ssid", value: form.wifi_ssid, autocomplete: "off", maxLength: 32, oninput: e => { form.wifi_ssid = e.target.value; } })),
       passwordField("wifiPassword", { id: "setup-wifi-password", value: form.wifi_password, autocomplete: "off", oninput: e => { form.wifi_password = e.target.value; } })]),
+    ...setupAddress(form),
     message, el("button", { class: "b primary", type: "submit" }, t("createAdmin")), langPicker()));
 }
 
