@@ -490,7 +490,7 @@ esp_err_t get_readings(httpd_req_t* r) {
   if (!require(r, who, false, false)) return ESP_OK;
   const long number = query_port(r);
   if (number != 0) {
-    if (number < 1 || number > static_cast<long>(config::kPortCount)) return send_error(r, 422, "invalid_port");
+    if (number < 1 || number > static_cast<long>(config::kSlotCount)) return send_error(r, 422, "invalid_port");
     const std::shared_ptr<const std::string> one = manager::reading(static_cast<std::size_t>(number - 1));
     return send_json(r, 200, one ? *one : std::string("{}"));
   }
@@ -499,7 +499,7 @@ esp_err_t get_readings(httpd_req_t* r) {
   httpd_resp_set_type(r, "application/json");
   esp_err_t sent = httpd_resp_send_chunk(r, "[", 1);
   bool first = true;
-  for (std::size_t i = 0; i < config::kPortCount && sent == ESP_OK; ++i) {
+  for (std::size_t i = 0; i < config::kSlotCount && sent == ESP_OK; ++i) {
     const std::shared_ptr<const std::string> one = manager::reading(i);
     if (!one) continue;
     if (!first) sent = httpd_resp_send_chunk(r, ",", 1);
@@ -516,7 +516,7 @@ esp_err_t post_bms_settings(httpd_req_t* r) {
   Who who;
   if (!require(r, who, true, true)) return ESP_OK;
   const long number = query_port(r);
-  if (number < 1 || number > static_cast<long>(config::kPortCount)) return send_error(r, 422, "invalid_port");
+  if (number < 1 || number > static_cast<long>(config::kSlotCount)) return send_error(r, 422, "invalid_port");
   const std::string why = manager::start_bms_settings(static_cast<std::size_t>(number - 1));
   if (!why.empty()) return send_error(r, why == "busy" ? 409 : 422, why.c_str());
   return send_json(r, 202, "{\"ok\":true}");
@@ -526,7 +526,7 @@ esp_err_t get_bms_settings(httpd_req_t* r) {
   Who who;
   if (!require(r, who, false, false)) return ESP_OK;
   const long number = query_port(r);
-  if (number < 1 || number > static_cast<long>(config::kPortCount)) return send_error(r, 422, "invalid_port");
+  if (number < 1 || number > static_cast<long>(config::kSlotCount)) return send_error(r, 422, "invalid_port");
   const manager::BmsSettingsStatus s = manager::bms_settings(static_cast<std::size_t>(number - 1));
   json::Writer w;
   w.begin_object().field("port", static_cast<int>(number)).field("state", s.state).field("error", s.error).field("step", static_cast<int>(s.step)).field("total", static_cast<int>(s.total));
@@ -540,7 +540,7 @@ esp_err_t post_console(httpd_req_t* r) {
   Who who;
   if (!require(r, who, true, true)) return ESP_OK;
   const long number = query_port(r);
-  if (number < 1 || number > static_cast<long>(config::kPortCount)) return send_error(r, 422, "invalid_port");
+  if (number < 1 || number > static_cast<long>(config::kSlotCount)) return send_error(r, 422, "invalid_port");
   json::Value in;
   if (!read_json(r, in)) return ESP_OK;
   const std::string why = manager::start_console(static_cast<std::size_t>(number - 1), in.string_or("command", ""));
@@ -552,7 +552,7 @@ esp_err_t get_console(httpd_req_t* r) {
   Who who;
   if (!require(r, who, true, false)) return ESP_OK;
   const long number = query_port(r);
-  if (number < 1 || number > static_cast<long>(config::kPortCount)) return send_error(r, 422, "invalid_port");
+  if (number < 1 || number > static_cast<long>(config::kSlotCount)) return send_error(r, 422, "invalid_port");
   const manager::ConsoleStatus s = manager::console_status(static_cast<std::size_t>(number - 1));
   json::Writer w;
   w.begin_object().field("port", static_cast<int>(number)).field("state", s.state).field("command", s.command).field("error", s.error).field("text", s.text).field("truncated", s.truncated).end_object();
@@ -596,7 +596,7 @@ esp_err_t post_probe(httpd_req_t* r) {
   }
   if (action != "start") return send_error(r, 422, "invalid");
   const long number = query_port(r);
-  if (number < 1 || number > static_cast<long>(config::kPortCount)) return send_error(r, 422, "invalid_port");
+  if (number < 1 || number > static_cast<long>(config::kSlotCount)) return send_error(r, 422, "invalid_port");
   // nothing else of the request reaches the line: which port, and whether the faster speeds too
   const std::string why = manager::start_probe(static_cast<std::size_t>(number - 1), in.string_or("speeds", "") == "all");
   if (!why.empty()) return send_error(r, why == "busy" ? 409 : 422, why.c_str());
@@ -635,7 +635,7 @@ esp_err_t get_port_raw(httpd_req_t* r) {
   Who who;
   if (!require(r, who, true, false)) return ESP_OK;   // administrators only: the dump can hold what a battery or an inverter said, serial numbers included
   const long number = query_port(r);
-  if (number < 1 || number > static_cast<long>(config::kPortCount)) return send_error(r, 422, "invalid_port");
+  if (number < 1 || number > static_cast<long>(config::kSlotCount)) return send_error(r, 422, "invalid_port");
   json::Writer w;
   w.begin_object().field("port", static_cast<int>(number)).field("text", manager::raw_dump(static_cast<std::size_t>(number - 1))).end_object();
   return send_json(r, 200, w.str());

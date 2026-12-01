@@ -55,6 +55,7 @@ const config = {
     { enabled: false, kind: "voltronic", name: "port8", baud: 0, rx: 38, tx: 39, de: -1, poll_s: 0, modules: 0, dialect: "auto" },
     { enabled: false, kind: "voltronic", name: "port9", baud: 0, rx: 40, tx: 41, de: -1, poll_s: 0, modules: 0, dialect: "auto" },
     { enabled: false, kind: "voltronic", name: "port10", baud: 0, rx: 42, tx: 1, de: -1, poll_s: 0, modules: 0, dialect: "auto" },
+    { enabled: false, kind: "voltronic", name: "inverter-usb", baud: 9600, rx: -1, tx: -1, de: -1, poll_s: 0, modules: 0, dialect: "auto" },
   ],
   profile: process.argv.includes("--mux") ? "mux" : "direct",
   mux: [{ tx: 15, rx: 16, s0: 17, s1: 18, channels: 4 }, { tx: 1, rx: 2, s0: 38, s1: 46, channels: 4 }, { tx: 40, rx: 41, s0: 42, s1: -1, channels: 2 }],
@@ -63,7 +64,7 @@ const config = {
   system: { auto_restart_hours: 0, login_limit_per_minute: 30, web_recovery: false, web_recovery_after_s: 300 },
   security: { seal_secrets: false, ota_check_board: true, ota_require_board_mark: true },
   capture: { enabled: false, frames: 48 },
-  usb_host: { enabled: false, port: 1, vid: "", pid: "" },
+  usb_host: { enabled: false, vid: "", pid: "" },
   web: { mode: "both" },
   ble: { mode: "setup" },
   ui: { language: "en" },
@@ -99,7 +100,7 @@ const ports = () => config.ports.map((p, i) => {
   const slot = config.profile === "mux" ? muxSlot(i) : null;
   const state = !p.enabled ? "disabled" : i === 3 ? "silent" : i === 4 ? "listening" : "reporting";
   const on = p.enabled && state !== "silent";
-  return { port: i + 1, enabled: p.enabled && (config.profile !== "mux" || !!slot), soft: config.profile !== "mux" && i >= 3, invert: !!p.invert, ...(slot ? { group: "ABC"[slot.group], channel: slot.channel + 1 } : {}), kind: p.kind, name: p.name, baud: p.baud || (p.kind === "pylontech" ? 115200 : p.kind === "ant" ? 19200 : p.kind === "raw" ? 9600 : 2400), rx: p.rx, tx: p.tx, de: p.de, poll_s: 5, state, error: i === 3 ? "timeout" : "",
+  return { port: i + 1, enabled: p.enabled && (config.profile !== "mux" || !!slot || i === 10), soft: config.profile !== "mux" && i >= 3 && i < 10, ...(i === 10 ? { usb: true } : {}), invert: !!p.invert, ...(slot ? { group: "ABC"[slot.group], channel: slot.channel + 1 } : {}), kind: p.kind, name: p.name, baud: p.baud || (p.kind === "pylontech" ? 115200 : p.kind === "ant" ? 19200 : p.kind === "raw" ? 9600 : 2400), rx: p.rx, tx: p.tx, de: p.de, poll_s: 5, state, error: i === 3 ? "timeout" : "",
     bytes_rx: on ? 48000 + Math.floor((Date.now() - started) / 100) : 0, bytes_tx: p.enabled && p.kind !== "raw" ? 900 : 0, replies_ok: on && p.kind !== "raw" ? 410 : 0, replies_bad: 1, timeouts: i === 3 ? 42 : 2, readings: on && p.kind !== "raw" ? 1 + Math.floor((Date.now() - started) / 5000) : 0, overruns: 0, framing_errors: 0, ...(p.kind === "ant" && on ? { detail: "new charge=1 discharge=1 balancer=0 cells=16" } : {}) };
 });
 let antRead = null;
@@ -235,6 +236,7 @@ const server = createServer(async (request, response) => {
       if (value && typeof value === "object" && !Array.isArray(value) && config[key] && typeof config[key] === "object") Object.assign(config[key], value);
       else config[key] = value;
     }
+    config.ports[10].enabled = !!config.usb_host.enabled;   // port 11 is on exactly when the USB inverter is
     for (const section of [config.ap, config.sta, config.mqtt]) if (typeof section.password === "string" && section.password) { section.password_set = true; delete section.password; } else delete section.password;
     return json(response, 200, { ok: true, restart_required: true });
   }

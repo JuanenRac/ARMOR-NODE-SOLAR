@@ -19,7 +19,7 @@ namespace armor::statusled_hw {
 namespace {
 constexpr char kTag[] = "armor-status-led";
 constexpr std::uint32_t kResolutionHz = 10 * 1000 * 1000;   // 0.1 us per tick
-constexpr std::size_t kPorts = config::kPortCount;
+constexpr std::size_t kPorts = config::kSlotCount;
 
 std::mutex g_lock;
 statusled::Inputs g_in;

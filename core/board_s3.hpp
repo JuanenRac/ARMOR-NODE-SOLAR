@@ -80,6 +80,10 @@ constexpr bool assignable(int gpio) { return pin_info(gpio).use != PinUse::kRese
 constexpr int kPortCount = 10;
 constexpr int kHardwarePorts = 3;
 constexpr int kSoftPorts = 7;
+// Port 11 is not a serial port: it is the inverter on the native USB (s3-wifi board only). It has its own place in the settings, the readings and the MQTT topics
+// (so the ten serial ports are all left to the owner), no pins and no LED. kSlotCount counts the ten serial ports and that one.
+constexpr int kUsbSlot = kPortCount;   // its index (0 based): port number 11
+constexpr int kSlotCount = kPortCount + 1;
 
 // Where the ports are wired by default: (rx, tx, de). None is a reserved pin. -1: no direction pin.
 struct DefaultPins { int rx, tx, de; };
