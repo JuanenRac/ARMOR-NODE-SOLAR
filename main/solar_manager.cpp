@@ -423,6 +423,7 @@ void port_task(void* argument) {
     usbhid::parse_id(g_usb.vid, vid);
     usbhid::parse_id(g_usb.pid, pid);
     port = usbhost::open(vid, pid, error);
+    if (port) port->set_line(options.baud, false);   // the speed of a serial converter inside the inverter (a HID inverter ignores it)
   } else {
     port = ports::open(options, error);
   }
