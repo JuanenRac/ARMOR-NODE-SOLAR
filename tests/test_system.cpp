@@ -499,6 +499,11 @@ static void test_gateway_rescue() {
   // who the panel lets in because of it: only the rescue network while it is open
   CHECK(gr::admits(true, 0xC0A80402u, 0xC0A80132u) && gr::admits(true, 0xC0A80402u, 0));
   CHECK(!gr::admits(false, 0xC0A80402u, 0xC0A80132u) && !gr::admits(true, 0xC0A80102u, 0xC0A80132u) && !gr::admits(true, 0xC0A80402u, 0xC0A80432u));
+  // a house network wider than /24 that covers 192.168.4.x: its addresses are not the rescue network's
+  CHECK(!gr::admits(true, 0xC0A80414u, 0xC0A80005u, 0xFFFF0000u) && !gr::admits(true, 0xC0A80414u, 0xC0A80501u, 0xFFFFF800u));
+  CHECK(gr::admits(true, 0xC0A80402u, 0xC0A80532u, 0xFFFFFF00u) && gr::admits(true, 0xC0A80402u, 0x0A000005u, 0xFF000000u));
+  // a gateway with the node's own address on the rescue network answers itself while that network is open
+  CHECK(!gr::ping_tells(true, 0xC0A80401u) && gr::ping_tells(false, 0xC0A80401u) && gr::ping_tells(true, 0xC0A80101u));
   // the settings: on by default, read and written, a time out of range refused, and a copy without them keeps the defaults
   const armor::config::Settings defaults = valid_settings();
   CHECK(defaults.gateway_rescue && defaults.gateway_rescue_after_s == 300);
