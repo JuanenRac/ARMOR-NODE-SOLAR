@@ -92,3 +92,6 @@ CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
 CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF=y
 CONFIG_ESP_COREDUMP_CHECKSUM_CRC32=y
 CONFIG_ESP_COREDUMP_MAX_TASKS_NUM=32
+
+# The drivers of the serial converters of the USB host (usb_host_vcp, CP210x, CH34x, FTDI) throw C++ exceptions when a device does not open: they need them on. Nothing else of the node throws.
+CONFIG_COMPILER_CXX_EXCEPTIONS=y
