@@ -31,6 +31,7 @@
 #include <vector>
 
 #include "ant_bms.hpp"
+#include "calibration.hpp"
 #include "port_diag.hpp"
 #include "pylontech.hpp"
 #include "solar_config.hpp"
@@ -196,6 +197,11 @@ class Poller {
   void set_optional(bool pv2, int parallel_units) { pv2_wanted_ = pv2; parallel_ = parallel_units < 0 ? 0 : parallel_units > 10 ? 10 : parallel_units; }
   // Whether the unit is asked what it says about itself (its serial number, firmware, ratings and settings, and the energy the panels have made in all): off until the firmware turns it on.
   void set_identity(bool wanted) { identity_wanted_ = wanted; }
+  // The correction factors of an inverter port (core/calibration.hpp): applied here, once, to the readings that go into the message; 1.0 and 1.0 change nothing.
+  void set_calibration(double current_factor, double power_factor) {
+    calibration_.current = calibration::valid_factor(current_factor) ? current_factor : 1.0;
+    calibration_.power = calibration::valid_factor(power_factor) ? power_factor : 1.0;
+  }
   // The further readings, all of them questions that only read, off until the firmware turns them on: `pwrsys` of a Pylontech stack, the energy counters, flags, defaults,
   // current lists and battery of a Voltronic inverter (one of those questions per cycle), and register 184 of an SMG II (which says whether its other registers mean what we read).
   void set_extended(bool wanted) { extended_wanted_ = wanted; if (driver_) driver_->set_layout_guard(wanted); }
@@ -236,8 +242,10 @@ class Poller {
     ready_ = false;
     topic = solar::topic(node_id_, device_);
     if (topic.empty()) return false;
-    if (driver_ && driver_->inverter()) { InverterExtras extras; extras.warnings_unknown = !driver_->out().warnings_known; if (const char* maker = protocol_maker(kind_)) { extras.manufacturer = maker; extras.manufacturer_deduced = true; } payload = inverter_json(node_id_, device_, wall_ms, mode_, status_, warnings_, &extras); }
-    else if (kind_ == config::Kind::kVoltronic) { InverterExtras extras; if (extended_wanted_) extras.extended = &more_; extras.warnings_unknown = dialect_ == Dialect::kRevo || dialect_ == Dialect::kPi41 || dialect_ == Dialect::kPi34 || !warnings_read_; extras.has_pv2 = has_pv2_; extras.pv2 = pv2_; extras.units = units_; extras.serial = serial_; extras.firmware = firmware_; extras.has_ratings = have_ratings_; extras.ratings = ratings_; extras.has_energy = have_energy_; extras.energy_total_wh = energy_wh_; payload = inverter_json(node_id_, device_, wall_ms, mode_, status_, warnings_, &extras); }
+    voltronic::Status shown = status_;   // what the message says: the reading corrected by the port's factors, then held at the limits again
+    calibration::apply(shown, calibration_);
+    if (driver_ && driver_->inverter()) { InverterExtras extras; extras.warnings_unknown = !driver_->out().warnings_known; if (const char* maker = protocol_maker(kind_)) { extras.manufacturer = maker; extras.manufacturer_deduced = true; } payload = inverter_json(node_id_, device_, wall_ms, mode_, shown, warnings_, &extras); }
+    else if (kind_ == config::Kind::kVoltronic) { InverterExtras extras; if (extended_wanted_) extras.extended = &more_; extras.warnings_unknown = dialect_ == Dialect::kRevo || dialect_ == Dialect::kPi41 || dialect_ == Dialect::kPi34 || !warnings_read_; extras.has_pv2 = has_pv2_; extras.pv2 = pv2_; calibration::apply(extras.pv2, calibration_); extras.units = units_; calibration::apply(extras.units, calibration_); extras.serial = serial_; extras.firmware = firmware_; extras.has_ratings = have_ratings_; extras.ratings = ratings_; extras.has_energy = have_energy_; extras.energy_total_wh = energy_wh_; payload = inverter_json(node_id_, device_, wall_ms, mode_, shown, warnings_, &extras); }
     else {   // a Pylontech stack or an ANT-BMS (one module)
       const int present = last_present(modules_);
       if (present > highest_seen_) highest_seen_ = present;
@@ -274,7 +282,13 @@ class Poller {
 
   // What the last reading said, for the summary of the whole system (core/solar_system.hpp): the inverter's numbers and the modules of a battery stack.
   const voltronic::Status& status() const { return status_; }
-  double pv_power_w() const { return status_.pv_w + (has_pv2_ ? pv2_.power_w : 0.0); }   // the same figure the inverter's message carries as pv_w
+  // The same figures the inverter's message carries as pv_w and out_w: corrected by the port's power factor, as the message is.
+  double pv_power_w() const {
+    voltronic::Status s = status_; calibration::apply(s, calibration_);
+    voltronic::Pv2 p = pv2_; calibration::apply(p, calibration_);
+    return s.pv_w + (has_pv2_ ? p.power_w : 0.0);
+  }
+  double out_power_w() const { voltronic::Status s = status_; calibration::apply(s, calibration_); return s.out_w; }
   const std::vector<pylontech::Module>& modules() const { return modules_; }
 
   const PortStats& stats() const { return stats_; }
@@ -1095,6 +1109,7 @@ class Poller {
   bool pv2_wanted_ = false, pv2_absent_ = false, has_pv2_ = false;
   int pv2_misses_ = 0;
   voltronic::Pv2 pv2_;
+  calibration::Factors calibration_;   // set by the port's settings; see core/calibration.hpp
   int parallel_ = 0, unit_at_ = 0;
   std::vector<voltronic::ParallelUnit> units_;
   std::string serial_, firmware_;                       // QID and QVFW

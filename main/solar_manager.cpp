@@ -87,7 +87,7 @@ std::atomic<std::uint64_t> g_summary_next_tick_ms{0};
 void summary_note(const solar::Poller& poller, std::size_t port, std::uint64_t now_ms) {
   if (!g_summary_wanted.load()) return;
   std::lock_guard<std::mutex> guard(g_summary_lock);
-  if (poller.is_inverter()) g_summary.note_inverter(port, poller.device(), poller.pv_power_w(), poller.status().out_w, now_ms);
+  if (poller.is_inverter()) g_summary.note_inverter(port, poller.device(), poller.pv_power_w(), poller.out_power_w(), now_ms);
   else if (poller.kind() != config::Kind::kRaw) g_summary.note_battery(port, poller.device(), poller.modules(), now_ms);
 }
 
@@ -441,6 +441,7 @@ void port_task(void* argument) {
   const std::unique_ptr<solar::Poller> poller_owner = std::make_unique<solar::Poller>(kind, slot.node_id, cfg.name, config::effective_poll_s(cfg), cfg.modules, cfg.dialect, cfg.cells_per_cycle);
   solar::Poller& poller = *poller_owner;
   poller.set_optional(cfg.pv2, cfg.parallel);
+  poller.set_calibration(cfg.current_factor, cfg.power_factor);
   poller.set_identity(true);
   poller.set_extended(true);
   poller.set_capture(capture_sink(slot.index + 1));
@@ -542,6 +543,7 @@ void group_task(void* argument) {
     member.invert = cfg.invert;
     member.poller = std::make_unique<solar::Poller>(kind, slot.node_id, cfg.name, config::effective_poll_s(cfg), cfg.modules, cfg.dialect, cfg.cells_per_cycle);
     member.poller->set_optional(cfg.pv2, cfg.parallel);
+    member.poller->set_calibration(cfg.current_factor, cfg.power_factor);
     member.poller->set_identity(true);
     member.poller->set_extended(true);
     member.poller->set_capture(capture_sink(index + 1));
