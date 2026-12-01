@@ -35,6 +35,7 @@ extern "C" {
 }
 #include "core/admin_sources.hpp"
 #include "core/auth.hpp"
+#include "core/body_guard.hpp"
 #include "core/board_s3.hpp"
 #include "core/http_status.hpp"
 #include "core/netplan.hpp"
@@ -184,25 +185,35 @@ bool read_body(httpd_req_t* r, std::string& body, std::size_t limit = kMaxBody) 
   if (r->content_len > limit) return false;
   body.resize(r->content_len);
   std::size_t got = 0;
-  std::int64_t last_data_us = esp_timer_get_time();
-  // And the whole body has a limit of its own (20 s plus 1 s per KB), so that one byte now and then does not keep that thread either.
-  const std::int64_t deadline_us = last_data_us + 20000000 + static_cast<std::int64_t>(r->content_len) * 1000;
+  // Two limits (core/body_guard.hpp): fifteen seconds without a byte, because a client that announces a body and sends nothing used to keep the only thread of the server here for ever; and a total
+  // one (20 s plus 1 s per KB), so that one byte now and then does not keep that thread either.
+  bodyguard::BodyClock pace(esp_timer_get_time(), bodyguard::json_total_us(r->content_len));
   while (got < r->content_len) {
-    if (esp_timer_get_time() > deadline_us) return false;
+    if (pace.over(esp_timer_get_time())) return false;
     const int n = httpd_req_recv(r, body.data() + got, r->content_len - got);
-    // A client that announces a body and sends nothing used to keep the only thread of the server here for ever: after fifteen seconds without a byte the request is given up.
-    if (n == HTTPD_SOCK_ERR_TIMEOUT) { if (esp_timer_get_time() - last_data_us > 15000000) return false; continue; }
+    if (n == HTTPD_SOCK_ERR_TIMEOUT) { if (pace.stalled(esp_timer_get_time())) return false; continue; }
     if (n <= 0) return false;
-    last_data_us = esp_timer_get_time();
+    pace.got_data(esp_timer_get_time());
     got += static_cast<std::size_t>(n);
   }
   return true;
 }
 
+// What a handler left unread of the body (it refused the request before reading it, or gave up on it) is read away here, with a time limit and before the answer's connection is reused. The
+// server's own clean-up would read it with none: a client that sends a byte every few seconds kept the thread of the server for as long as it liked, however early the request was refused (no
+// session, a wrong login, a body that is too large). When the limit passes, the connection is closed (an error from the handler does that).
+esp_err_t finish_body(httpd_req_t* r, esp_err_t result) {
+  if (r->content_len == 0) return result;
+  const bool done = bodyguard::drain([r](char* buffer, std::size_t size) { return httpd_req_recv(r, buffer, size); }, [] { return static_cast<std::int64_t>(esp_timer_get_time()); }, HTTPD_SOCK_ERR_TIMEOUT);
+  if (done) return result;
+  ESP_LOGW(kTag, "a request body was not read to its end in time: the connection is closed");
+  return ESP_FAIL;
+}
+
 // The body as a JSON object, or an error already sent.
-bool read_json(httpd_req_t* r, json::Value& document) {
+bool read_json(httpd_req_t* r, json::Value& document, std::size_t limit = kMaxBody) {
   std::string body;
-  if (!read_body(r, body)) { send_error(r, 413, "too_large"); return false; }
+  if (!read_body(r, body, limit)) { send_error(r, 413, "too_large"); return false; }
   if (!json::parse(body, document) || !document.is_object()) { send_error(r, 400, "not_json"); return false; }
   return true;
 }
@@ -368,7 +379,7 @@ esp_err_t post_login(httpd_req_t* r) {
   if (header(r, "X-Requested-With") != "armor") return send_error(r, 403, "forbidden");
   if (store::users_empty()) return send_error(r, 403, "setup_required");
   json::Value in;
-  if (!read_json(r, in)) return ESP_OK;
+  if (!read_json(r, in, bodyguard::kLoginBodyMax)) return ESP_OK;   // nobody has signed in yet: a kilobyte is plenty
   const std::uint32_t source = source_of(r);
   const std::string user = in.string_or("user", ""), password = in.string_or("password", "");
   // Wrong passwords are counted for the person as well as for the address: a guess against one account is slowed down wherever it comes from, and behind the server's proxy (where every
@@ -961,11 +972,12 @@ esp_err_t post_ota(httpd_req_t* r) {
   std::uint8_t* const chunk = chunk_buffer.data();
   std::size_t got = 0;
   bool first = true;
-  std::int64_t last_chunk_us = esp_timer_get_time();
+  bodyguard::BodyClock pace(esp_timer_get_time(), bodyguard::upload_total_us(total));   // a byte every few seconds does not hold the thread: 60 s and at least 2 KB/s on average
   while (got < total) {
+    if (pace.over(esp_timer_get_time())) { esp_ota_abort(handle); mbedtls_sha256_free(&sha); return send_error(r, 408, "upload_stalled"); }
     const int n = httpd_req_recv(r, reinterpret_cast<char*>(chunk), chunk_buffer.size() < total - got ? chunk_buffer.size() : total - got);
-    if (n == HTTPD_SOCK_ERR_TIMEOUT) { if (esp_timer_get_time() - last_chunk_us > 15000000) { esp_ota_abort(handle); mbedtls_sha256_free(&sha); return send_error(r, 408, "upload_stalled"); } continue; }
-    last_chunk_us = esp_timer_get_time();
+    if (n == HTTPD_SOCK_ERR_TIMEOUT) { if (pace.stalled(esp_timer_get_time())) { esp_ota_abort(handle); mbedtls_sha256_free(&sha); return send_error(r, 408, "upload_stalled"); } continue; }
+    pace.got_data(esp_timer_get_time());
     if (n <= 0) { esp_ota_abort(handle); mbedtls_sha256_free(&sha); return send_error(r, 400, "upload_interrupted"); }
     if (first) {
       first = false;
@@ -1189,13 +1201,14 @@ esp_err_t post_battery_image(httpd_req_t* r) {
   const std::shared_ptr<std::vector<std::uint8_t>> image = maintenance::panel_image_buffer(r->content_len, why);
   if (!image) return why == "bad_size" ? send_error(r, 413, "bad_size") : battery_answer(r, why);
   std::size_t got = 0;
-  std::int64_t last_data_us = esp_timer_get_time();
+  bodyguard::BodyClock pace(esp_timer_get_time(), bodyguard::upload_total_us(image->size()));
   while (got < image->size()) {
+    if (pace.over(esp_timer_get_time())) return send_error(r, 408, "upload_stalled");
     const std::size_t want = image->size() - got < 2048 ? image->size() - got : 2048;
     const int n = httpd_req_recv(r, reinterpret_cast<char*>(image->data()) + got, want);
-    if (n == HTTPD_SOCK_ERR_TIMEOUT) { if (esp_timer_get_time() - last_data_us > 15000000) return send_error(r, 408, "upload_stalled"); continue; }
+    if (n == HTTPD_SOCK_ERR_TIMEOUT) { if (pace.stalled(esp_timer_get_time())) return send_error(r, 408, "upload_stalled"); continue; }
     if (n <= 0) return send_error(r, 400, "upload_interrupted");
-    last_data_us = esp_timer_get_time();
+    pace.got_data(esp_timer_get_time());
     got += static_cast<std::size_t>(n);
   }
   why = maintenance::panel_image_keep(who.user, image);
@@ -1283,10 +1296,10 @@ esp_err_t watched_api_handler(httpd_req_t* r) {
   if (long_one) ++g_long_requests;
   const esp_err_t result = reqwatch::run(r, is_tls(r), api_handler);
   if (long_one) --g_long_requests;
-  return result;
+  return finish_body(r, result);
 }
 
-esp_err_t page_handler(httpd_req_t* r) {
+esp_err_t page_answer(httpd_req_t* r) {
   const std::string uri = r->uri;
   if (uri == "/app.js") return send_asset(r, app_js_gz_start, app_js_gz_end, "text/javascript");
   if (uri == "/style.css") return send_asset(r, style_css_gz_start, style_css_gz_end, "text/css");
@@ -1296,7 +1309,7 @@ esp_err_t page_handler(httpd_req_t* r) {
 }
 
 // In https mode the plain-HTTP port only sends the browser to the same address over HTTPS.
-esp_err_t redirect_handler(httpd_req_t* r) {
+esp_err_t redirect_answer(httpd_req_t* r) {
   const std::string location = webpolicy::redirect_location(header(r, "Host"), r->uri);
   if (location.empty()) return send_error(r, 400, "bad_host");
   httpd_resp_set_status(r, "308 Permanent Redirect");
@@ -1304,6 +1317,9 @@ esp_err_t redirect_handler(httpd_req_t* r) {
   httpd_resp_set_hdr(r, "Cache-Control", "no-store");
   return httpd_resp_send(r, nullptr, 0);
 }
+
+esp_err_t page_handler(httpd_req_t* r) { return finish_body(r, page_answer(r)); }
+esp_err_t redirect_handler(httpd_req_t* r) { return finish_body(r, redirect_answer(r)); }
 
 // A client that vanishes without closing (a phone out of range, a computer asleep) used to keep its place and its memory until another client pushed it out: TCP keep-alive finds it gone.
 void keep_connections_checked(httpd_config_t& config) {

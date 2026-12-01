@@ -138,6 +138,22 @@ def watch_problems(server: str) -> list[str]:
     return ["main/web_server.cpp: the requests of /api/ are not watched (watched_api_handler, reqwatch::run and reqwatch::start)"]
 
 
+def body_problems(server: str) -> list[str]:
+    """What a request does with its body: the thread of a server is one, so no body may be read for ever or left to the server's own clean-up (core/body_guard.hpp)."""
+    problems = []
+    login = re.search(r"esp_err_t post_login\(httpd_req_t\* r\) \{.*?\n\}\n", server, re.S)
+    if login is None or "bodyguard::kLoginBodyMax" not in login.group(0):
+        problems.append("main/web_server.cpp: the body of the login is not limited to bodyguard::kLoginBodyMax")
+    for handler in ("page_handler", "redirect_handler"):
+        if not re.search(r"esp_err_t " + handler + r"\(httpd_req_t\* r\) \{ return finish_body\(r, ", server):
+            problems.append(f"main/web_server.cpp: {handler} does not read away what is left of the body (finish_body)")
+    if "return finish_body(r, result);" not in server and "finish_body(r, reqwatch::run(r, is_tls(r), api_handler))" not in server:
+        problems.append("main/web_server.cpp: the requests of /api/ do not read away what is left of their body (finish_body)")
+    if "bodyguard::upload_total_us(" not in server or "bodyguard::json_total_us(" not in server:
+        problems.append("main/web_server.cpp: a body (the JSON ones, the firmware upload) has no total time limit (bodyguard::json_total_us, upload_total_us)")
+    return problems
+
+
 def main() -> int:
     def read(relative: str) -> str:
         path = ROOT / relative
@@ -147,7 +163,7 @@ def main() -> int:
     # a node may keep the pages that write to batteries in a script of their own (panel/maintenance.js), whose orders go through bmOrder("..."), which posts them
     pages = read("panel/app.js") + re.sub(r'bmOrder\("', 'api("POST", "', read("panel/maintenance.js"))
     problems = problems_of(server, pages, read("tools/panel_mock.mjs")) + file_problems(server, read("panel/index.html"), read("panel/app.js"))
-    problems += answers_under_lock(server) + watch_problems(server)
+    problems += answers_under_lock(server) + watch_problems(server) + body_problems(server)
     if problems:
         print("ROUTES=FAIL")
         for problem in problems:
