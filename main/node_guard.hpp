@@ -15,6 +15,12 @@ namespace armor::nodeguard {
 // task is made with (FreeRTOS keeps its first 15 characters).
 void expect_task(const char* name);
 
+// A task that must keep turning (a port, the reader of the sensors) tells the guard that it is alive: watch_task() once before its loop, beat() at the top of every turn. A task that stays silent
+// for a quarter of an hour is put right by one clean restart, with the limit of three an hour; it is never held against a task while a battery is being worked on, a firmware is being written, the
+// node is paused or in standby or a restart is on its way (core/task_beat.hpp). Returns the index to give to beat(), or -1 (nothing is watched then).
+int watch_task(const char* name);
+void beat(int index);
+
 // What this boot learned from the ledger of restarts: reads the memory that survives a software reset the first time it is called (call it early, before anything that depends on it).
 BootInfo boot_info();
 

@@ -29,6 +29,7 @@ extern "C" {
 #include "core/soft_uart.hpp"
 #include "core/solar_system.hpp"
 #include "mqtt_link.hpp"
+#include "node_guard.hpp"
 #include "mux_board.hpp"
 #include "port_leds_hw.hpp"
 #include "network.hpp"
@@ -452,7 +453,9 @@ void port_task(void* argument) {
   // a probe sweeps speeds and polarities of a serial line: an USB port has none, so it is never offered to one
   { std::lock_guard<std::mutex> guard(slot.lock); slot.open = !usb; }
   bool usb_was_there = false;
+  const int beat_id = nodeguard::watch_task(("port" + std::to_string(slot.index + 1)).c_str());   // the guard looks for a task that stays silent (core/task_beat.hpp)
   for (;;) {
+    nodeguard::beat(beat_id);
     if (slot.probe_requested.exchange(false)) {
       poller.abort(uptime_ms());
       prober = probe_begin(slot, port->soft(), cfg.tx >= 0);
@@ -561,7 +564,9 @@ void group_task(void* argument) {
   std::unique_ptr<probe::Probe> prober;
   std::size_t probed = 0;   // the member whose port is being probed
   for (std::size_t index : job.ports) { std::lock_guard<std::mutex> guard(g_slots[index].lock); g_slots[index].open = true; }
+  const int beat_id = nodeguard::watch_task((std::string("mux-") + static_cast<char>('A' + job.group)).c_str());   // the guard looks for a task that stays silent (core/task_beat.hpp)
   for (;;) {
+    nodeguard::beat(beat_id);
     for (std::size_t k = 0; k < job.ports.size(); ++k) {
       Slot& slot = g_slots[job.ports[k]];
       if (!slot.probe_requested.exchange(false)) continue;
