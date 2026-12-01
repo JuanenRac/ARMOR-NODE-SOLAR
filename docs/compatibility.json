@@ -235,10 +235,10 @@
       "id": "pylontech-rs485",
       "kind": "battery",
       "name": "Pylontech RS485 protocol",
-      "port": "RS485, 9600 baud (DIP 1 on) or 115200 baud (DIP 1 off)",
-      "reads": "the frame and its checks; INFO is not decoded",
+      "port": "RS485, 115200 baud (9600 with DIP 1 on), 8N1",
+      "reads": "analogue values (0x42) and charge limits (0x92), only on a port set to the RS485 variant",
       "level": "protocol",
-      "evidence": "the public description of the frame; the meaning of INFO differs between protocol versions and no capture exists",
+      "evidence": "the public description of the frame and captures published by others; the meaning of INFO differs between protocol versions",
       "tests": [
         "tests/test_solar.cpp"
       ],
@@ -366,7 +366,7 @@
       "kind": "inverter",
       "name": "SRNE hybrid inverters and MPPT chargers (Modbus)",
       "port": "RS232 or RS485, 9600 baud 8N1",
-      "reads": "registers 0x0100 and 0x0210 blocks",
+      "reads": "registers 0x0100 and 0x0210 blocks; on the register table variant (off by default), 0x0100 to 0x0109",
       "level": "protocol",
       "evidence": "frames built from the register tables",
       "tests": [
