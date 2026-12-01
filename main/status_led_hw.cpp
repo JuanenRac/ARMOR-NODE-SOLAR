@@ -27,6 +27,7 @@ std::array<bool, kPorts> g_enabled{};
 std::array<signed char, kPorts> g_last{};   // -1 no turn yet, 0 failed, 1 read well
 bool g_running = false;
 int g_brightness = statusled::kDefaultBrightness;
+statusled::Purpose g_purpose = statusled::Purpose::kStatus;
 rmt_channel_handle_t g_channel = nullptr;
 rmt_encoder_handle_t g_encoder = nullptr;
 std::uint64_t g_start_ms = 0;
@@ -58,7 +59,7 @@ void led_task(void*) {
     statusled::Inputs in;
     { std::lock_guard<std::mutex> guard(g_lock); in = g_in; }
     in.started = now_ms() - g_start_ms > 20000;   // twenty seconds are enough for the first turns to have come in
-    const statusled::Rgb colour = statusled::colour_at(statusled::state_of(in), now_ms(), g_brightness);
+    const statusled::Rgb colour = statusled::colour_at(statusled::state_for(in, g_purpose), now_ms(), g_brightness);
     if (!(colour == shown)) { show(colour); shown = colour; }
     vTaskDelay(pdMS_TO_TICKS(50));
   }
@@ -81,6 +82,7 @@ bool start(const config::StatusLed& setting) {
   encoder.flags.msb_first = 1;
   if (rmt_new_bytes_encoder(&encoder, &g_encoder) != ESP_OK || rmt_enable(g_channel) != ESP_OK) { ESP_LOGE(kTag, "the status LED encoder could not be set up"); return false; }
   g_brightness = setting.brightness;
+  g_purpose = statusled::purpose_of(setting.purpose);
   g_last.fill(-1);
   g_start_ms = now_ms();
   g_running = true;

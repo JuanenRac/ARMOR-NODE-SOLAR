@@ -4,6 +4,7 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <string_view>
 
 namespace armor::statusled {
 
@@ -15,7 +16,21 @@ enum class State : std::uint8_t {
   kOk,          // every port that is switched on reads well: steady green
   kAlert,       // the node raised an alert about a battery or an inverter: red blink (twice a second at most)
   kUpdating,    // a firmware is being written: steady violet
+  kOff,         // nothing to say for what the LED is set to show: dark
 };
+
+// What the LED is for. "status" is the whole picture (the default); the others show one thing and are dark otherwise.
+enum class Purpose : std::uint8_t {
+  kStatus,    // the node as a whole: start-up, network, ports, alerts, update
+  kAlerts,    // only the alerts the node raises: red blinking, dark otherwise
+  kNetwork,   // only the network: green with an address, amber blinking without, blue while it starts
+  kPorts,     // only how the ports read: green, orange when some do not answer, yellow when none has
+};
+
+constexpr bool valid_purpose(std::string_view text) { return text == "status" || text == "alerts" || text == "network" || text == "ports"; }
+constexpr Purpose purpose_of(std::string_view text) {
+  return text == "alerts" ? Purpose::kAlerts : text == "network" ? Purpose::kNetwork : text == "ports" ? Purpose::kPorts : Purpose::kStatus;
+}
 
 struct Rgb {
   std::uint8_t r = 0, g = 0, b = 0;
@@ -43,6 +58,20 @@ constexpr State state_of(const Inputs& in) {
   return State::kOk;
 }
 
+// The state to show for what the LED is for.
+constexpr State state_for(const Inputs& in, Purpose purpose) {
+  switch (purpose) {
+    case Purpose::kAlerts: return in.alert ? State::kAlert : State::kOff;
+    case Purpose::kNetwork: return in.has_ip ? State::kOk : (in.started ? State::kNoNetwork : State::kStarting);
+    case Purpose::kPorts: {
+      if (in.ports_enabled <= 0 || in.ports_ok <= 0) return in.ports_failed > 0 || in.started ? State::kNoReading : State::kStarting;
+      return in.ports_failed > 0 ? State::kPartial : State::kOk;
+    }
+    case Purpose::kStatus: break;
+  }
+  return state_of(in);
+}
+
 constexpr int kMinBrightness = 1;
 constexpr int kMaxBrightness = 100;
 constexpr int kDefaultBrightness = 10;   // percent: the LED is bright and sits next to the sockets, so the default is dim
@@ -57,6 +86,7 @@ constexpr Rgb base_colour(State state) {
     case State::kOk: return {0, 255, 40};
     case State::kAlert: return {255, 0, 0};
     case State::kUpdating: return {150, 0, 255};
+    case State::kOff: return {0, 0, 0};
   }
   return {};
 }
