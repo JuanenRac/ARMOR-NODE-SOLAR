@@ -24,7 +24,7 @@ struct Protocol {
   const char* message;   // which message its readings become: "inverter" or "battery"
 };
 
-constexpr std::array<Protocol, 19> kProtocols{{
+constexpr std::array<Protocol, 21> kProtocols{{
     {"pi30", "voltronic", "pi30", 2400, "inverter"},
     {"pi00", "voltronic", "pi00", 2400, "inverter"},
     {"pi17", "voltronic", "pi17", 2400, "inverter"},
@@ -35,19 +35,21 @@ constexpr std::array<Protocol, 19> kProtocols{{
     {"modbus-smg2", "modbus", "smg2", 9600, "inverter"},
     {"modbus-srne-hybrid", "modbus", "srne-hybrid", 9600, "inverter"},
     {"modbus-srne-mppt", "modbus", "srne-mppt", 9600, "inverter"},
+    {"modbus-srne-mppt-table", "modbus", "srne-mppt-table", 9600, "inverter"},
     {"vedirect-mppt", "vedirect", "mppt", 19200, "inverter"},
     {"vedirect-monitor", "vedirect", "monitor", 19200, "battery"},
     {"vedirect-inverter", "vedirect", "inverter", 19200, "inverter"},
     {"vedirect-monitor-hex", "vedirect", "monitor-hex", 19200, "battery"},
     {"pylontech-console", "pylontech", "", 115200, "battery"},
+    {"pylontech-rs485", "pylontech", "rs485", 115200, "battery"},
     {"ant-bms", "ant", "", 19200, "battery"},
     {"daly-uart", "daly", "", 9600, "battery"},
     {"jbd", "jbd", "", 9600, "battery"},
     {"jk-rs485", "jk", "", 115200, "battery"},
 }};
 
-// The driver of a binary or stream protocol, or none (the Voltronic, Pylontech console and ANT-BMS ports are handled by the poller itself). Two dialects are opt-in and not in
-// the shared catalogue yet: a Pylontech stack over RS485 ("rs485") and a charge controller read from a register table ("srne-mppt-table").
+// The driver of a binary or stream protocol, or none (the Voltronic, Pylontech console and ANT-BMS ports are handled by the poller itself). Two variants are opt-in, used only
+// when the port's variant says so: a Pylontech stack over RS485 ("rs485") and a charge controller read from a register table ("srne-mppt-table").
 inline std::unique_ptr<drivers::Driver> make_driver(config::Kind kind, std::string_view dialect) {
   if (kind == config::Kind::kPylontech && dialect == "rs485") return std::make_unique<drivers::PylontechRs485Driver>();
   if (kind == config::Kind::kModbus && dialect == "srne-mppt-table")
