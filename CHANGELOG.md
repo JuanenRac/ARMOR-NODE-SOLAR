@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The panel tells what is plugged in on the USB, also when the node cannot read it:** the card of the USB inverter shows the VID:PID of whatever is on the socket (a serial converter says "(serial)" after it), and a device that is neither a HID adapter nor a CP210x, CH34x or FTDI converter says so in the eight languages, so that the chip of an inverter that does not answer can be named.
+
 - **An inverter whose USB is a serial converter inside can be read, at a speed you choose:** many Voltronic inverters show their USB to a computer as a COM port (the WatchPower of a PC lets you pick its speed, most often 9600), not as a HID device. The node now also takes a CP210x, CH34x or FTDI converter on its native USB (the drivers of Espressif's USB host) and talks to it at the speed of the port (9600 when the card creates it), next to the HID inverters it already read. The card of the USB inverter shows the speed again; a HID inverter ignores it. Compiles in GitHub; not tried on an inverter.
 
 - **The status LED is switched on and set up from the panel, and it can be used for one thing:** a card of the Configuration page turns the RGB LED on or off, sets its brightness and its pin and chooses what it shows: the whole node (as before), only the alerts (red blinking, dark otherwise), only the network (green with an address, amber blinking without) or only the ports (green, orange or yellow by how they read). `status_led.purpose` in the configuration file (`status`, `alerts`, `network`, `ports`). In the eight languages.

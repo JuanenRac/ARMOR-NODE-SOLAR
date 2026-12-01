@@ -356,9 +356,10 @@ std::unique_ptr<ports::Port> open(std::uint16_t vid, std::uint16_t pid, std::str
 
 bool connected() { { std::lock_guard<std::mutex> guard(g_lock); if (g_link.ready()) return true; } return serial_open(); }
 std::string device_id() {
-  { std::lock_guard<std::mutex> guard(g_lock); const std::string id = g_link.id_text(); if (!id.empty()) return id; }
-  std::lock_guard<std::mutex> guard(g_serial_lock);
-  return g_serial_id;
+  std::string id;
+  { std::lock_guard<std::mutex> guard(g_lock); id = g_link.id_text(); }   // the VID:PID of whatever is plugged in, HID or not
+  if (!serial_open()) return id;
+  return id.empty() ? std::string("serial converter") : id + " (serial)";
 }
 std::string diagnosis() { std::lock_guard<std::mutex> guard(g_lock); return g_link.diagnosis(); }
 
