@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The PV current of a Voltronic inverter (PI30 and PI41 dialects) is the one of the panels:** the thirteenth field of `QPIGS` is the current on the battery side of the charger, and it was published as `pv_a` (a 3 kW, 24 V unit showed 110.5 V and 43 A). `pv_a` is now the PV power over the PV voltage, and a reply without the power field gets it from the charger's battery voltage times that current instead of the panel voltage (which made the power several times too high). The test uses the reply of a real inverter.
 - **An ANT-BMS says which cells it is balancing:** the balancer's mask of both protocols (byte 132 of the old frame, 70 + offset of the new one) goes out as `balancing` and `cells_balancing`; a mask that names a cell the battery does not have is left out. Read from the public description of the protocol; the captured frames all have it at zero, so nothing has been seen balancing yet. New host test.
 
 - **The two opt-in variants are in the protocol catalogue:** `pylontech-rs485` (115200, 9600 with the battery's DIP switch 1 on) and `modbus-srne-mppt-table` are listed like ARMOR-COMMON's table, and the protocol and compatibility pages no longer say that the RS485 reply is not decoded or that nothing sends the questions. Both stay off unless the port's variant is chosen. Not tried on real equipment.

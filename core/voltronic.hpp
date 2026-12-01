@@ -179,7 +179,7 @@ struct Status {
   double pv_a = 0, pv_v = 0, battery_v_scc = 0, battery_discharge_a = 0;
   // The device status bits b7..b0: the last eight characters of the reply's status field, most significant first.
   bool ac_charging = false, scc_charging = false, charging = false, battery_steady = false, load_on = false, config_changed = false, scc_updated = false, sbu_priority = false;
-  double pv_w = 0;                 // absent on old models: then pv_v * pv_a
+  double pv_w = 0;                 // absent on old models of the standard dialect: then the charger's battery voltage times its PV current for the battery
   bool has_pv_w = false;
   std::vector<std::string> clamped;   // the names (as in the message) of the numbers that were absurd and were held at a limit by hold_limits
   // Battery current with sign: positive charging, negative discharging.
@@ -210,15 +210,19 @@ inline bool parse_qpigs(const std::string& text, Status& out) {
   const std::vector<std::string> f = split_fields(text);
   if (f.size() < 17) return false;
   Status s;
+  // The thirteenth field is, as the document names it, the "PV input current for battery": the current the PV charger puts on the battery side, not the one of the panels (at
+  // 110 V of panels and a 27 V battery it is four times as much). It is never published as pv_a.
+  double pv_battery_a = 0;
   double* into[16] = {&s.grid_v, &s.grid_hz, &s.out_v, &s.out_hz, &s.out_va, &s.out_w, &s.load_percent, &s.bus_v,
-                      &s.battery_v, &s.battery_charge_a, &s.battery_percent, &s.heatsink_c, &s.pv_a, &s.pv_v, &s.battery_v_scc, &s.battery_discharge_a};
+                      &s.battery_v, &s.battery_charge_a, &s.battery_percent, &s.heatsink_c, &pv_battery_a, &s.pv_v, &s.battery_v_scc, &s.battery_discharge_a};
   for (std::size_t i = 0; i < 16; ++i) if (!detail::number(f[i], *into[i])) return false;
   std::uint32_t bits = 0;
   if (!detail::bits(f[16], 8, bits)) return false;
   s.sbu_priority = bits & 0x80; s.config_changed = bits & 0x40; s.scc_updated = bits & 0x20; s.load_on = bits & 0x10;
   s.battery_steady = bits & 0x08; s.charging = bits & 0x04; s.scc_charging = bits & 0x02; s.ac_charging = bits & 0x01;
   if (f.size() >= 20 && detail::number(f[19], s.pv_w)) s.has_pv_w = true;
-  else s.pv_w = s.pv_v * s.pv_a;
+  else s.pv_w = (s.battery_v_scc > 0 ? s.battery_v_scc : s.battery_v) * pv_battery_a;
+  s.pv_a = s.pv_v > 1.0 ? s.pv_w / s.pv_v : 0.0;   // the current of the panels: the power over their voltage
   hold_limits(s);
   out = s;
   return true;

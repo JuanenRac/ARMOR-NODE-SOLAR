@@ -162,8 +162,8 @@ static void test_factors_are_applied_once() {
   Poller poller(config::Kind::kVoltronic, "solar-1", "inv-1", 5, 0, "pi30");
   poller.set_calibration(1.10, 0.90);
   const json::Value doc = parse(reading(poller, inverter_answers(kQpigs)));
-  CHECK(near(number_of(base, "battery_a"), 12.0) && near(number_of(base, "pv_a"), 14.0) && near(number_of(base, "out_w"), 119) && near(number_of(base, "pv_w"), 856));
-  CHECK(near(number_of(doc, "battery_a"), 13.2) && near(number_of(doc, "pv_a"), 15.4));            // current x 1.10
+  CHECK(near(number_of(base, "battery_a"), 12.0) && near(number_of(base, "pv_a"), 8.2) && near(number_of(base, "out_w"), 119) && near(number_of(base, "pv_w"), 856));
+  CHECK(near(number_of(doc, "battery_a"), 13.2) && near(number_of(doc, "pv_a"), 9.1));             // current x 1.10 (856 W over 103.8 V is 8.25 A)
   CHECK(near(number_of(doc, "out_w"), 107) && near(number_of(doc, "out_va"), 145) && near(number_of(doc, "pv_w"), 770));   // power x 0.90 (119 -> 107.1, 161 -> 144.9, 856 -> 770.4)
   // what is not a current or a power is left alone
   for (const char* name : {"grid_v", "grid_hz", "out_v", "out_hz", "load_percent", "battery_v", "battery_percent", "pv_v", "heatsink_c"})
