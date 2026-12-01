@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The slot of the USB inverter no longer makes a port look gone:** the node has ten slots for the settings of its equipment and the USB inverter keeps its own in one of them (the last free one by default). The list of ports now says it where the port would be ("Port 10 - Inverter on the USB socket") and the USB card has a selector to keep it in another free slot, which gives the first one back. In the eight languages.
+
 - **The shared firmware base follows the contract:** the wire check of the messages knows `cells_balancing` of a solar battery module (the file `core/armor_wire.hpp` and `firmware_base.lock` are written by `sync_firmware_base.py` of ARMOR-COMMON).
 
 ## [0.8.0.0] - Status LED, Configuration page and the USB inverter as its own card, not tried on a board

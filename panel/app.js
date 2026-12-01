@@ -748,6 +748,20 @@ function usbToggled(on) {
   refreshBar();
 }
 
+// The slots a USB inverter may keep its settings in: the one it has and the ones that are not in use (a slot of a serial port in use is never offered).
+function usbSlotOptions() {
+  const usb = S.cfg.usb_host;
+  return S.cfg.ports.map((p, i) => [i + 1, t("portN", i + 1)]).filter(([n]) => n === usb.port || !S.cfg.ports[n - 1].enabled);
+}
+// Moving the USB inverter to another slot: its settings go with it and the old slot is left free (off).
+function usbSlotMoved() {
+  const usb = S.cfg.usb_host, target = S.cfg.ports[usb.port - 1];
+  const old = S.cfg.ports.findIndex((p, i) => i !== usb.port - 1 && p.enabled && p.name === "inverter-usb");
+  if (old >= 0) { Object.assign(target, S.cfg.ports[old], { rx: -1, tx: -1, de: -1 }); S.cfg.ports[old].enabled = false; }
+  else if (!target.enabled) { target.enabled = true; target.kind = "voltronic"; target.name = "inverter-usb"; target.rx = -1; target.tx = -1; target.de = -1; }
+  refreshBar(); render();
+}
+
 function portCard(index) {
   const isUsb = index === usbSlot();
   const mux = S.cfg.profile === "mux", slot = mux ? muxSlotOf(index) : null;
@@ -824,13 +838,17 @@ function usbCard() {
   if (!usb || (S.status && S.status.network && S.status.network.board === "s3-eth")) return null;
   return card(t("usbTitle"), note(t("usbWarn")), field("usbEnabled", "usb_host.enabled", { type: "checkbox", rerender: true, after: usbToggled }),
     usb.enabled ? el("div", { class: "row" },
+      field("usbSlot", "usb_host.port", { type: "select", number: true, after: usbSlotMoved, options: usbSlotOptions() }),
       field("usbVid", "usb_host.vid", { max: 4, placeholder: "0665" }), field("usbPid", "usb_host.pid", { max: 4, placeholder: "5161" })) : null,
     el("p", { class: "hint" }, t("usbHint")), el("p", { class: "hint" }, t("usbRecover")));
 }
 
+// Where the slot of the USB inverter would be in the list of ports: said, so that the port does not look gone.
+const usbSlotNote = index => el("section", { class: "card" }, el("h2", {}, t("portN", index + 1), " · ", t("usbInverterTitle")), note(t("usbSlotNote", index + 1), "info"));
+
 function portsPage() {
   return el("div", {}, note(t("portsWarn")), el("p", { class: "muted" }, t("portsIntro")), note(t("portsRestart"), "info"), captureCard(), limitsCard(), usbCard(), usbSlot() >= 0 ? el("div", { class: "grid wide" }, portCard(usbSlot())) : null,
-    el("div", { class: "grid wide" }, [boardCard()].concat(Array.from({ length: S.cfg.profile === "mux" ? Math.min(10, muxPortCount()) : 10 }, (_, i) => i).filter(i => i !== usbSlot()).map(portCard))));
+    el("div", { class: "grid wide" }, [boardCard()].concat(Array.from({ length: S.cfg.profile === "mux" ? Math.min(10, muxPortCount()) : 10 }, (_, i) => i).map(i => (i === usbSlot() ? usbSlotNote(i) : portCard(i))))));
 }
 
 // ---- the readings page --------------------------------------------------------------------------------------------------------------
