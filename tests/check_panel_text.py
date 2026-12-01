@@ -107,6 +107,18 @@ def check_address_card(table, problems):
             problems.append(f"the panel has no text {key}")
 
 
+def check_backup_switch(table, problems):
+    """Every saved backup network and broker has a switch of its own, and a new one starts switched on."""
+    app = (ROOT / "panel" / "app.js").read_text(encoding="utf-8")
+    for name, key, fresh in (("backupNetworks", "backupUse", 'ssid: "", password: "", enabled: true'), ("backupBrokers", "backupBrokerUse", 'username: "", password: "", enabled: true')):
+        start = app.find(f"function {name}(")
+        body = app[start:app.find("\n}", start)] if start >= 0 else ""
+        if f'field("{key}", base + "enabled", {{ type: "checkbox" }})' not in body or fresh not in body:
+            problems.append(f"{name}: no switch per saved entry")
+        if key not in table or "tip_" + key not in table:
+            problems.append(f"the panel has no text for {key}")
+
+
 def main():
     text = (ROOT / "panel" / "text.js").read_text(encoding="utf-8")
     table = rows(text)
@@ -131,6 +143,7 @@ def main():
     check_panel_features(table, problems)
     check_menu_split(table, problems)
     check_address_card(table, problems)
+    check_backup_switch(table, problems)
     if problems:
         print("PANEL_TEXT=FAIL")
         for problem in problems:

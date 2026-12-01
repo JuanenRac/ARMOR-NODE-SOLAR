@@ -77,10 +77,12 @@ bool station_should_wait() {
 constexpr int kStaAttemptsBeforeSwitch = 4;
 
 config::Network station_network(const config::Settings& s, int index) {
-  if (index <= 0 || static_cast<std::size_t>(index) > s.sta.backup.size()) return {s.sta.ssid, s.sta.password};
-  return s.sta.backup[static_cast<std::size_t>(index) - 1];
+  // 1.. are the backup networks that are switched on: one that is off is never tried.
+  const config::Network* backup = index > 0 ? config::enabled_at(s.sta.backup, static_cast<std::size_t>(index) - 1) : nullptr;
+  if (backup == nullptr) return {s.sta.ssid, s.sta.password};
+  return *backup;
 }
-int station_network_count(const config::Settings& s) { return 1 + static_cast<int>(s.sta.backup.size()); }
+int station_network_count(const config::Settings& s) { return 1 + static_cast<int>(config::enabled_count(s.sta.backup)); }
 void apply_station_network(int index);   // defined below, after the Wi-Fi config helpers it uses
 
 std::string text_of(const esp_ip4_addr_t& address) {

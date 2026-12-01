@@ -80,7 +80,7 @@ struct AccessPoint {
   std::string setup_password;
 };
 
-struct Network { std::string ssid, password; };
+struct Network { std::string ssid, password; bool enabled = true; };
 constexpr std::size_t kMaxBackupNetworks = 3;
 
 struct Station {
@@ -91,8 +91,21 @@ struct Station {
   std::vector<Network> backup;
 };
 
-struct Broker { std::string uri, username, password; };
+struct Broker { std::string uri, username, password; bool enabled = true; };
 constexpr std::size_t kMaxBackupBrokers = 2;
+
+// A saved backup network or broker that is switched off keeps its name and its secret but is never tried. How many are on, and the one at `position` among them (null past the last).
+template <typename Entry>
+std::size_t enabled_count(const std::vector<Entry>& list) {
+  std::size_t count = 0;
+  for (const Entry& entry : list) if (entry.enabled) ++count;
+  return count;
+}
+template <typename Entry>
+const Entry* enabled_at(const std::vector<Entry>& list, std::size_t position) {
+  for (const Entry& entry : list) if (entry.enabled && position-- == 0) return &entry;
+  return nullptr;
+}
 
 struct Mqtt {
   bool enabled = false;  // a node that was never configured has no broker yet
@@ -520,8 +533,9 @@ inline void read_settings(const json::Value& document, Settings& s, Problems& pr
           Network network;
           if (!item.is_object()) { bad(problems, base + "ssid", "invalid"); continue; }
           read_text(item, "ssid", network.ssid, 32, base + "ssid", problems);
-          for (const Network& old : before) if (old.ssid == network.ssid) { network.password = old.password; break; }
+          for (const Network& old : before) if (old.ssid == network.ssid) { network.password = old.password; network.enabled = old.enabled; break; }
           read_secret(item, "password", network.password, base + "password", problems);
+          read_bool(item, "enabled", network.enabled, base + "enabled", problems);
           s.sta.backup.push_back(network);
         }
       }
@@ -560,9 +574,10 @@ inline void read_settings(const json::Value& document, Settings& s, Problems& pr
           read_text(item, "uri", broker.uri, 160, base + "uri", problems);
           read_text(item, "username", broker.username, 64, base + "username", problems);
           for (std::size_t k = 0; k < before.size(); ++k) {
-            if (before[k].username == broker.username && broker_host(before[k].uri) == broker_host(broker.uri) && (k == i || before[k].uri == broker.uri)) { broker.password = before[k].password; break; }
+            if (before[k].username == broker.username && broker_host(before[k].uri) == broker_host(broker.uri) && (k == i || before[k].uri == broker.uri)) { broker.password = before[k].password; broker.enabled = before[k].enabled; break; }
           }
           read_secret(item, "password", broker.password, base + "password", problems);
+          read_bool(item, "enabled", broker.enabled, base + "enabled", problems);
           s.mqtt.backup.push_back(broker);
         }
       }
@@ -838,6 +853,7 @@ inline Problems validate(const Settings& s) {
     for (std::size_t i = 0; i < s.sta.backup.size(); ++i) {
       const std::string base = "sta.backup." + std::to_string(i) + ".";
       const Network& network = s.sta.backup[i];
+      if (!network.enabled) continue;   // switched off: nothing is asked of it
       if (!net::valid_ssid(network.ssid)) bad(problems, base + "ssid", network.ssid.empty() ? "required" : "invalid");
       if (!network.password.empty() && !net::valid_wpa_passphrase(network.password)) bad(problems, base + "password", "invalid_key");
     }
@@ -855,7 +871,7 @@ inline Problems validate(const Settings& s) {
     else if (!broker_uri_is_valid(s.mqtt.uri)) bad(problems, "mqtt.uri", "invalid");
     for (std::size_t i = 0; i < s.mqtt.backup.size(); ++i) {
       const std::string base = "mqtt.backup." + std::to_string(i) + ".";
-      if (!broker_uri_is_valid(s.mqtt.backup[i].uri)) bad(problems, base + "uri", s.mqtt.backup[i].uri.empty() ? "required" : "invalid");
+      if (s.mqtt.backup[i].enabled && !broker_uri_is_valid(s.mqtt.backup[i].uri)) bad(problems, base + "uri", s.mqtt.backup[i].uri.empty() ? "required" : "invalid");
     }
   }
 
@@ -969,7 +985,7 @@ inline std::string to_json(const Settings& s, bool secrets) {
   if (secrets) w.field("password", s.sta.password); else w.field("password_set", !s.sta.password.empty());
   w.key("backup").begin_array();
   for (const Network& network : s.sta.backup) {
-    w.begin_object().field("ssid", network.ssid);
+    w.begin_object().field("ssid", network.ssid).field("enabled", network.enabled);
     if (secrets) w.field("password", network.password); else w.field("password_set", !network.password.empty());
     w.end_object();
   }
@@ -980,7 +996,7 @@ inline std::string to_json(const Settings& s, bool secrets) {
   w.field("heartbeat_s", s.mqtt.heartbeat_s).field("tls", s.mqtt.tls).field("ca_pem", s.mqtt.ca_pem);
   w.key("backup").begin_array();
   for (const Broker& broker : s.mqtt.backup) {
-    w.begin_object().field("uri", broker.uri).field("username", broker.username);
+    w.begin_object().field("uri", broker.uri).field("username", broker.username).field("enabled", broker.enabled);
     if (secrets) w.field("password", broker.password); else w.field("password_set", !broker.password.empty());
     w.end_object();
   }

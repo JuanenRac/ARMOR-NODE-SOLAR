@@ -450,11 +450,11 @@ function backupNetworks() {
   return el("div", {}, el("h3", {}, t("backupNetworksTitle")), el("p", { class: "hint" }, t("backupNetworksHint")),
     list.map((network, i) => {
       const base = "sta.backup." + i + ".";
-      return el("div", { class: "row" }, field("ssid", base + "ssid", { max: 32 }), field("wifiPassword", base + "password", { type: "password" }),
+      return el("div", { class: "row" }, field("backupUse", base + "enabled", { type: "checkbox" }), field("ssid", base + "ssid", { max: 32 }), field("wifiPassword", base + "password", { type: "password" }),
         el("button", { class: "b danger", tip: "removeNetwork", disabled: !isAdmin(), onclick: () => { list.splice(i, 1); refreshBar(); render(); } }, t("removeNetwork")));
     }),
     isAdmin() && list.length < MAX_BACKUP_NETWORKS
-      ? el("div", { class: "actions" }, el("button", { class: "b", tip: "addBackupNetwork", onclick: () => { list.push({ ssid: "", password: "" }); refreshBar(); render(); } }, t("addBackupNetwork")))
+      ? el("div", { class: "actions" }, el("button", { class: "b", tip: "addBackupNetwork", onclick: () => { list.push({ ssid: "", password: "", enabled: true }); refreshBar(); render(); } }, t("addBackupNetwork")))
       : null);
 }
 
@@ -464,12 +464,12 @@ function backupBrokers() {
   return el("div", {}, el("h3", {}, t("backupBrokersTitle")), el("p", { class: "hint" }, t("backupBrokersHint")),
     list.map((broker, i) => {
       const base = "mqtt.backup." + i + ".";
-      return el("div", {}, el("div", { class: "row" }, field("brokerUri", base + "uri", { placeholder: "mqtt://192.168.0.180:18883" }),
+      return el("div", {}, el("div", { class: "row" }, field("backupBrokerUse", base + "enabled", { type: "checkbox" }), field("brokerUri", base + "uri", { placeholder: "mqtt://192.168.0.180:18883" }),
         el("button", { class: "b danger", tip: "removeNetwork", disabled: !isAdmin(), onclick: () => { list.splice(i, 1); refreshBar(); render(); } }, t("removeNetwork"))),
         el("div", { class: "row" }, field("brokerUser", base + "username"), field("brokerPassword", base + "password", { type: "password", hint: t("passwordHostBound") })));
     }),
     isAdmin() && list.length < MAX_BACKUP_BROKERS
-      ? el("div", { class: "actions" }, el("button", { class: "b", tip: "addBackupBroker", onclick: () => { list.push({ uri: "", username: "", password: "" }); refreshBar(); render(); } }, t("addBackupBroker")))
+      ? el("div", { class: "actions" }, el("button", { class: "b", tip: "addBackupBroker", onclick: () => { list.push({ uri: "", username: "", password: "", enabled: true }); refreshBar(); render(); } }, t("addBackupBroker")))
       : null);
 }
 

@@ -317,9 +317,26 @@ def http_buffer_problems(root: Path, sources: dict[Path, str]) -> list[str]:
     return problems
 
 
+PANEL_FILES = ("web_server.cpp", "api_shared.cpp")   # what the task of the web server runs
+
+
+def panel_copies(root: Path) -> list[str]:
+    """A whole Settings on the stack of the panel's task: a local copy, or the temporary of `store::settings().member`. Only `new config::Settings(store::settings())` builds it on the heap."""
+    found: list[str] = []
+    for name in PANEL_FILES:
+        path = root / "main" / name
+        if not path.is_file():
+            continue
+        for number, line in enumerate(strip(path.read_text(encoding="utf-8", errors="replace")).split("\n"), 1):
+            if "store::settings()" in line.replace("config::Settings(store::settings())", "") and not any(mark in line for mark in SAFE):
+                found.append(f"{name}:{number}: a whole config::Settings on the stack of the web server task")
+    return found
+
+
 def main(argv: list[str]) -> int:
     root = Path(argv[1]).resolve() if len(argv) > 1 and not argv[1].startswith("--") else ROOT
     tasks, problems = analyse(root)
+    problems += panel_copies(root)
     if "--table" in argv:
         for name, size, function, filename in sorted(tasks, key=lambda t: (-t[1], t[0])):
             print(f"{size:6d}  {name:<14} {function:<24} {filename}")

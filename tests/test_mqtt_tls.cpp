@@ -155,6 +155,10 @@ static void test_refusals() {
   CHECK(has(config::validate(s), "mqtt.backup.0.uri", "need_mqtts"));
   s.mqtt.backup[0].uri = "mqtts://192.168.0.181:8883";
   CHECK(!has_path(config::validate(s), "mqtt.backup.0.uri") && !has_path(config::validate(s), "mqtt.uri") && !has_path(config::validate(s), "mqtt.ca_pem"));
+  // a broker that is switched off asks for nothing
+  s.mqtt.backup[0].uri = "mqtt://192.168.0.181:18883"; s.mqtt.backup[0].enabled = false;
+  CHECK(!has_path(config::validate(s), "mqtt.backup.0.uri"));
+  s.mqtt.backup[0].uri = "mqtts://192.168.0.181:8883"; s.mqtt.backup[0].enabled = true;
   // with the broker off the address is not required to be anything
   s.mqtt.enabled = false; s.mqtt.uri = "mqtt://192.168.0.180:18883";
   CHECK(!has(config::validate(s), "mqtt.uri", "need_mqtts"));
