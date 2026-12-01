@@ -181,6 +181,7 @@ ARMOR-NODE-SOLAR は家のソーラー機器とファミリーをつなぐゲー
 | `CONFIG_ARMOR_BOARD_S3_WIFI` / `_S3_ETH` | wifi | 基板：ESP32-S3-WROOM-1 N16R8（Wi-Fi、既定）または Waveshare ESP32-S3-ETH |
 | `CONFIG_ARMOR_NODE_ID`, `_SETUP_CODE`, `_FLEET_SECRET`, `_MQTT_*`, `_HEARTBEAT_S`, `_BLE_SETUP_MINUTES`, `_BOOT_FACTORY_RESET` | - | すべてのノードに共通する設定：名前（空なら `armor-` と MAC の下位バイト）、セットアップコード（空ならランダム）、フリートシークレット（16 文字以上、リポジトリには置かない）、最初のブローカー設定、ハートビート（2〜300 秒）、Bluetooth セットアップの分数（1〜120）、BOOT によるリセット（最初の 30 秒に 8 秒） |
 | `system.login_limit_per_minute` | 30 (0-120) | パネルが全員のログインをロックするまでの 1 分あたりの誤パスワード数（0 = 全体の上限なし）。Studio（各ノードのボタン）または `POST /api/v1/admin/nodes/settings` で読み取り・変更でき、パネルのログイン情報は 1 回だけ使われ保存されません |
+| `system.gateway_rescue` | on | 固定アドレスでネットワーク上の応答がないとき、`system.gateway_rescue_after_s` 秒（300、120〜3600）後に救助用 Wi-Fi ネットワークを開き、アドレスを修正できるようにします。ゲートウェイが再び応答すると閉じます |
 | `security.ota_check_board` | on | もう一方の基板（Wi-Fi または Ethernet）用に作られたファームウェアのアップロードを拒否します。イメージには基板の印が入っており、ノードは到着中にそれを読み取ります |
 | `security.ota_require_board_mark` | on | 基板の印のないイメージ（古いファームウェア）も拒否します。印ができる前の版に戻すときはオフにします |
 
@@ -222,7 +223,7 @@ Python の検査：8 言語のパネル文言、タスク、保存パス、ロ�
 | 症状 | 原因 | 対処 |
 |---|---|---|
 | パスワードを忘れた、またはノードがネットワークに参加しない | セットアップ中でアドレスがないノードは 90 秒後に独自の Wi-Fi `ARMOR-SETUP-xxxxxx` を開きます（`http://192.168.4.1/` を開く） | 最初からやり直すには、電源投入後 30 秒以内に BOOT を 8 秒押し続ける（設定とユーザーを消去）か、パネルの*工場出荷状態に戻す*を使います |
-| 固定アドレスが必要、または誤ったアドレスを入力した | DHCP か固定アドレス（マスク、ゲートウェイ、DNS）は、どの基板でも*ネットワーク*ページか最初の画面で選びます。再起動後に反映され、アドレスが誤っていてもセットアップ用アクセスポイントは開きません | ノード独自の Wi-Fi ネットワークに接続し（*Wi-Fi* ページで有効のままにしておく）、`http://192.168.4.1/` を開いて修正します。最後の手段は BOOT の長押しです（上の行を参照） |
+| 固定アドレスが必要、または誤ったアドレスを入力した | DHCP か固定アドレス（マスク、ゲートウェイ、DNS）は、どの基板でも*ネットワーク*ページか最初の画面で選びます。再起動後に反映され、誤ったアドレスは自動では直りません | ノード独自の Wi-Fi ネットワークが有効ならそれに接続し、無効なら数分待って救助用ネットワーク `ARMOR-SETUP-xxxxxx`（パスワードはセットアップコード。何も消去されません）に接続して、`http://192.168.4.1/` を開いて修正します。最後の手段は BOOT の長押しです（上の行を参照） |
 | GitHub からの更新が拒否される | リリースにチェックサムや署名がない、一致しない（`e_no_checksum`、`e_no_signature`、`e_checksum_mismatch`、`e_bad_signature`）、この基板用のイメージがない（`e_no_asset_for_board`）、または別プロジェクトのもの（`e_wrong_firmware`） | ノードは変更されていません。再試行するか、管理者が手動でファイルをアップロード |
 | バッテリーへの書き込みがコード付きで拒否される | `serial_mismatch`、`not_pylontech`、`no_battery`、`unknown_model`、`not_idle`、`critical_alarm`、`busy`、`cooldown`、`locked`、`not_armed`、`bad_token`、`expired`、`disabled`、`image_missing`、`image_mismatch` など：アームした操作と完全に同じでないものは拒否します | 結果のコードを読み、原因を直して操作をもう一度アームする（[docs/BATTERY_MAINTENANCE.md](docs/BATTERY_MAINTENANCE.md) を参照） |
 | ポートが何も発行しない | ポートがオフ、種別が `raw`（受信のみ）、速度やピンが機器と合っていない、または機器が応答しない | ポートの設定と配線を [docs/NODE_HARDWARE.md](docs/NODE_HARDWARE.md) で確認する。パネルは見ている間だけポートの生ダンプを表示 |

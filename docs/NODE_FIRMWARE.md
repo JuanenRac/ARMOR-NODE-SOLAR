@@ -313,7 +313,14 @@ Settings `usb_host`: `enabled` (false), `vid` and `pid` (four hexadecimal digits
 
 Every board offers it, with only Wi-Fi or with a cable, for whichever connection the node uses: on the *Network* page and on the first screen (set-up). Automatic (DHCP) is the default; a fixed address takes the address, mask and gateway (checked together) and up to two DNS servers (with none, the gateway is used). A change applies after a restart.
 
-**A wrong fixed address.** The node counts it as having an address, so the set-up access point does not open for it: it opens by itself only when the node has no network of its own and gets no address in 90 seconds. To correct a wrong one, join the node's own Wi-Fi network (keep it switched on, *Wi-Fi* page) and open `192.168.4.1`. As a last resort hold BOOT for 8 seconds in the first 30 seconds after power-up (erases users and settings).
+**A wrong fixed address.** The node counts it as having an address, so the 90-second rescue of a node without one does not open for it. Two ways back, neither erasing anything:
+
+* **The node's own Wi-Fi network is on** (*Wi-Fi* page, as the set-up leaves it): join it, open `192.168.4.1` and correct the address.
+* **It is off:** with `system.gateway_rescue` (on by default) the node opens the rescue network `ARMOR-SETUP-xxxxxx` when nothing on its network has answered it for `system.gateway_rescue_after_s` seconds (120 to 3600, 300 by default). Its password is the set-up code, or the set-up Wi-Fi password if one was given; it is never open. Join it, open `http://192.168.4.1/`, sign in and correct the address, then restart.
+
+*What counts as an answer* (one is enough, every 15 seconds): a ping to the gateway, the gateway's ARP reply (a router that refuses pings still gives it) or the node's connection to the broker. Nothing is judged in the first two minutes of a run and one answer starts the count again, so a short outage opens nothing; the address table of the node can keep the gateway for up to five minutes after it goes silent, which adds to the time. The network closes after three answered rounds in a row, but not while a firmware is being uploaded over it. While it is open, the panel takes requests from `192.168.4.x` even when `web.admin_sources` names other networks (its password and the panel's are still needed). A router that is switched off also counts as silent; a node on the Wi-Fi then keeps looking for it, which can make the rescue network pause for a moment. The access point of a node that got no address at all in 90 seconds is another one: it stays until the node restarts. The setting is under the fixed address on the *Network* page and takes effect after a restart. The rules are tested on a computer (`core/gateway_rescue.hpp`); it has not run on a board.
+
+As a last resort hold BOOT for 8 seconds in the first 30 seconds after power-up (erases users and settings).
 
 ## Backup networks and brokers that are switched off
 

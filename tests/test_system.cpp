@@ -460,8 +460,64 @@ static void test_web_recovery() {
   CHECK(!armor::config::load("{\"system\":{\"web_recovery_after_s\":5}}", defaults, refused, problems) && has(problems, "system.web_recovery_after_s", "range"));
 }
 
+// The rules of the rescue network of a fixed address whose gateway does not answer, and its settings.
+static void test_gateway_rescue() {
+  namespace gr = armor::gatewayrescue;
+  // only a node that is set up, on a fixed address, with a way in and no access point of its own
+  CHECK(gr::applies(true, false, false, false, true, false) && gr::applies(true, false, false, false, false, true));
+  CHECK(!gr::applies(false, false, false, false, true, false) && !gr::applies(true, true, false, false, true, false));
+  CHECK(!gr::applies(true, false, true, false, true, false) && !gr::applies(true, false, false, true, true, false) && !gr::applies(true, false, false, false, false, false));
+  CHECK(gr::answered(true, false, false) && gr::answered(false, true, false) && gr::answered(false, false, true) && !gr::answered(false, false, false));
+
+  const std::uint64_t start = gr::kGraceMs + 1000;
+  gr::Watch watch(300);
+  CHECK(watch.look(1000, false, false, false) == gr::Action::kNone && watch.silent_for_s(1000) == 0);   // nothing is judged right after a start
+  CHECK(watch.look(start, false, false, false) == gr::Action::kNone);
+  CHECK(watch.look(start + 299000, false, false, false) == gr::Action::kNone && watch.silent_for_s(start + 299000) == 299 && !watch.open());
+  CHECK(watch.look(start + 300000, false, false, false) == gr::Action::kOpen && watch.open());
+  CHECK(watch.look(start + 315000, false, false, false) == gr::Action::kNone && watch.open());
+  // it closes after a few answered rounds in a row, not after one
+  CHECK(watch.look(start + 330000, true, false, false) == gr::Action::kNone && watch.look(start + 345000, true, false, false) == gr::Action::kNone);
+  CHECK(watch.look(start + 360000, false, false, false) == gr::Action::kNone);   // silent again: the count of good rounds starts over
+  CHECK(watch.look(start + 375000, true, false, false) == gr::Action::kNone && watch.look(start + 390000, true, false, false) == gr::Action::kNone);
+  CHECK(watch.look(start + 405000, true, false, true) == gr::Action::kNone && watch.open());   // an upload over it is not cut
+  CHECK(watch.look(start + 420000, true, false, true) == gr::Action::kNone);
+  CHECK(watch.look(start + 435000, true, false, false) == gr::Action::kClose && !watch.open() && watch.silent_for_s(start + 435000) == 0);
+  // a short outage never opens it: one answer starts the count again, and so does another access point
+  CHECK(watch.look(start + 500000, false, false, false) == gr::Action::kNone && watch.look(start + 700000, true, false, false) == gr::Action::kNone);
+  CHECK(watch.look(start + 715000, false, false, false) == gr::Action::kNone && watch.look(start + 1000000, false, true, false) == gr::Action::kNone);
+  CHECK(watch.look(start + 1015000, false, false, false) == gr::Action::kNone && watch.look(start + 1300000, false, false, false) == gr::Action::kNone);
+  CHECK(watch.look(start + 1315000, false, false, false) == gr::Action::kOpen);
+  // a network that could not be opened is asked for again at the next round
+  watch.open_failed();
+  CHECK(!watch.open() && watch.look(start + 1330000, false, false, false) == gr::Action::kOpen && watch.open());
+  // a time out of range is put inside it
+  gr::Watch low(1);
+  CHECK(low.look(start, false, false, false) == gr::Action::kNone && low.look(start + 119000, false, false, false) == gr::Action::kNone && low.look(start + 120000, false, false, false) == gr::Action::kOpen);
+  gr::Watch high(100000);
+  CHECK(high.look(start, false, false, false) == gr::Action::kNone && high.look(start + 3599000, false, false, false) == gr::Action::kNone && high.look(start + 3600000, false, false, false) == gr::Action::kOpen);
+  // who the panel lets in because of it: only the rescue network while it is open
+  CHECK(gr::admits(true, 0xC0A80402u, 0xC0A80132u) && gr::admits(true, 0xC0A80402u, 0));
+  CHECK(!gr::admits(false, 0xC0A80402u, 0xC0A80132u) && !gr::admits(true, 0xC0A80102u, 0xC0A80132u) && !gr::admits(true, 0xC0A80402u, 0xC0A80432u));
+  // the settings: on by default, read and written, a time out of range refused, and a copy without them keeps the defaults
+  const armor::config::Settings defaults = valid_settings();
+  CHECK(defaults.gateway_rescue && defaults.gateway_rescue_after_s == 300);
+  const std::string written = armor::config::to_json(defaults, true);
+  CHECK(written.find("\"gateway_rescue\":true") != std::string::npos && written.find("\"gateway_rescue_after_s\":300") != std::string::npos);
+  armor::config::Settings read;
+  armor::config::Problems problems;
+  CHECK(armor::config::load("{\"system\":{\"gateway_rescue\":false,\"gateway_rescue_after_s\":600}}", defaults, read, problems) && !read.gateway_rescue && read.gateway_rescue_after_s == 600);
+  problems.clear();
+  armor::config::Settings older;
+  CHECK(armor::config::load("{\"system\":{\"auto_restart_hours\":0}}", defaults, older, problems) && older.gateway_rescue && older.gateway_rescue_after_s == 300);
+  problems.clear();
+  armor::config::Settings refused;
+  CHECK(!armor::config::load("{\"system\":{\"gateway_rescue_after_s\":30}}", defaults, refused, problems) && has(problems, "system.gateway_rescue_after_s", "range"));
+}
+
 int main() {
   test_web_recovery();
+  test_gateway_rescue();
   test_totals_and_message();
   test_weighted_soc();
   test_due();
