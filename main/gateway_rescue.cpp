@@ -38,6 +38,7 @@ bool g_wired = false;
 int g_after_s = kDefaultAfterS;
 std::atomic<bool> g_open{false};
 std::atomic<std::uint32_t> g_node_address{0};   // host order
+std::atomic<std::uint32_t> g_node_netmask{0xFFFFFF00u};
 bool g_started_driver = false;                  // Wi-Fi was started by this file (a node on the cable has none of its own)
 wifi_mode_t g_mode_before = WIFI_MODE_NULL;
 
@@ -101,9 +102,10 @@ bool round_answered_now() {
   esp_netif_ip_info_t info{};
   if (netif == nullptr || esp_netif_get_ip_info(netif, &info) != ESP_OK) return false;
   g_node_address = esp_netif_htonl(info.ip.addr);   // the swap is its own inverse: this gives host order
+  g_node_netmask = esp_netif_htonl(info.netmask.addr);
   if (!link.has_ip || info.gw.addr == 0) return false;   // no cable, or not joined to the Wi-Fi
   if (mqtt_link::connected()) return true;
-  const bool ping = ping_answers(info.gw);
+  const bool ping = ping_tells(g_open, esp_netif_htonl(info.gw.addr)) && ping_answers(info.gw);
   ArpAsk ask{netif, {}, false};
   ask.address.addr = info.gw.addr;
   const bool arp = esp_netif_tcpip_exec(arp_look, &ask) == ESP_OK && ask.known;
@@ -196,6 +198,6 @@ bool is_open() { return g_open; }
 
 std::string ssid() { return g_open ? g_ap.ssid : std::string(); }
 
-bool admits_source(std::uint32_t source) { return admits(g_open, source, g_node_address); }
+bool admits_source(std::uint32_t source) { return admits(g_open, source, g_node_address, g_node_netmask); }
 
 }  // namespace armor::gatewayrescue

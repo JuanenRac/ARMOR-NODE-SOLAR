@@ -76,12 +76,21 @@ class Watch {
   bool failing_ = false, open_ = false;
 };
 
+// The node's own address on the rescue network (192.168.4.1, host order).
+constexpr std::uint32_t kRescueAddress = 0xC0A80401u;
+
+// Whether a ping to this gateway says anything about the node's network. While the rescue network is open, a gateway with the same address as the node's own on it is answered by the node
+// itself, which would close the network a few rounds after opening it; the ARP answer and the broker still count.
+inline bool ping_tells(bool open, std::uint32_t gateway) { return !(open && gateway == kRescueAddress); }
+
 // Whether a request comes from somebody on the open rescue network (192.168.4.0/24): the panel lets them in even when web.admin_sources names other networks, or the address could not be
 // corrected from there. They still need the password of the network and the one of the panel. `node_address` is the node's address on its own network (host order, 0 when unknown): when that
-// network is itself 192.168.4.0/24 the two cannot be told apart, and nobody is let in by this rule.
-inline bool admits(bool open, std::uint32_t source, std::uint32_t node_address) {
+// network (`node_netmask`) covers any of 192.168.4.0/24 the two cannot be told apart, and nobody is let in by this rule.
+inline bool admits(bool open, std::uint32_t source, std::uint32_t node_address, std::uint32_t node_netmask = 0xFFFFFF00u) {
   constexpr std::uint32_t kRescueNet = 0xC0A80400u, kMask = 0xFFFFFF00u;
-  return open && (source & kMask) == kRescueNet && (node_address & kMask) != kRescueNet;
+  const std::uint32_t shared = node_netmask & kMask;
+  const bool overlaps = node_address != 0 && (node_address & shared) == (kRescueNet & shared);
+  return open && (source & kMask) == kRescueNet && !overlaps;
 }
 
 }  // namespace armor::gatewayrescue
