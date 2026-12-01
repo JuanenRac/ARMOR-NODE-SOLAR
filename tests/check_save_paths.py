@@ -58,6 +58,9 @@ def problems_of() -> list[str]:
     if improv and "sta_connected" not in improv:
         problems.append("main/improv_serial.cpp says \"provisioned\" without asking whether the station joined its network")
     update = read("main/github_update.cpp")
+    led = read("main/status_led_hw.cpp")
+    if "in.updating = github_update::writing();" not in led or "bool writing() { return g_installing.load(); }" not in update:
+        problems.append("the status LED is not told that a firmware is being written (main/status_led_hw.cpp, github_update::writing)")
     if update and "no_asset_for_board" not in update:
         problems.append("main/github_update.cpp does not answer no_asset_for_board when a newer release has no image for this board (the panel would say \"up to date\")")
     limit = re.search(r"kMaxFirmware\s*=\s*(0x[0-9a-fA-F]+|\d+)", update)

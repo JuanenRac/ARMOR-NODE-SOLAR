@@ -52,6 +52,18 @@ inline bool wanted(std::uint16_t want_vid, std::uint16_t want_pid, std::uint16_t
   return (want_vid == 0 || want_vid == vid) && (want_pid == 0 || want_pid == pid);
 }
 
+// Why a port of the socket is waiting, as the code the panel translates. `seen` is what was looked at on the socket; `want_vid` and `want_pid` are the ones set (0: any).
+//   usb_no_device   nothing is plugged in
+//   usb_unreadable  something is there and its start-up fails
+//   usb_other_id    a HID device is there and it is not the VID:PID set
+//   usb_hid_failed  a HID device is there, it is the one wanted and it could not be opened or started
+//   usb_not_hid     the device is neither HID nor a serial converter the node knows
+inline const char* waiting_reason(const DeviceInfo& seen, std::uint16_t want_vid, std::uint16_t want_pid, bool unreadable) {
+  if (!seen.present) return unreadable ? "usb_unreadable" : "usb_no_device";
+  if (seen.interface_class != 0x03) return "usb_not_hid";
+  return wanted(want_vid, want_pid, seen.vid, seen.pid) ? "usb_hid_failed" : "usb_other_id";
+}
+
 class Link {
  public:
   Counters counters;
@@ -118,6 +130,14 @@ class Link {
     if (!info_.present) return std::string();
     char text[16];
     std::snprintf(text, sizeof text, "%04x:%04x", static_cast<unsigned>(info_.vid), static_cast<unsigned>(info_.pid));
+    return text;
+  }
+
+  // What the panel shows of the socket: the VID:PID, and for a device that was not taken its device class and interface class too ("1234:5678 class 00/08").
+  std::string shown_text() const {
+    if (!info_.present || info_.hid) return id_text();
+    char text[40];
+    std::snprintf(text, sizeof text, "%s class %02x/%02x", id_text().c_str(), static_cast<unsigned>(info_.device_class), static_cast<unsigned>(info_.interface_class));
     return text;
   }
 
