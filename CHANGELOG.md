@@ -4,15 +4,14 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.8.0.1] - USB serial converters, status LED set up from the panel, up-to-date help and balancing per cell, not tried on a board
+
 - **The panel tells what is plugged in on the USB, also when the node cannot read it:** the card of the USB inverter shows the VID:PID of whatever is on the socket (a serial converter says "(serial)" after it), and a device that is neither a HID adapter nor a CP210x, CH34x or FTDI converter says so in the eight languages, so that the chip of an inverter that does not answer can be named.
-
 - **An inverter whose USB is a serial converter inside can be read, at a speed you choose:** many Voltronic inverters show their USB to a computer as a COM port (the WatchPower of a PC lets you pick its speed, most often 9600), not as a HID device. The node now also takes a CP210x, CH34x or FTDI converter on its native USB (the drivers of Espressif's USB host) and talks to it at the speed of the port (9600 when the card creates it), next to the HID inverters it already read. The card of the USB inverter shows the speed again; a HID inverter ignores it. Compiles in GitHub; not tried on an inverter.
-
 - **The status LED is switched on and set up from the panel, and it can be used for one thing:** a card of the Configuration page turns the RGB LED on or off, sets its brightness and its pin and chooses what it shows: the whole node (as before), only the alerts (red blinking, dark otherwise), only the network (green with an address, amber blinking without) or only the ports (green, orange or yellow by how they read). `status_led.purpose` in the configuration file (`status`, `alerts`, `network`, `ports`). In the eight languages.
 - **The help of the panel is up to date:** new topics for the Configuration page (clock, Bluetooth, restart, security, battery writing, backup and the status LED) and for the inverter on the USB socket, and the Network topic no longer describes what moved to the Configuration page. In the eight languages.
 - **The slot of the USB inverter no longer makes a port look gone:** the node has ten slots for the settings of its equipment and the USB inverter keeps its own in one of them (the last free one by default). The list of ports now says it where the port would be ("Port 10 - Inverter on the USB socket") and the USB card has a selector to keep it in another free slot, which gives the first one back. In the eight languages.
 - **The node says which cells a Pylontech battery balances, and no longer says "none" when the battery does not say:** a module of the message carries `cells_balancing` (the numbers of the rows of the `bat` table that say Y) when the firmware of the battery prints the column of the balancing. Older units (US2000 with an older firmware) print no such column: the count used to be sent as 0, which the screens read as "no cell is being balanced"; now the count and the list are left out, so the screens can say that the battery does not report it.
-
 - **The shared firmware base follows the contract:** the wire check of the messages knows `cells_balancing` of a solar battery module (the file `core/armor_wire.hpp` and `firmware_base.lock` are written by `sync_firmware_base.py` of ARMOR-COMMON).
 
 ## [0.8.0.0] - Status LED, Configuration page and the USB inverter as its own card, not tried on a board
