@@ -15,7 +15,7 @@ namespace armor::usbhost {
 void set_limits(const usbguard::Limits&) {}
 std::unique_ptr<ports::Port> open(std::uint16_t, std::uint16_t, std::string& error) { error = "pins"; return nullptr; }
 bool connected() { return false; }
-bool unreadable() { return false; }
+const char* waiting_error() { return "usb_no_device"; }
 std::string device_id() { return std::string(); }
 std::string diagnosis() { return std::string(); }
 }  // namespace armor::usbhost
@@ -417,7 +417,12 @@ class UsbPort : public ports::Port {
 }  // namespace
 
 void set_limits(const usbguard::Limits& limits) { std::lock_guard<std::mutex> guard(g_guard_lock); g_guard.configure(limits); }
-bool unreadable() { std::lock_guard<std::mutex> guard(g_guard_lock); return g_guard.unreadable(now_ms()); }
+const char* waiting_error() {
+  bool failing = false;
+  { std::lock_guard<std::mutex> guard(g_guard_lock); failing = g_guard.unreadable(now_ms()); }
+  std::lock_guard<std::mutex> guard(g_lock);
+  return usbhid::waiting_reason(g_link.info(), g_want_vid, g_want_pid, failing);
+}
 
 std::unique_ptr<ports::Port> open(std::uint16_t vid, std::uint16_t pid, std::string& error) {
   { std::lock_guard<std::mutex> guard(g_lock); g_want_vid = vid; g_want_pid = pid; }
@@ -427,9 +432,10 @@ std::unique_ptr<ports::Port> open(std::uint16_t vid, std::uint16_t pid, std::str
 
 bool connected() { { std::lock_guard<std::mutex> guard(g_lock); if (g_link.ready()) return true; } return serial_open(); }
 std::string device_id() {
+  const bool serial = serial_open();
   std::string id;
-  { std::lock_guard<std::mutex> guard(g_lock); id = g_link.id_text(); }   // the VID:PID of whatever is plugged in, HID or not
-  if (!serial_open()) return id;
+  { std::lock_guard<std::mutex> guard(g_lock); id = serial ? g_link.id_text() : g_link.shown_text(); }   // whatever is plugged in, HID or not
+  if (!serial) return id;
   return id.empty() ? std::string("serial converter") : id + " (serial)";
 }
 std::string diagnosis() {

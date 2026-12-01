@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The card of the USB inverter says more about what it cannot read:** a device that is not taken is shown with its device and interface class next to its VID:PID, a HID device that is not the VID:PID set says so (it used to be called neither HID nor serial converter), and so does a HID device that could not be opened; the help of the panel explains it, in eight languages. New host test; not tried on a board.
+- **The status LED turns violet while a firmware is written** (an installation from GitHub, an upload from the panel or a copy of the running slot): the colour was described but the LED was never told. Not tried on a board.
 - **A wrong fixed address no longer needs the BOOT button:** with a fixed address, when nothing on the network answers the node for a few minutes (gateway ping, its ARP reply, or the broker), it opens the rescue Wi-Fi network with the set-up password so that the address can be corrected, and closes it when the gateway answers again; nothing is erased. `system.gateway_rescue` (on) and `system.gateway_rescue_after_s` (300 s, 120 to 3600) on the *Network* page, in eight languages. A node whose own Wi-Fi network is on is not changed. New host test; not tried on a board.
 
 ## [0.8.0.3] - The panel no longer restarts the node, fixed address on every board and backup networks that can be switched off

@@ -16,8 +16,8 @@ void set_limits(const usbguard::Limits& limits);
 // From this call on the native USB socket is no longer a console or a way to flash, until a restart.
 std::unique_ptr<ports::Port> open(std::uint16_t vid, std::uint16_t pid, std::string& error);
 bool connected();             // a HID device was taken and is still there
-bool unreadable();            // something is on the socket and its enumeration fails (not the same as nothing plugged in)
-std::string device_id();      // "0665:5161" or ""
+const char* waiting_error();  // while not connected: why (core/usb_hid_link.hpp, waiting_reason)
+std::string device_id();      // "0665:5161", with " class 00/08" for a device that was not taken, " (serial)" for a converter, or ""
 std::string diagnosis();      // the lines of core/usb_hid_link.hpp
 
 }  // namespace armor::usbhost

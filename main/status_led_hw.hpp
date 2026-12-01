@@ -14,6 +14,5 @@ void network(bool has_ip);                 // the node has an address on some ne
 void port_result(std::size_t port, bool ok);   // a port was read well (true) or did not answer (false)
 void ports_enabled(const config::Settings& settings);   // which ports are switched on (the others never count)
 void alert(bool on);                       // the node raised an alert about a device
-void updating(bool on);                    // a firmware is being written
 
 }  // namespace armor::statusled_hw
