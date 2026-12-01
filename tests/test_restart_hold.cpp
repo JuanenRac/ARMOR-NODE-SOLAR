@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR - host test of core/restart_hold.hpp. No hardware.
 #include <cstdio>
 
-#include "core/restart_hold.hpp"
+#include "../core/restart_hold.hpp"
 
 namespace {
 int g_failures = 0;
