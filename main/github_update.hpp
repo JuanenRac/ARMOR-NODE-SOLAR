@@ -80,6 +80,9 @@ void set_invalidate_rejected(bool on);
 bool begin_manual_write();
 void end_manual_write();
 
+// A firmware is being written to the other slot (an installation from GitHub, an upload or a copy of the running one): what the status LED shows in violet.
+bool writing();
+
 // Downloads what check() offered (and only that: the address must be one of this repository's own release files) straight into the next OTA slot - the same checks as an upload (minimum
 // size, the image's own magic byte, the project name) plus three more: the image must hash to the hash the release publishes; the version inside it must be the release's own and newer than
 // the one that runs (an old image, legitimately signed, cannot be installed again); and the signature of the manifest (project, board, version, hash) must verify with the key of the

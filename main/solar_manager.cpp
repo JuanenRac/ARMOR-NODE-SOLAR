@@ -494,10 +494,10 @@ void port_task(void* argument) {
       if (usb) {
         const std::string id = usbhost::device_id();
         const bool there = usbhost::connected();
-        const bool unreadable = usbhost::unreadable();
+        const char* waiting_for = usbhost::waiting_error();
         std::lock_guard<std::mutex> guard(slot.lock);
         slot.status.detail = id.empty() ? std::string() : "USB " + id;
-        if (!there) { slot.status.state = "waiting"; slot.status.error = !id.empty() ? "usb_not_hid" : unreadable ? "usb_unreadable" : "usb_no_device"; }
+        if (!there) { slot.status.state = "waiting"; slot.status.error = waiting_for; }
       }
       if (after < slot.raw_wanted_until_ms.load() && (usb || poller.raw().total() != last_raw_total)) {
         last_raw_total = poller.raw().total();

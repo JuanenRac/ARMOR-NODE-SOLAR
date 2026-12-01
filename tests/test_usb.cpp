@@ -397,7 +397,35 @@ static void edges() {
   CHECK(refused(R"({"usb_host":{"enabled":"yes"}})"));
 }
 
+void waiting_reasons() {
+  usbhid::DeviceInfo nothing;
+  CHECK(std::string(usbhid::waiting_reason(nothing, 0, 0, false)) == "usb_no_device");
+  CHECK(std::string(usbhid::waiting_reason(nothing, 0x0665, 0x5161, true)) == "usb_unreadable");
+  usbhid::DeviceInfo disk;
+  disk.present = true;
+  disk.vid = 0x1234;
+  disk.pid = 0x5678;
+  disk.interface_class = 0x08;
+  CHECK(std::string(usbhid::waiting_reason(disk, 0, 0, false)) == "usb_not_hid");
+  CHECK(std::string(usbhid::waiting_reason(disk, 0, 0, true)) == "usb_not_hid");   // it was looked at, so it is not unreadable
+  usbhid::DeviceInfo other = disk;
+  other.interface_class = 0x03;
+  CHECK(std::string(usbhid::waiting_reason(other, 0x0665, 0x5161, false)) == "usb_other_id");
+  CHECK(std::string(usbhid::waiting_reason(other, 0x1234, 0, false)) == "usb_hid_failed");
+  CHECK(std::string(usbhid::waiting_reason(other, 0, 0, false)) == "usb_hid_failed");
+
+  usbhid::Link link;
+  CHECK(link.shown_text().empty());
+  link.seen(disk);
+  CHECK(link.shown_text() == "1234:5678 class 00/08");
+  usbhid::DeviceInfo taken = other;
+  taken.hid = true;
+  link.connected(taken);
+  CHECK(link.shown_text() == "1234:5678");   // a device that was taken is shown by its VID:PID alone
+}
+
 int main() {
+  waiting_reasons();
   fragmentation();
   joining_and_crc();
   disconnection();

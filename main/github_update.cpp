@@ -478,6 +478,7 @@ bool begin_manual_write() {
   return true;
 }
 void end_manual_write() { ++g_generation; g_installing = false; }
+bool writing() { return g_installing.load(); }
 
 namespace {
 void finish_copy(const char* error, const std::string& version) {

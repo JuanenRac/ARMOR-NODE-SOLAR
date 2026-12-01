@@ -2,6 +2,7 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 // Nothing here has run on a board.
 #include "status_led_hw.hpp"
+#include "github_update.hpp"
 
 #include <array>
 #include <mutex>
@@ -58,6 +59,7 @@ void led_task(void*) {
   for (;;) {
     statusled::Inputs in;
     { std::lock_guard<std::mutex> guard(g_lock); in = g_in; }
+    in.updating = github_update::writing();   // asked each time, so an install that fails or is given up cannot leave the LED violet
     in.started = now_ms() - g_start_ms > 20000;   // twenty seconds are enough for the first turns to have come in
     const statusled::Rgb colour = statusled::colour_at(statusled::state_for(in, g_purpose), now_ms(), g_brightness);
     if (!(colour == shown)) { show(colour); shown = colour; }
@@ -105,6 +107,5 @@ void ports_enabled(const config::Settings& settings) {
   refresh_counts();
 }
 void alert(bool on) { if (!g_running) return; std::lock_guard<std::mutex> guard(g_lock); g_in.alert = on; }
-void updating(bool on) { if (!g_running) return; std::lock_guard<std::mutex> guard(g_lock); g_in.updating = on; }
 
 }  // namespace armor::statusled_hw
