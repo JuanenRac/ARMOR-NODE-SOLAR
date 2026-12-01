@@ -323,10 +323,16 @@ void serial_task(void*) {
       vTaskDelay(pdMS_TO_TICKS(500));
       continue;
     }
+    bool hid_taken = false;
+    { std::lock_guard<std::mutex> guard(g_lock); hid_taken = g_handle != nullptr; }
+    if (hid_taken) {   // an inverter is already read as HID: there is no converter to look for
+      vTaskDelay(pdMS_TO_TICKS(1500));
+      continue;
+    }
     cdc_acm_host_device_config_t config{};
     config.connection_timeout_ms = 500;
     config.out_buffer_size = 64;
-    config.in_buffer_size = 64;
+    config.in_buffer_size = 0;   // the FTDI driver takes no receive buffer of its own and writes a warning on every look when one is asked
     config.event_cb = serial_event;
     config.data_cb = serial_data;
     config.user_arg = nullptr;
