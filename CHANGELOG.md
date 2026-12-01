@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A battery update that was cut by a restart can still be resumed:** the record of the try (which battery, which image, how many resumes) is written to the flash before the first byte of the image goes out, and the end of the update replaces it or clears it; at the start it is read back, and a damaged one is ignored. A resume still needs the battery to say it is in its bootloader, the same serial number typed and the same image. Tested on a computer; not tried on a board.
+- **A flood of orders on the broker no longer pushes out the end of a battery job:** the queue of the battery task has classes now; only the orders of the broker (64) and the progress reports (8) are dropped when they pile up, the oldest of their own class, and what ends a job, the answers, the records and the orders of the panel never are. Tested on a computer; not tried on a board.
 - **Shared firmware base:** the copy of the save-paths check is the base's again (it looks at the status LED only where a node has one); the guard of this node keeps its own copy because it holds restarts during a battery operation. Tested on a computer; no board.
 - **A restart no longer cuts an operation on a battery:** every scheduled restart (an update from GitHub, the server's order, the node's own guard, the panel) waits until the operation ends (an hour at most), a failed allocation waits and tries again first, and no operation can be started while a firmware is being written or a restart is a minute away. New host test; not tried on a board or against a battery.
 - **A serial converter unplugged while it was being opened is no longer lost** (the port stayed on a dead device until a restart). Not tried on a board.
