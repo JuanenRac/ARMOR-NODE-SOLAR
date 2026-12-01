@@ -752,7 +752,7 @@ function usbToggled(on) {
     if (slot < 0) slot = [9, 8, 7, 6, 5, 4, 3, 2, 1, 0].find(i => !S.cfg.ports[i].enabled);
     if (slot === undefined) return;
     const port = S.cfg.ports[slot];
-    if (!port.enabled) { port.enabled = true; port.kind = "voltronic"; port.name = "inverter-usb"; port.rx = -1; port.tx = -1; port.de = -1; }
+    if (!port.enabled) { port.enabled = true; port.kind = "voltronic"; port.name = "inverter-usb"; port.rx = -1; port.tx = -1; port.de = -1; port.baud = 9600; }
     usb.port = slot + 1;
   } else {
     const port = S.cfg.ports[usb.port - 1];
@@ -775,6 +775,11 @@ function usbSlotMoved() {
   refreshBar(); render();
 }
 
+// The speed of the USB inverter: it matters only when its USB is a serial converter inside; a HID inverter ignores it.
+function usbSpeedRow(base, bauds, kind) {
+  return el("div", { class: "row" }, field("baudRate", base + "baud", { type: "select", number: true, options: [[0, t("baudKind", kind[2])]].concat(bauds.map(b => [b, String(b)])) }), el("p", { class: "hint" }, t("usbBaudHint")));
+}
+
 function portCard(index) {
   const isUsb = index === usbSlot();
   const mux = S.cfg.profile === "mux", slot = mux ? muxSlotOf(index) : null;
@@ -785,7 +790,7 @@ function portCard(index) {
     field("portEnabled", base + "enabled", { type: "checkbox", rerender: true }),
     cfg.enabled && pairMismatch(index) ? note(t("pairMismatch", index + 1, pairMismatch(index)), "") : null,
     cfg.enabled ? [
-      isUsb ? null : el("div", { class: "row" },
+      isUsb ? usbSpeedRow(base, bauds, kind) : el("div", { class: "row" },
         field("equipment", base + "kind", { type: "select", rerender: true, after: kindChanged, groups: KIND_GROUPS.map(([title, ids]) => [t(title), ids.map(id => [id, t(kindOf(id)[1])])]) }),
         field("baudRate", base + "baud", { type: "select", number: true, options: [[0, t("baudKind", kind[2])]].concat(bauds.map(b => [b, String(b)])) })),
       cfg.kind === "pylontech" ? el("p", { class: "hint" }, t("pylontechBaudHint")) : null,

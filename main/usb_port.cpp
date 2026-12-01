@@ -26,9 +26,16 @@ extern "C" {
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
+#include "usb/cdc_acm_host.h"
 #include "usb/hid_host.h"
 #include "usb/usb_host.h"
 }
+#include "usb/vcp.hpp"
+#include "usb/vcp_ch34x.hpp"
+#include "usb/vcp_cp210x.hpp"
+#include "usb/vcp_ftdi.hpp"
+
+#include <deque>
 
 namespace armor::usbhost {
 namespace {
@@ -190,14 +197,108 @@ bool start_host() {
   driver.core_id = tskNO_AFFINITY;
   driver.callback = driver_event;
   if (hid_host_install(&driver) != ESP_OK) return false;
+  const esp_err_t acm = cdc_acm_host_install(nullptr);
+  if (acm != ESP_OK) ESP_LOGW(kTag, "the driver of serial converters did not start (%s): only HID inverters are read", esp_err_to_name(acm));
+  else xTaskCreate(serial_task, "usb-serial", 4096, nullptr, 4, nullptr);
   g_failed = false;
   return true;
 }
+
+// ---- the serial-converter side: an inverter whose USB is a CP210x, CH34x or FTDI chip inside --------------------------------------------------------
+
+// What came from the converter, waiting to be read; bounded, the oldest is dropped.
+constexpr std::size_t kSerialFifo = 2048;
+std::mutex g_serial_lock;                  // guards the FIFO and the counters
+std::deque<std::uint8_t> g_serial_fifo;
+std::uint32_t g_serial_dropped = 0;
+esp_usb::CdcAcmDevice* g_serial = nullptr;  // guarded by g_send_lock: a request is not sent while the device is closed
+bool g_serial_gone = false;
+int g_serial_baud = 9600;                   // what the port asks (the settings of the port); the line is set to it when the device is taken and whenever the port says
+std::string g_serial_id;
+
+bool serial_data(const std::uint8_t* data, std::size_t length, void*) {
+  std::lock_guard<std::mutex> guard(g_serial_lock);
+  for (std::size_t i = 0; i < length; ++i) {
+    if (g_serial_fifo.size() >= kSerialFifo) { g_serial_fifo.pop_front(); ++g_serial_dropped; }
+    g_serial_fifo.push_back(data[i]);
+  }
+  return true;
+}
+
+void serial_event(const cdc_acm_host_dev_event_data_t* event, void*) {
+  if (event->type == CDC_ACM_HOST_DEVICE_DISCONNECTED) g_serial_gone = true;
+}
+
+bool serial_set_baud(int baud) {
+  std::lock_guard<std::mutex> sending(g_send_lock);
+  if (g_serial == nullptr) return true;   // taken later, with the speed said by then
+  cdc_acm_line_coding_t coding{};
+  coding.dwDTERate = static_cast<std::uint32_t>(baud);
+  coding.bCharFormat = 0;   // one stop bit
+  coding.bParityType = 0;   // no parity
+  coding.bDataBits = 8;
+  return g_serial->line_coding_set(&coding) == ESP_OK;
+}
+
+// Looks, now and then, for a serial converter on the socket; takes it with the speed of the port and drops it when it is unplugged.
+void serial_task(void*) {
+  esp_usb::VCP::register_driver<esp_usb::FT23x>();
+  esp_usb::VCP::register_driver<esp_usb::CP210x>();
+  esp_usb::VCP::register_driver<esp_usb::CH34x>();
+  for (;;) {
+    bool open_now = false;
+    { std::lock_guard<std::mutex> sending(g_send_lock); open_now = g_serial != nullptr; }
+    if (open_now) {
+      if (g_serial_gone) {
+        std::lock_guard<std::mutex> sending(g_send_lock);
+        delete g_serial;
+        g_serial = nullptr;
+        g_serial_gone = false;
+        { std::lock_guard<std::mutex> guard(g_serial_lock); g_serial_fifo.clear(); g_serial_id.clear(); }
+        ESP_LOGW(kTag, "the serial converter was unplugged");
+      }
+      vTaskDelay(pdMS_TO_TICKS(500));
+      continue;
+    }
+    cdc_acm_host_device_config_t config{};
+    config.connection_timeout_ms = 500;
+    config.out_buffer_size = 64;
+    config.in_buffer_size = 64;
+    config.event_cb = serial_event;
+    config.data_cb = serial_data;
+    config.user_arg = nullptr;
+    esp_usb::CdcAcmDevice* device = esp_usb::VCP::open(&config);
+    if (device != nullptr) {
+      cdc_acm_line_coding_t coding{};
+      coding.dwDTERate = static_cast<std::uint32_t>(g_serial_baud);
+      coding.bCharFormat = 0;
+      coding.bParityType = 0;
+      coding.bDataBits = 8;
+      if (device->line_coding_set(&coding) != ESP_OK) ESP_LOGW(kTag, "the speed of the serial converter could not be set");
+      { std::lock_guard<std::mutex> guard(g_serial_lock); g_serial_fifo.clear(); g_serial_id = "serial converter"; }
+      std::lock_guard<std::mutex> sending(g_send_lock);
+      g_serial_gone = false;
+      g_serial = device;
+      ESP_LOGW(kTag, "a serial converter was taken at %d baud", g_serial_baud);
+    }
+    vTaskDelay(pdMS_TO_TICKS(1500));
+  }
+}
+
+bool serial_open() { std::lock_guard<std::mutex> sending(g_send_lock); return g_serial != nullptr; }
 
 class UsbPort : public ports::Port {
  public:
   std::size_t read(std::uint8_t* out, std::size_t capacity, unsigned wait_ms) override {
     for (unsigned waited = 0;; waited += 10) {
+      {
+        std::lock_guard<std::mutex> guard(g_serial_lock);
+        if (!g_serial_fifo.empty()) {
+          std::size_t n = 0;
+          while (n < capacity && !g_serial_fifo.empty()) { out[n++] = g_serial_fifo.front(); g_serial_fifo.pop_front(); }
+          return n;
+        }
+      }
       {
         std::lock_guard<std::mutex> guard(g_lock);
         if (g_link.waiting() > 0) return g_link.read(out, capacity);
@@ -208,6 +309,7 @@ class UsbPort : public ports::Port {
   }
   bool write(const std::uint8_t* data, std::size_t length) override {
     std::lock_guard<std::mutex> sending(g_send_lock);
+    if (g_serial != nullptr) return g_serial->tx_blocking(data, length, 1000) == ESP_OK;   // a serial converter: the bytes go as they are
     hid_host_device_handle_t device = nullptr;
     usbhid::Link cut;   // the reports are made outside the lock: a SET_REPORT waits for the device, and the input reports need the lock meanwhile
     {
@@ -229,9 +331,18 @@ class UsbPort : public ports::Port {
     return sent;
   }
   bool soft() const override { return false; }
-  std::uint32_t overruns() const override { std::lock_guard<std::mutex> guard(g_lock); return g_link.counters.dropped; }
+  std::uint32_t overruns() const override { std::lock_guard<std::mutex> guard(g_lock); std::lock_guard<std::mutex> serial(g_serial_lock); return g_link.counters.dropped + g_serial_dropped; }
+  bool set_line(int baud, bool) override {   // the speed of a serial converter (a HID inverter has none)
+    if (baud <= 0) return true;
+    g_serial_baud = baud;
+    return serial_set_baud(baud);
+  }
   std::uint32_t framing_errors() const override { return 0; }
-  void discard() override { std::lock_guard<std::mutex> guard(g_lock); g_link.discard(); }
+  void discard() override {
+    { std::lock_guard<std::mutex> guard(g_lock); g_link.discard(); }
+    std::lock_guard<std::mutex> serial(g_serial_lock);
+    g_serial_fifo.clear();
+  }
 };
 
 }  // namespace
@@ -242,8 +353,12 @@ std::unique_ptr<ports::Port> open(std::uint16_t vid, std::uint16_t pid, std::str
   return std::make_unique<UsbPort>();
 }
 
-bool connected() { std::lock_guard<std::mutex> guard(g_lock); return g_link.ready(); }
-std::string device_id() { std::lock_guard<std::mutex> guard(g_lock); return g_link.id_text(); }
+bool connected() { { std::lock_guard<std::mutex> guard(g_lock); if (g_link.ready()) return true; } return serial_open(); }
+std::string device_id() {
+  { std::lock_guard<std::mutex> guard(g_lock); const std::string id = g_link.id_text(); if (!id.empty()) return id; }
+  std::lock_guard<std::mutex> guard(g_serial_lock);
+  return g_serial_id;
+}
 std::string diagnosis() { std::lock_guard<std::mutex> guard(g_lock); return g_link.diagnosis(); }
 
 }  // namespace armor::usbhost

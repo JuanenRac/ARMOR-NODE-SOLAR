@@ -1,6 +1,15 @@
-## The only component taken from Espressif's registry: the HID class of the USB host (an inverter on the native USB, main/usb_port.cpp).
+## The components taken from Espressif's registry: the HID class and the serial-converter drivers of the USB host (an inverter on the native USB, main/usb_port.cpp).
 dependencies:
   espressif/usb_host_hid:
     version: "1.0.4"
+  # An inverter whose USB is a serial converter inside (WatchPower of a PC lists it as a COM port with a speed): the CDC class of the host and the drivers of the three common chips.
+  espressif/usb_host_cdc_acm:
+    version: "2.4.1"
+  espressif/usb_host_cp210x_vcp:
+    version: "2.2.0"
+  espressif/usb_host_ch34x_vcp:
+    version: "2.2.1"
+  espressif/usb_host_ftdi_vcp:
+    version: "2.1.1"
   idf:
     version: ">=5.4"
