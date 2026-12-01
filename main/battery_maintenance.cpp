@@ -9,9 +9,9 @@
 // the node (the browser never sees it) and a record of who did what in flash. Its rules are in core/battery_panel.hpp. With the writes off nothing of it is allocated.
 #include "battery_maintenance.hpp"
 
+#include <array>
 #include <atomic>
 #include <ctime>
-#include <deque>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -25,9 +25,11 @@ extern "C" {
 }
 #include "core/battery_ops.hpp"
 #include "core/battery_panel.hpp"
+#include "core/battery_resume.hpp"
 #include "core/command_sig.hpp"
 #include "core/battery_stage.hpp"
 #include "core/json.hpp"
+#include "core/work_queue.hpp"
 #include "entropy.hpp"
 #include "github_update.hpp"
 #include "mqtt_link.hpp"
@@ -41,12 +43,12 @@ namespace armor::maintenance {
 namespace {
 namespace bat = armor::solar::battery;
 namespace bp = armor::solar::battery::panel;
-constexpr char kAuditKey[] = "bataudit", kCampaignKey[] = "batcamp";
+constexpr char kAuditKey[] = "bataudit", kCampaignKey[] = "batcamp", kFailedKey[] = "batfail";
 constexpr char kTag[] = "armor-battery";
 
 std::mutex g_lock;
 bat::Guard g_guard;
-bat::FailedUpdate g_failed[bat::Guard::kPorts];   // the last firmware update of each port that did not end well (in memory: lost with a restart)
+bat::FailedUpdate g_failed[bat::Guard::kPorts];   // the last firmware update of each port that did not end well; kept in flash too (kFailedKey) from before its first byte, so a restart does not lose it
 bat::ImageStage g_stage;
 std::string g_node;
 bool g_enabled = false;
@@ -59,19 +61,22 @@ command_sig::NonceCache g_nonces;   // only the worker task reads it
 std::uint64_t uptime_ms() { return static_cast<std::uint64_t>(esp_timer_get_time()) / 1000ULL; }
 
 // Everything that thinks (reading an order, building a plan, checking a firmware image) runs in one task of its own with a large stack: the broker's client and the ports' tasks only hand work
-// over. The queue is short; when it is full the oldest piece of work is dropped (an order that is lost is asked again by the server, which gives up on it by itself).
+// over. The queue has classes (core/work_queue.hpp): only the orders of the broker (64) and the progress reports (8) may be dropped when they pile up, the oldest of their own class; what ends a job,
+// the answers, the records and the orders of the node's own panel are never dropped. An order that is lost is asked again by the server, which gives up on it by itself; the end of a job is not asked again.
+constexpr std::size_t kInternalWork = 0, kOrderWork = 1, kProgressWork = 2;
+constexpr std::size_t kQueueMax = 64, kProgressMax = 8;
 std::mutex g_queue_lock;
-std::deque<std::function<void()>> g_queue;
+workqueue::ClassedQueue<std::function<void()>, 3> g_queue(std::array<std::size_t, 3>{0, kQueueMax, kProgressMax});
 SemaphoreHandle_t g_ready = nullptr;
-constexpr std::size_t kQueueMax = 64;
 
-void post(std::function<void()> work) {
+void post(std::function<void()> work, std::size_t work_class = kInternalWork) {
   if (g_ready == nullptr) return;
+  std::size_t dropped = 0;   // how many of this class have been dropped so far, when this one made another go
   {
     std::lock_guard<std::mutex> guard(g_queue_lock);
-    g_queue.push_back(std::move(work));
-    if (g_queue.size() > kQueueMax) g_queue.pop_front();
+    if (g_queue.push(std::move(work), work_class) != 0) dropped = g_queue.dropped(work_class);
   }
+  if (dropped % 32 == 1) ESP_LOGW(kTag, "the battery task is behind: %u of the oldest %s dropped", static_cast<unsigned>(dropped), work_class == kOrderWork ? "orders were" : "progress reports were");   // said at the first and then every 32
   xSemaphoreGive(g_ready);
 }
 
@@ -82,9 +87,7 @@ void worker(void*) {
       std::function<void()> next;
       {
         std::lock_guard<std::mutex> guard(g_queue_lock);
-        if (g_queue.empty()) break;
-        next = std::move(g_queue.front());
-        g_queue.pop_front();
+        if (!g_queue.pop(next)) break;
       }
       next();
     }
@@ -211,6 +214,17 @@ void keep_campaign() {
   post([text] { if (!store::blob_write(kCampaignKey, text)) ESP_LOGW(kTag, "the campaign could not be written"); });
 }
 
+// ---- the failed firmware updates, kept in flash --------------------------------------------------------------------------------------------------
+// A battery whose update was cut waits in its bootloader for the same image: who it is and which image is what the resume needs (core/battery_resume.hpp). The text is made under g_lock and written
+// by the worker without it (the flash is slow, and nobody may wait on a lock for it).
+
+// The text of the records of all ports; `instead` replaces the one of `port`. Call with g_lock held.
+std::string failed_text_locked(int port, const bat::FailedUpdate* instead) { return bat::failed_updates_to_json(g_failed, bat::Guard::kPorts, port, instead); }
+
+void write_failed(const std::string& text) {
+  if (!store::blob_write(kFailedKey, text)) ESP_LOGW(kTag, "the record of a firmware update that did not end well could not be written to the flash");
+}
+
 void record(const Reply& r) {
   const std::string serial = r.has_battery && !r.battery.serial.empty() ? r.battery.serial : r.ctx.serial;
   const std::string user = r.ctx.panel ? r.ctx.user : std::string("server");
@@ -274,15 +288,13 @@ json::Value params_of(const json::Value& in) {
 }
 
 void finish_job(const Context& ctx, bool uses_image, const bat::Plan& plan, const bat::RunResult& result) {
+  std::string failed_kept;   // the records as the flash must have them now (the one that was made before the first byte is replaced)
   {
     std::lock_guard<std::mutex> guard(g_lock);
     if (uses_image && ctx.port >= 1 && ctx.port <= bat::Guard::kPorts) {
       bat::FailedUpdate& failed = g_failed[ctx.port - 1];
-      if (result.outcome == "ok") failed = bat::FailedUpdate{};
-      else if (result.wrote) {
-        const bool again = failed.valid && failed.image_crc32 == plan.image_crc32 && failed.identity.serial == plan.expected.serial;
-        failed = bat::FailedUpdate{true, plan.expected, plan.image_size, plan.image_crc32, again ? failed.resumes + 1 : 0};
-      }
+      failed = bat::failed_update_ended(failed, plan, result);
+      failed_kept = failed_text_locked(0, nullptr);
     }
     g_guard.finish(ctx.port, result.wrote, uptime_ms());
     bool campaign_goes_on = false;
@@ -292,6 +304,7 @@ void finish_job(const Context& ctx, bool uses_image, const bat::Plan& plan, cons
     }
     if (uses_image && !campaign_goes_on) g_stage.clear();   // an image is used once, except along the modules of a campaign of the panel
   }
+  if (!failed_kept.empty()) write_failed(failed_kept);
   Reply r;
   r.ctx = ctx; r.stage = "final"; r.accepted = true; r.refusal = "none"; r.has_result = true; r.result = result;
   ESP_LOGI(kTag, "port %d: %s ended: %s %s", ctx.port, ctx.op.c_str(), result.outcome.c_str(), result.code.c_str());
@@ -417,7 +430,7 @@ void execute(const Context& ctx, bat::Op op, const json::Value& in) {
   bat::Armed armed;
   bat::Plan plan;
   std::shared_ptr<const std::vector<std::uint8_t>> image;
-  std::string password;
+  std::string password, failed_before;   // failed_before: the record of this update, to be in the flash before the first byte is sent
   {
     std::lock_guard<std::mutex> guard(g_lock);
     if (!g_guard.peek(ctx.port, armed)) { reject(ctx, bat::refusal::kNotArmed); return; }
@@ -451,7 +464,14 @@ void execute(const Context& ctx, bat::Op op, const json::Value& in) {
     }
     g_guard.begin(ctx.port);
     password = g_password;
+    if (plan.uses_image) {
+      const bat::FailedUpdate begun = bat::failed_update_begun(g_failed[ctx.port - 1], plan);
+      failed_before = failed_text_locked(ctx.port, &begun);
+    }
   }
+  // A restart or a power cut from here on must not lose the way to resume: the record is in the flash BEFORE anything is written to the battery. (If the flash cannot take it the update goes on, as
+  // it did when the record lived in memory only; the warning says so.)
+  if (!failed_before.empty()) write_failed(failed_before);
   const std::shared_ptr<manager::BatteryJob> job = std::make_shared<manager::BatteryJob>();
   job->plan = plan;
   job->secret = password;
@@ -466,11 +486,17 @@ void execute(const Context& ctx, bat::Op op, const json::Value& in) {
       Reply r;
       r.ctx = ctx; r.stage = "progress"; r.accepted = true; r.has_result = true; r.result = copy;
       say(r);
-    });
+    }, kProgressWork);
   };
   const std::string why = manager::start_battery_job(static_cast<std::size_t>(ctx.port - 1), job);
   if (!why.empty()) {
-    { std::lock_guard<std::mutex> guard(g_lock); g_guard.finish(ctx.port, false, uptime_ms()); }
+    std::string failed_now;
+    {
+      std::lock_guard<std::mutex> guard(g_lock);
+      g_guard.finish(ctx.port, false, uptime_ms());
+      if (uses_image) failed_now = failed_text_locked(0, nullptr);   // nothing started: the flash goes back to what it had
+    }
+    if (!failed_now.empty()) write_failed(failed_now);
     reject(ctx, why == "busy" ? bat::refusal::kBusy : bat::refusal::kNotPylontech);
     return;
   }
@@ -691,7 +717,7 @@ void refuse_once(void*) {
 void on_message(const std::string& topic, const std::string& payload) {
   (void)topic;
   if (payload.size() > 4096) return;   // an order is a few hundred bytes (a piece of an image, a little over six hundred)
-  if (g_ready != nullptr) { post([payload] { handle(payload); }); return; }
+  if (g_ready != nullptr) { post([payload] { handle(payload); }, kOrderWork); return; }
   if (g_refusing.exchange(true)) return;
   g_refused = payload;
   if (xTaskCreate(refuse_once, "battery-off", 8192, nullptr, 4, nullptr) != pdPASS) g_refusing = false;
@@ -728,6 +754,13 @@ void start(const config::Settings& settings) {
   if (g_node.empty()) return;
   // The 12 KB task exists only with writing switched on (switching it on needs a restart, see apply()).
   if (g_enabled) {
+    std::string failed_text;
+    if (store::blob_read(kFailedKey, failed_text)) {
+      if (!bat::failed_updates_from_json(failed_text, g_failed, bat::Guard::kPorts)) ESP_LOGW(kTag, "the record of the firmware updates that did not end well is damaged: it is ignored");
+      for (int port = 1; port <= bat::Guard::kPorts; ++port) {
+        if (g_failed[port - 1].valid) ESP_LOGW(kTag, "port %d: a firmware update did not end; it can be resumed with the same image if the battery waits in its bootloader", port);
+      }
+    }
     g_ready = xSemaphoreCreateBinary();
     if (g_ready == nullptr || xTaskCreate(worker, "battery-ops", 12288, nullptr, 4, nullptr) != pdPASS) { ESP_LOGE(kTag, "the battery maintenance task could not be started: it stays off"); g_ready = nullptr; g_enabled = false; }
   }
