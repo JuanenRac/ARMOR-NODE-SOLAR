@@ -20,6 +20,7 @@ extern "C" {
 #include "battery_maintenance.hpp"
 #include "core/boot_report.hpp"
 #include "core/node_health.hpp"
+#include "core/task_beat.hpp"
 #include "core/restart_hold.hpp"
 #include "node_control.hpp"
 #include "node_diag.hpp"
@@ -35,6 +36,8 @@ constexpr unsigned kRestartDelayMs = 5000;
 
 std::mutex g_lock;
 std::vector<std::string> g_expected;
+taskbeat::Board g_beats;       // the tasks that must keep turning (core/task_beat.hpp)
+taskbeat::Excuse g_excuse;     // only the guard task touches it
 
 // Memory that a software reset (esp_restart, a crash) leaves as it was; a power-on leaves garbage there, which the check numbers tell apart.
 RTC_NOINIT_ATTR Ledger g_rtc_ledger;
@@ -175,6 +178,15 @@ void guard_task(void*) {
     // A node the server paused or put in standby, or one with a restart on its way that someone asked for, is not restarted for a task it stopped on purpose; the memory rules stay in force.
     std::vector<std::string> missing = missing_tasks();
     if (counted_missing_tasks(static_cast<unsigned>(missing.size()), node_control::working(), node_control::restart_pending()) == 0) missing.clear();
+    // A task that is there but stuck counts as missing, unless the node is excused (a battery under way, a firmware being written, paused, a restart on its way, the first minutes of a run); the same
+    // minute of trouble and the same limit of restarts follow.
+    taskbeat::Excuses excuses;
+    excuses.battery_busy = g_battery_busy.load();
+    excuses.writing_firmware = g_writing_firmware.load();
+    excuses.not_working = !node_control::working();
+    excuses.restart_pending = node_control::restart_pending();
+    g_excuse.look(taskbeat::excused(excuses, now), now);
+    for (const std::string& name : g_beats.stuck(now, g_excuse.until_ms())) missing.push_back(name + " (stuck)");
     Inputs in;
     in.now_ms = now;
     in.internal_free = memory.internal_free;
@@ -191,6 +203,9 @@ void guard_task(void*) {
   }
 }
 }  // namespace
+
+int watch_task(const char* name) { return g_beats.add(name, now_ms()); }
+void beat(int index) { g_beats.beat(index, now_ms()); }
 
 void expect_task(const char* name) {
   if (name == nullptr || *name == '\0') return;
