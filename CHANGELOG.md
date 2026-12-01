@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Rescue network on a house network that uses 192.168.4.x:** a gateway at `192.168.4.1` is no longer pinged while the rescue network is open (the node holds that address there, answered itself and closed the network in under a minute), and a house network wider than /24 that covers `192.168.4.x` no longer gets past `web.admin_sources` while it is open.
 - **A wrong fixed address no longer needs the BOOT button:** with a fixed address, when nothing on the network answers the node for a few minutes (gateway ping, its ARP reply, or the broker), it opens the rescue Wi-Fi network with the set-up password so that the address can be corrected, and closes it when the gateway answers again; nothing is erased. `system.gateway_rescue` (on) and `system.gateway_rescue_after_s` (300 s, 120 to 3600) on the *Network* page, in eight languages. A node whose own Wi-Fi network is on is not changed. New host test; not tried on a board.
 
 ## [0.8.0.3] - The panel no longer restarts the node, fixed address on every board and backup networks that can be switched off
