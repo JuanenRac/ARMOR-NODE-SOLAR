@@ -16,7 +16,8 @@
 // RS485 (the other RJ45, 9600 or 115200 baud): frames of ASCII hexadecimal  '~' VER ADR CID1 CID2 LENGTH INFO CHKSUM CR,
 //     LENGTH = the length of INFO in characters (12 bits) with a 4-bit check in front: the check is the sum of the three 4-bit groups of the length,
 //              inverted, plus one, in 4 bits; CHKSUM = the sum of the ASCII codes from VER to the end of INFO, inverted, plus one, in 16 bits.
-// Only the framing is here; the meaning of INFO differs between versions of the protocol and is not decoded until a capture from a real battery exists.
+// The framing and the decoding of two replies are here (analogue values 0x42, charge limits 0x92); the meaning of INFO differs between versions of the protocol
+// and no capture of a battery of this project exists.
 #pragma once
 #include <cstddef>
 #include <cstdint>

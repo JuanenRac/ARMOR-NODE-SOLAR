@@ -23,7 +23,7 @@ reports, note which of the commands in the *Reads* column answered, and write th
 | InfiniSolar V, LV5048, SunGoldPower and clones (PI18) | RS232, 2400 baud 8N1 | GS, MOD, FWS | Protocol | the sample replies of the mpp-solar and esphome-pipsolar projects | pending |
 | Voltronic PI41 (LV5048) and PI34 (MPPT charger) | RS232, 2400 baud 8N1 | QPIGS (and QMOD, QPIWS in PI41) | Protocol | status lines written from the documents | pending |
 | EASun / ISolar SMG II (Modbus) | RS232, 9600 baud 8N1 | registers 201-234, 100-101, 108-109 | Protocol | the request and reply printed in the document; register frames built from its table | pending |
-| SRNE hybrid inverters and MPPT chargers (Modbus) | RS232 or RS485, 9600 baud 8N1 | registers 0x0100 and 0x0210 blocks | Protocol | frames built from the register tables | pending |
+| SRNE hybrid inverters and MPPT chargers (Modbus) | RS232 or RS485, 9600 baud 8N1 | registers 0x0100 and 0x0210 blocks; on the register table variant (off by default), 0x0100 to 0x0109 | Protocol | frames built from the register tables | pending |
 | Victron VE.Direct (chargers and battery monitors) | TTL, 19200 baud 8N1 | the text blocks | Protocol | blocks built from the document | pending |
 
 ## Batteries
@@ -37,7 +37,7 @@ reports, note which of the commands in the *Reads* column answered, and write th
 | Pylontech US2000 (board US2000CV30R07, firmware V1.5) | console RS232, 19200 baud 8N1 (recent units say 115200) | help, pwr, info, stat | Capture | a capture of the console of a real unit, replayed unchanged by the tests | pending |
 | Pylontech US2000B, US2000B Plus, US3000, US5000, UP2500, UP5000, Force L1, Force L2 | console RS232, 115200 baud 8N1 | pwr, info, stat | Protocol | the names these firmwares are known under; the columns of pwr are found by the names of the header line, so the layouts of the different firmwares are tolerated | pending |
 | Pytes E-Box 48100R | console RS232, 115200 baud 8N1 | pwr | Protocol | its console is a relative of Pylontech's; no unit has been met | pending |
-| Pylontech RS485 protocol | RS485, 9600 baud (DIP 1 on) or 115200 baud (DIP 1 off) | the frame and its checks; INFO is not decoded | Protocol | the public description of the frame; the meaning of INFO differs between protocol versions and no capture exists | pending |
+| Pylontech RS485 protocol | RS485, 115200 baud (9600 with DIP 1 on), 8N1 | analogue values (0x42) and charge limits (0x92), only on a port set to the RS485 variant | Protocol | the public description of the frame and captures published by others; the meaning of INFO differs between protocol versions | pending |
 | ANT-BMS 16ZMB-TB-7-16S-300A and 24AHA-TB-24S-200A (old protocol) | 3.3 V TTL UART, 19200 baud 8N1 | the status frame | Capture | frames captured on real boards | pending |
 | ANT-BMS ANT-BLE16ZMUB and ANT-BLE24BHUB (new protocol) | 3.3 V TTL UART, 19200 baud 8N1 | the status frame | Capture | frames captured on real boards | pending |
 | ANT-BMS 16S / 24S 100 to 200 A of 2020 (old protocol) | 3.3 V TTL UART, 19200 baud 8N1 | the status frame | Protocol | the old protocol is the same frame as the captured boards; these models were not captured | pending |
