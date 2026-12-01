@@ -46,6 +46,14 @@ has no CAN transceiver), the JK Modbus map, the Bluetooth link to a JK BMS (its 
 
 **JK BMS over Bluetooth LE (decoder only).** `core/jk_ble.hpp` puts together and decodes the frames that a JK BMS of software version 11 or later sends on its Bluetooth service: 300 bytes, cut in pieces by the packet size, starting with `55 AA EB 90`, with the sum of the other bytes at the end. It tells the three kinds apart (settings, cell information, device information), drops the text and the acknowledgements the module sends on its own, discards a frame whose checksum is wrong and turns the cell information into the same battery reading as the other BMS (the cells, the voltage, the current with its sign, the temperatures, the state of charge, the capacities, the cycles, the health and the battery's own errors). It never builds a command and it does not read the passcodes or the serial number of the device information. The layout is written from the public description of the protocol by the esphome-jk-bms project (Apache-2.0) and its places were checked once against a capture published there; boards with an older software version have the same frames with other places and are not decoded. There is no port setting for it yet: the node would need the Bluetooth stack in the central role, which costs memory that the configuration mode already uses. Not tried on a battery.
 
+**The link that is not built, and why.** A link would make the node a Bluetooth *central* that stays connected to one BMS for as long as it runs. Today the node does the opposite on purpose: the central and observer roles are off in the build (`sdkconfig.defaults`), Bluetooth serves only the set-up channel and its memory is given back afterwards, and starting it asks for about 40 KB of free internal memory. With about 90 KB of internal memory free on this node, a radio that stays up all the time would leave it near the levels where the panel refuses connections (under 28 KB) and the guard restarts the node (under 16 KB), and none of this has been measured on a board. It is left out until it has. The design, for then:
+
+1. A setting `jk_ble` with `enabled` (**off** by default), the address of one BMS and the port slot its readings take; nothing of Bluetooth changes while it is off.
+2. It starts only after the set-up channel has closed (the build allows one connection), and only with the free internal memory over the 40 KB Bluetooth needs plus a margin set in the settings; otherwise it says why and does not start. After a restart the guard asked for, it stays off like the rest of Bluetooth.
+3. It connects, subscribes to the module's notifications and hands every piece to the decoder above; whether the module sends anything without being asked is to be checked, and a request for the cell information, if one is needed, is the only thing it would ever write.
+4. It lets the radio go (and says so) when the memory falls under the guard's levels, and waits longer each time before connecting again.
+5. First step on a board: build with the central role and write down the size of the image (it must fit the 3 MB slot) and the internal memory with the link up, with the panel in use and during an update.
+
 **An inverter that answers only part.** `QPIGS` is essential. `QMOD` and `QPIWS` are too while the inverter has answered them: a missed one loses that cycle. One that has never
 answered them is read without them from the third try (mode `unknown`, `warnings_known` false) instead of never being published.
 
@@ -131,12 +139,17 @@ answered, and looks again after three misses. Both are polled with one request t
 **Old frame** (offsets from the first byte): 4 total voltage (u16, 0.1 V); 6 to 69 the cells (32 x u16, mV); 70 current (s32, 0.1 A, negative while discharging);
 74 state of charge (u8, %); 75 physical capacity (u32, 1e-6 Ah); 79 remaining capacity (u32, 1e-6 Ah); 83 cycle capacity (u32, 0.001 Ah); 87 seconds since start
 (u32); 91 six temperatures (s16, degrees; -40 means no sensor); 103 charge MOSFET state, 104 discharge MOSFET state, 105 balancer state (u8 each); 111 power (s32, W);
-115 and 118 the highest and the lowest cell numbers, 116 and 119 their voltages, 121 the mean; 123 the number of cells (u8); 132 the balancing bitmask (u32).
+115 and 118 the highest and the lowest cell numbers, 116 and 119 their voltages, 121 the mean; 123 the number of cells (u8); 132 the balancing bitmask (u32, big-endian, bit 0 = the first cell).
 
 **New frame:** 7 battery state (0 unknown, 1 idle, 2 charging, 3 discharging, 4 standby, 5 error); 8 the number of temperature sensors; 9 the number of cells;
 10, 18 and 26 three 8-byte bitmasks (protections, warnings, balancing); 34 the cells (u16, mV); then, after the cells and the sensors (`offset` = 2 x cells + 2 x sensors):
 the sensors (s16), the MOSFETs' and the balancer's temperatures at 34 + offset and 36 + offset, total voltage (u16, 0.01 V) at 38 + offset, current (s16, 0.1 A) at 40 + offset,
-state of charge and state of health (u16, %) at 42 and 44, the MOSFET and balancer states at 46, 47 and 48, then the capacities and the power (u32) from 50 + offset.
+state of charge and state of health (u16, %) at 42 and 44, the MOSFET and balancer states at 46, 47 and 48, then the capacities and the power (u32) from 50 + offset, and the mask of the cells being balanced (u32, bit 0 = the first cell) at 70 + offset.
+
+**Balancing.** The node says which cells are being balanced (`balancing` and `cells_balancing` in the battery message) from the mask at byte 132 of the old frame and at
+70 + offset of the new one, as the esphome-ant-bms project describes them; the eight bytes at 26 of the new frame, which that project marks as uncertain, are not used.
+A mask that names a cell the battery does not have is left out. Every captured frame has the mask at zero: **no ANT-BMS has been seen balancing**, so this needs a check
+with a real one.
 
 The node makes **one module** of the reading: the message has the cells, the sensors (`temperatures_c`), the state of charge, the current (positive while charging, as
 everywhere in A.R.M.O.R.), the remaining and the full capacity (only when the BMS knows its capacity: it says 0 Ah when it was never set), and `cycles`, which is
