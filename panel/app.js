@@ -792,7 +792,7 @@ function portCard(index) {
       st.enabled ? el("div", { class: "actions" }, psPill(st.state), el("span", { class: "muted", id: "port-live-" + index }, portLiveText(st))) : null,
       st.enabled && st.detail ? el("p", { class: "muted" }, t("portDetail") + ": " + st.detail) : null,
       st.enabled && (st.error || st.state === "error") ? el("p", { class: "err" }, portErrorText(st)) : null,
-      st.state === "silent" || st.state === "garbled" || st.state === "waiting" ? el("p", { class: "hint" }, t(st.state === "silent" && cfg.kind === "pylontech" ? "hint_silent_pylontech" : st.state === "silent" && cfg.kind === "voltronic" ? "hint_silent_inverter" : st.state === "garbled" && CAUSES.includes(st.cause) ? "hint_cause_" + st.cause : "hint_" + st.state), st.slave_module) : null,
+      st.state === "silent" || st.state === "garbled" || (st.state === "waiting" && !st.usb) ? el("p", { class: "hint" }, t(st.state === "silent" && cfg.kind === "pylontech" ? "hint_silent_pylontech" : st.state === "silent" && cfg.kind === "voltronic" ? "hint_silent_inverter" : st.state === "garbled" && CAUSES.includes(st.cause) ? "hint_cause_" + st.cause : "hint_" + st.state), st.slave_module) : null,
       st.state === "garbled" && st.cause ? el("p", { class: "muted mono" }, t("portLine", st.baud, st.rx, st.tx, st.bytes_rx, st.sample) + " · " + t(st.invert ? "portInverted" : "portNormal")) : null,
       st.enabled ? el("div", { class: "actions" }, el("button", { class: "b", onclick: () => showRaw(index) }, t(S.rawOpen === index ? "hideRaw" : "showRaw")),
         S.rawOpen === index && isAdmin() ? el("button", { class: "b", onclick: () => downloadRaw(index) }, t("downloadRaw")) : null,
@@ -837,6 +837,9 @@ function usbCard() {
   return card(t("usbTitle"), note(t("usbWarn")), field("usbEnabled", "usb_host.enabled", { type: "checkbox", rerender: true, after: usbToggled }),
     usb.enabled ? el("div", { class: "row" },
       field("usbVid", "usb_host.vid", { max: 4, placeholder: "0665" }), field("usbPid", "usb_host.pid", { max: 4, placeholder: "5161" })) : null,
+    usb.enabled ? [field("usbQuietLog", "usb_host.quiet_log", { type: "checkbox" }), el("div", { class: "row" },
+      field("usbStormAfter", "usb_host.storm_after_s", { type: "number", min: 5, max: 600 }), field("usbCalm", "usb_host.calm_s", { type: "number", min: 5, max: 600 }),
+      field("usbRetryPause", "usb_host.retry_pause_ms", { type: "number", min: 0, max: 10000, step: 100 })), el("p", { class: "hint" }, t("usbTroubleHint"))] : null,
     el("p", { class: "hint" }, t("usbHint")), el("p", { class: "hint" }, t("usbRecover")));
 }
 

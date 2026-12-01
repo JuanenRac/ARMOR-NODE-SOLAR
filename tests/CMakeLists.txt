@@ -26,6 +26,8 @@ add_executable(test_parallel test_parallel.cpp)
 add_executable(test_protocols test_protocols.cpp)
 add_executable(test_console test_console.cpp)
 add_executable(test_usb test_usb.cpp)
+# something on the USB socket that cannot be enumerated: which lines count, when they are hidden, the pause and its settings
+add_executable(test_usb_guard test_usb_guard.cpp)
 add_executable(test_status_led test_status_led.cpp)
 add_executable(test_port_probe test_port_probe.cpp)
 add_executable(test_battery_write test_battery_write.cpp)
@@ -64,6 +66,7 @@ target_compile_definitions(test_image_board_alt PRIVATE ARMOR_BOARD_S3_ETH=1)
 
 enable_testing()
 add_test(NAME usb COMMAND test_usb)
+add_test(NAME usb_guard COMMAND test_usb_guard)
 add_test(NAME status_led COMMAND test_status_led)
 # with a real answer of GitHub, longer than what the node used to accept for the look for a new version
 add_test(NAME release COMMAND test_release ${CMAKE_CURRENT_SOURCE_DIR}/data/github_release_answer.json)

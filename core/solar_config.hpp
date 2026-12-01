@@ -31,6 +31,7 @@
 #include "net_text.hpp"
 #include "node_id.hpp"
 #include "stored_load.hpp"
+#include "usb_guard.hpp"
 #include "usb_hid_link.hpp"
 #include "status_led.hpp"
 
@@ -218,6 +219,8 @@ struct SummarySettings {
 struct UsbHost {
   bool enabled = false;
   std::string vid, pid;
+  // When something is on the socket and cannot be enumerated (core/usb_guard.hpp): hide the error lines of the USB host and space its retries.
+  usbguard::Limits errors;
 };
 // Whether port `index` (0 to 10) is the one read through the USB: only the eleventh, and only while it is on.
 inline bool on_usb(const UsbHost& usb, std::size_t index) { return usb.enabled && index == kUsbSlot; }
@@ -661,6 +664,10 @@ inline void read_settings(const json::Value& document, Settings& s, Problems& pr
     read_bool(*usb, "enabled", s.usb.enabled, "usb_host.enabled", problems);
     read_text(*usb, "vid", s.usb.vid, 4, "usb_host.vid", problems);
     read_text(*usb, "pid", s.usb.pid, 4, "usb_host.pid", problems);
+    read_bool(*usb, "quiet_log", s.usb.errors.quiet_log, "usb_host.quiet_log", problems);
+    read_int(*usb, "storm_after_s", s.usb.errors.storm_after_s, usbguard::kMinStormAfterS, usbguard::kMaxStormAfterS, "usb_host.storm_after_s", problems);
+    read_int(*usb, "calm_s", s.usb.errors.calm_s, usbguard::kMinCalmS, usbguard::kMaxCalmS, "usb_host.calm_s", problems);
+    read_int(*usb, "retry_pause_ms", s.usb.errors.retry_pause_ms, 0, usbguard::kMaxRetryPauseMs, "usb_host.retry_pause_ms", problems);
     // An older document names the serial port the inverter used to take ("port", 1 to 10) and carries no port 11. Its settings move to port 11 and that serial port is free again; the
     // number itself is never kept nor written. A document that carries port 11 is the new form: the number is only checked.
     int legacy_port = 0;
@@ -1002,7 +1009,8 @@ inline std::string to_json(const Settings& s, bool secrets) {
   w.key("time").begin_object().field("ntp_enabled", s.time.ntp_enabled).field("ntp", s.time.ntp).field("zone", s.time.zone).end_object();
   w.key("system").begin_object().field("auto_restart_hours", s.auto_restart_hours).field("login_limit_per_minute", s.login_limit_per_minute).field("web_recovery", s.web_recovery).field("web_recovery_after_s", s.web_recovery_after_s).end_object();
   w.key("security").begin_object().field("seal_secrets", s.seal_secrets).field("ota_check_board", s.ota_check_board).field("ota_require_board_mark", s.ota_require_board_mark).field("control_require_sig", s.control_require_sig).field("ota_invalidate_rejected", s.ota_invalidate_rejected).end_object();
-  w.key("usb_host").begin_object().field("enabled", s.usb.enabled).field("vid", s.usb.vid).field("pid", s.usb.pid).end_object();
+  w.key("usb_host").begin_object().field("enabled", s.usb.enabled).field("vid", s.usb.vid).field("pid", s.usb.pid).field("quiet_log", s.usb.errors.quiet_log)
+      .field("storm_after_s", s.usb.errors.storm_after_s).field("calm_s", s.usb.errors.calm_s).field("retry_pause_ms", s.usb.errors.retry_pause_ms).end_object();
   w.key("status_led").begin_object().field("enabled", s.status_led.enabled).field("purpose", s.status_led.purpose).field("pin", s.status_led.pin).field("brightness", s.status_led.brightness).end_object();
   w.key("capture").begin_object().field("enabled", s.capture_enabled).field("frames", s.capture_frames).end_object();
   w.key("cell_limits").begin_object().field("low_alarm_mv", s.cell_limits.low_alarm_mv).field("low_warn_mv", s.cell_limits.low_warn_mv).field("high_warn_mv", s.cell_limits.high_warn_mv)

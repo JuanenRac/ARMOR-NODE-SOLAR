@@ -3,7 +3,8 @@
 //
 // Only the s3-wifi board: the s3-eth board has one socket, on the native USB, and no second way to flash it. A question goes out as SET_REPORT requests (output report, id 0) of 8 bytes and the
 // answer comes in the input reports of the interrupt endpoint. A second client of the library only looks at whatever is plugged in, so the panel can tell the VID, PID and class of a device that is
-// not HID. No hub: the inverter is plugged straight in. Nothing here has run on a board.
+// not HID. No hub: the inverter is plugged straight in. A device that cannot be enumerated is only told by the error lines of the host's drivers, which this file looks at (core/usb_guard.hpp).
+// Nothing here has run on a board.
 #include "usb_port.hpp"
 
 #include "core/usb_hid_link.hpp"
@@ -11,8 +12,10 @@
 #ifdef ARMOR_BOARD_S3_ETH
 
 namespace armor::usbhost {
+void set_limits(const usbguard::Limits&) {}
 std::unique_ptr<ports::Port> open(std::uint16_t, std::uint16_t, std::string& error) { error = "pins"; return nullptr; }
 bool connected() { return false; }
+bool unreadable() { return false; }
 std::string device_id() { return std::string(); }
 std::string diagnosis() { return std::string(); }
 }  // namespace armor::usbhost
@@ -23,6 +26,7 @@ std::string diagnosis() { return std::string(); }
 extern "C" {
 #include "esp_intr_alloc.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
@@ -35,6 +39,9 @@ extern "C" {
 #include "usb/vcp_cp210x.hpp"
 #include "usb/vcp_ftdi.hpp"
 
+#include <atomic>
+#include <cstdarg>
+#include <cstdio>
 #include <deque>
 
 namespace armor::usbhost {
@@ -49,9 +56,61 @@ bool g_started = false, g_failed = false;
 std::mutex g_send_lock;   // a SET_REPORT is under way: the device is not closed meanwhile
 void serial_task(void*);   // the serial converters (below)
 
+// ---- a device that cannot be enumerated ---------------------------------------------------------------------------------------
+//
+// ESP-IDF 5.5 tells no client that an enumeration failed: its drivers only write error lines (tags ENUM and HUB), from the task that runs usb_host_lib_handle_events. Those lines are looked at here, on their
+// way to the log; every other task's lines pass untouched. The wait between retries is made in that same task, which is the one that moves the retries forward.
+
+std::mutex g_guard_lock;   // guards g_guard; nothing is logged while it is held
+usbguard::Guard g_guard;
+std::atomic<TaskHandle_t> g_library_task{nullptr};
+vprintf_like_t g_previous_log = nullptr;
+char g_log_line[96];   // only the library task writes it
+
+std::uint64_t now_ms() { return static_cast<std::uint64_t>(esp_timer_get_time() / 1000); }
+
+int log_filter(const char* format, va_list args) {
+  if (xTaskGetCurrentTaskHandle() == g_library_task.load()) {
+    va_list copy;
+    va_copy(copy, args);
+    const int written = std::vsnprintf(g_log_line, sizeof g_log_line, format, copy);
+    va_end(copy);
+    if (written > 0 && usbguard::is_stack_error(g_log_line)) {
+      bool hide = false;
+      std::uint32_t pause = 0;
+      {
+        std::lock_guard<std::mutex> guard(g_guard_lock);
+        const std::uint64_t now = now_ms();
+        hide = g_guard.on_error(now);
+        pause = g_guard.take_pause(now);
+      }
+      if (pause > 0) vTaskDelay(pdMS_TO_TICKS(pause));
+      if (hide) return 0;   // neither to the console nor to the log of the panel
+    }
+  }
+  return g_previous_log != nullptr ? g_previous_log(format, args) : std::vprintf(format, args);
+}
+
+// Says once when the lines start being hidden and once when the trouble is over, so that a quiet log is not taken for a working socket.
+void tell_guard_changes() {
+  static bool was_hiding = false;
+  bool hiding = false;
+  std::uint32_t errors = 0;
+  {
+    std::lock_guard<std::mutex> guard(g_guard_lock);
+    hiding = g_guard.hiding(now_ms());
+    errors = g_guard.errors();
+  }
+  if (hiding == was_hiding) return;
+  was_hiding = hiding;
+  if (hiding) ESP_LOGW(kTag, "something on the USB socket cannot be read (check D+/D-, the cable and the 5 V): %u errors so far, the next ones are not printed", static_cast<unsigned>(errors));
+  else ESP_LOGW(kTag, "the USB errors stopped: they are printed again (%u in all)", static_cast<unsigned>(errors));
+}
+
 void library_task(void* argument) {
   usb_host_config_t host{};
   host.intr_flags = ESP_INTR_FLAG_LEVEL1;
+  g_library_task.store(xTaskGetCurrentTaskHandle());
   const esp_err_t result = usb_host_install(&host);
   xTaskNotify(static_cast<TaskHandle_t>(argument), result == ESP_OK ? 1 : 2, eSetValueWithOverwrite);
   if (result != ESP_OK) { vTaskDelete(nullptr); return; }
@@ -76,6 +135,7 @@ void client_event(const usb_host_client_event_msg_t* message, void*) {
 
 void look_at(std::uint8_t address) {
   usb_device_handle_t device = nullptr;
+  { std::lock_guard<std::mutex> guard(g_guard_lock); g_guard.on_device(); }   // it enumerated: whatever failed before is over
   if (g_seen != nullptr || usb_host_device_open(g_client, address, &device) != ESP_OK) return;
   usbhid::DeviceInfo info;
   info.present = true;
@@ -111,6 +171,7 @@ void watch_task(void*) {
   if (usb_host_client_register(&config, &g_client) != ESP_OK) { vTaskDelete(nullptr); return; }
   for (;;) {
     usb_host_client_handle_events(g_client, pdMS_TO_TICKS(500));
+    tell_guard_changes();
     if (g_gone) {
       g_gone = false;
       if (g_seen != nullptr) { usb_host_device_close(g_client, g_seen); g_seen = nullptr; }
@@ -187,6 +248,7 @@ bool start_host() {
   g_started = true;
   ESP_LOGW(kTag, "the native USB becomes a host now: no console and no flashing on that socket until the setting is turned off");
   g_failed = true;
+  g_previous_log = esp_log_set_vprintf(&log_filter);
   if (xTaskCreate(library_task, "usb-lib", 4096, xTaskGetCurrentTaskHandle(), 10, nullptr) != pdPASS) return false;
   std::uint32_t said = 0;
   if (xTaskNotifyWait(0, UINT32_MAX, &said, pdMS_TO_TICKS(2000)) != pdTRUE || said != 1) return false;
@@ -348,6 +410,9 @@ class UsbPort : public ports::Port {
 
 }  // namespace
 
+void set_limits(const usbguard::Limits& limits) { std::lock_guard<std::mutex> guard(g_guard_lock); g_guard.configure(limits); }
+bool unreadable() { std::lock_guard<std::mutex> guard(g_guard_lock); return g_guard.unreadable(now_ms()); }
+
 std::unique_ptr<ports::Port> open(std::uint16_t vid, std::uint16_t pid, std::string& error) {
   { std::lock_guard<std::mutex> guard(g_lock); g_want_vid = vid; g_want_pid = pid; }
   if (!start_host()) { error = "driver"; return nullptr; }
@@ -361,7 +426,16 @@ std::string device_id() {
   if (!serial_open()) return id;
   return id.empty() ? std::string("serial converter") : id + " (serial)";
 }
-std::string diagnosis() { std::lock_guard<std::mutex> guard(g_lock); return g_link.diagnosis(); }
+std::string diagnosis() {
+  std::string text;
+  { std::lock_guard<std::mutex> guard(g_lock); text = g_link.diagnosis(); }
+  char line[96];
+  {
+    std::lock_guard<std::mutex> guard(g_guard_lock);
+    std::snprintf(line, sizeof line, "USB enumeration errors=%u hidden=%u unreadable=%s\n", static_cast<unsigned>(g_guard.errors()), static_cast<unsigned>(g_guard.hidden()), g_guard.unreadable(now_ms()) ? "yes" : "no");
+  }
+  return text + line;
+}
 
 }  // namespace armor::usbhost
 
