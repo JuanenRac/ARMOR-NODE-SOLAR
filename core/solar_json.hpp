@@ -196,6 +196,11 @@ inline void write_flags(json::Writer& w, const pylontech::Module& m) {
     for (const int cell : m.cells_unread) if (cell >= 0 && cell <= 31) w.integer(cell);
     w.end_array();
   }
+  if (m.balancing >= 0) {   // only when the battery says which: an empty list is "none", a missing key is "does not say"
+    w.key("cells_balancing").begin_array();
+    for (const int cell : m.cells_balancing) if (cell >= 0 && cell <= 31) w.integer(cell);
+    w.end_array();
+  }
 }
 
 // A battery stack's message from the console's table. The console lists sixteen places whatever is connected: the empty ones after the last battery are not sent. An empty place

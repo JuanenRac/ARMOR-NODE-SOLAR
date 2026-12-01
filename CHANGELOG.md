@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The node says which cells a Pylontech battery balances, and no longer says "none" when the battery does not say:** a module of the message carries `cells_balancing` (the numbers of the rows of the `bat` table that say Y) when the firmware of the battery prints the column of the balancing. Older units (US2000 with an older firmware) print no such column: the count used to be sent as 0, which the screens read as "no cell is being balanced"; now the count and the list are left out, so the screens can say that the battery does not report it.
+
 - **The shared firmware base follows the contract:** the wire check of the messages knows `cells_balancing` of a solar battery module (the file `core/armor_wire.hpp` and `firmware_base.lock` are written by `sync_firmware_base.py` of ARMOR-COMMON).
 
 ## [0.8.0.0] - Status LED, Configuration page and the USB inverter as its own card, not tried on a board
