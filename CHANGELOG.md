@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Shared firmware base:** the copy of the save-paths check is the base's again (it looks at the status LED only where a node has one); the guard of this node keeps its own copy because it holds restarts during a battery operation. Tested on a computer; no board.
 - **A restart no longer cuts an operation on a battery:** every scheduled restart (an update from GitHub, the server's order, the node's own guard, the panel) waits until the operation ends (an hour at most), a failed allocation waits and tries again first, and no operation can be started while a firmware is being written or a restart is a minute away. New host test; not tried on a board or against a battery.
 - **A serial converter unplugged while it was being opened is no longer lost** (the port stayed on a dead device until a restart). Not tried on a board.
 - **A request body sent drop by drop no longer keeps the panel mute:** besides the fifteen seconds without a byte, the whole body now has 20 s plus 1 s per KB. Not tried on a board.
