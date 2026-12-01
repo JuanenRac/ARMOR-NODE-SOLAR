@@ -184,7 +184,10 @@ bool read_body(httpd_req_t* r, std::string& body, std::size_t limit = kMaxBody) 
   body.resize(r->content_len);
   std::size_t got = 0;
   std::int64_t last_data_us = esp_timer_get_time();
+  // And the whole body has a limit of its own (20 s plus 1 s per KB), so that one byte now and then does not keep that thread either.
+  const std::int64_t deadline_us = last_data_us + 20000000 + static_cast<std::int64_t>(r->content_len) * 1000;
   while (got < r->content_len) {
+    if (esp_timer_get_time() > deadline_us) return false;
     const int n = httpd_req_recv(r, body.data() + got, r->content_len - got);
     // A client that announces a body and sends nothing used to keep the only thread of the server here for ever: after fifteen seconds without a byte the request is given up.
     if (n == HTTPD_SOCK_ERR_TIMEOUT) { if (esp_timer_get_time() - last_data_us > 15000000) return false; continue; }
