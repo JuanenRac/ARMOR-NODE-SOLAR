@@ -208,8 +208,11 @@ static void test_absurd_values_are_held_at_the_limit() {
   // a sensor that sends 255 for "no reading", or an overload above 200 %, would make the server throw the whole message away; the number is held at the limit instead
   voltronic::Status s;
   CHECK(voltronic::parse_qpigs("999.0 99.9 999.0 99.9 99999 99999 255 460 99.99 999 255 -99 999 9999.9 57.45 999 00110110", s));
-  CHECK(s.grid_v == 600 && s.out_v == 600 && s.grid_hz <= 100 && s.out_hz <= 100 && s.load_percent == 200 && s.battery_percent == 100 && s.heatsink_c == -50 && s.pv_v == 1500 && s.pv_a == 500 &&
+  CHECK(s.grid_v == 600 && s.out_v == 600 && s.grid_hz <= 100 && s.out_hz <= 100 && s.load_percent == 200 && s.battery_percent == 100 && s.heatsink_c == -50 && s.pv_v == 1500 && s.pv_a > 5.7 && s.pv_a < 5.8 &&
         s.battery_charge_a == 999 && s.out_va <= 100000 && s.out_w <= 100000);
+  // a panel current worked out beyond any inverter (999 A on the battery side at 57 V, two volts of panels) is held at its limit
+  voltronic::Status dim;
+  CHECK(voltronic::parse_qpigs("230.0 50.0 230.0 50.0 0000 0000 000 380 54.00 000 100 0035 999 002.0 57.45 000 00010000", dim) && dim.pv_a == 500);
   voltronic::Status revo;
   CHECK(voltronic::parse_qpigs_revo("999.0 99.9 999.0 99.9 99999 99999 255 460 99.99 999 255 -99 99999 9999.9 57.45 00000 00110110", revo));
   CHECK(revo.grid_v == 600 && revo.load_percent == 200 && revo.battery_percent == 100 && revo.heatsink_c == -50 && revo.pv_v == 1500 && revo.pv_w <= 100000 && revo.has_pv_w);

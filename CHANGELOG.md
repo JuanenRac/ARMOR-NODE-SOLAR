@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The PV current of a Voltronic inverter (PI30 and PI41 dialects) is the one of the panels:** the thirteenth field of `QPIGS` is the current on the battery side of the charger, and it was published as `pv_a` (a 3 kW, 24 V unit showed 110.5 V and 43 A). `pv_a` is now the PV power over the PV voltage, and a reply without the power field gets it from the charger's battery voltage times that current instead of the panel voltage (which made the power several times too high). The test uses the reply of a real inverter.
+
 - **The sign-in and set-up screens keep what is typed when the language changes:** user name, password, the ticks, the set-up code and the Wi-Fi of the first set-up were emptied by choosing another language. What was typed stays only in memory and is forgotten once the node has taken it. A shared test draws both screens in the eight languages. Not tried on a board.
 
 - **The panel names the Configuration page where it must:** the help of the broker and one error text still sent to the Network page for the time server and the service password of the batteries, and so did the documents.

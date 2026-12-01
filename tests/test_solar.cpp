@@ -77,12 +77,23 @@ static void test_voltronic_replies() {
   voltronic::Status s;
   CHECK(voltronic::parse_qpigs(text, s));
   CHECK(s.grid_v == 0.0 && s.out_v == 230.0 && s.out_hz == 50.0 && s.out_va == 161 && s.out_w == 119 && s.load_percent == 3 && s.bus_v == 460);
-  CHECK(s.battery_v == 57.5 && s.battery_charge_a == 12 && s.battery_percent == 100 && s.heatsink_c == 69 && s.pv_a == 14 && s.pv_v > 103.79 && s.pv_v < 103.81);
+  CHECK(s.battery_v == 57.5 && s.battery_charge_a == 12 && s.battery_percent == 100 && s.heatsink_c == 69 && s.pv_a > 8.24 && s.pv_a < 8.25 && s.pv_v > 103.79 && s.pv_v < 103.81);   // 856 W over 103.8 V
   CHECK(s.battery_discharge_a == 0 && s.battery_a() == 12.0);
   CHECK(s.pv_w == 856 && s.has_pv_w);
   // 00110110: b5 SCC firmware updated, b4 load on, b2 charging, b1 SCC charging
   CHECK(!s.sbu_priority && !s.config_changed && s.scc_updated && s.load_on && !s.battery_steady && s.charging && s.scc_charging && !s.ac_charging);
-  // an older model with fewer fields: the PV power is the product
+  // a reply of a real 3 kW, 24 V inverter: the thirteenth field (43) is the current on the battery side (43 A x 27.28 V = 1173 W, and the unit says 1150 W);
+  // the panels, at 110.5 V, give 10.4 A and not 43 A, which would be 4750 W from a 3 kW inverter
+  const std::string real = "000.0 00.0 229.3 50.0 0366 0312 012 372 27.05 030 100 0020 0043 110.5 27.28 00000 00010110 00 00 01150 010";
+  voltronic::Status field;
+  CHECK(voltronic::parse_qpigs(real, field) && field.pv_w == 1150 && field.has_pv_w && field.pv_v > 110.49 && field.pv_v < 110.51 && field.pv_a > 10.40 && field.pv_a < 10.42);
+  const std::string published = inverter_json("solar-1", "axpert-1", 1, 'B', field, {});
+  CHECK(published.find("\"pv_a\":10.4,") != std::string::npos && published.find("\"pv_w\":1150") != std::string::npos);
+  // the same reply without the power field: the charger's battery voltage times that current (and the battery voltage when the charger's is zero)
+  CHECK(voltronic::parse_qpigs(real.substr(0, real.find(" 00 00 01150")), field) && !field.has_pv_w && field.pv_w > 1172.9 && field.pv_w < 1173.2 && field.pv_a > 10.60 && field.pv_a < 10.63);
+  CHECK(voltronic::parse_qpigs("000.0 00.0 229.3 50.0 0366 0312 012 372 27.05 030 100 0020 0043 110.5 00.00 00000 00010110", field) && field.pv_w > 1163.0 && field.pv_w < 1163.3);
+  CHECK(voltronic::parse_qpigs("000.0 00.0 229.3 50.0 0366 0312 012 372 27.05 030 100 0020 0043 000.0 27.28 00000 00010110", field) && field.pv_a == 0);   // no panel voltage: no current is made up
+  // an older model with fewer fields
   voltronic::Status old;
   CHECK(voltronic::parse_qpigs("232.0 50.0 230.0 50.0 0000 0000 000 380 54.00 000 100 0035 00.0 000.0 00.00 00000 00010000", old));
   CHECK(!old.has_pv_w && old.pv_w == 0 && old.load_on && !old.charging);

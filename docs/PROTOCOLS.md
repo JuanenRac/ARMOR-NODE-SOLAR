@@ -55,8 +55,10 @@ answered them is read without them from the third try (mode `unknown`, `warnings
 - Only reading commands can be built by the library: a setting changes how the inverter charges and feeds the house.
 - **The USB port of these inverters is not a serial port** (it is an HID device): a microcontroller reads the **RS232** port, through a level converter.
 - `QPIGS` fields: grid voltage and frequency, output voltage, frequency, apparent and active power and load percentage, bus voltage, battery voltage,
-  charging current, capacity, heat-sink temperature, PV current, PV voltage, battery voltage from the charger, discharging current, eight status bits, and,
-  on newer models, the PV charging power. An older reply without the power gets it from voltage times current.
+  charging current, capacity, heat-sink temperature, PV input current for the battery, PV voltage, battery voltage from the charger, discharging current, eight status bits, and,
+  on newer models, the PV charging power. That thirteenth field is a current on the **battery side** of the PV charger, not the current of the panels (a real 3 kW, 24 V unit says
+  43 A with 110.5 V of panels and 1150 W), so the message's `pv_a` is the power over the panel voltage; a reply without the power gets it from the charger's battery voltage (the
+  battery voltage when that is zero) times that current. The `QPIGS2` current of a second input is the one of its own panels and is kept as it is.
 - The names of the `QPIWS` flags follow the public document (32 to 36 flags: PV loss, battery derating and the *battery weak* and equalisation bits included); a bit that the document calls reserved has no name and is never reported.
 
 ### Optional readings (standard dialect only, off by default)
