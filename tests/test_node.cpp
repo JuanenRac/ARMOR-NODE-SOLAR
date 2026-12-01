@@ -1067,6 +1067,42 @@ static void test_ant_temperature_cap() {
   CHECK(reading.module.temperature_c > 24.4 && reading.module.temperature_c < 24.6);          // mean of the ten
 }
 
+// The balancer's mask of both ANT protocols: the cells are counted from 0, and a mask that names a cell the battery does not have says nothing.
+static void test_ant_balancing_mask() {
+  namespace ant = armor::solar::ant;
+  const auto old_frame = [](std::uint32_t mask) {
+    std::vector<std::uint8_t> frame = kOld8S;
+    for (int i = 0; i < 4; ++i) frame[132 + i] = static_cast<std::uint8_t>(mask >> (24 - 8 * i));
+    unsigned sum = 0;
+    for (std::size_t i = 4; i < ant::kOldFrameSize - 2; ++i) sum += frame[i];
+    frame[138] = static_cast<std::uint8_t>(sum >> 8);
+    frame[139] = static_cast<std::uint8_t>(sum);
+    return frame;
+  };
+  const auto new_frame = [](std::uint32_t mask) {
+    std::vector<std::uint8_t> frame = kNew16S;
+    const std::size_t offset = static_cast<std::size_t>(frame[9]) * 2 + static_cast<std::size_t>(frame[8]) * 2;
+    for (int i = 0; i < 4; ++i) frame[70 + offset + i] = static_cast<std::uint8_t>(mask >> (8 * i));
+    const std::uint16_t crc = ant::crc16(frame.data() + 1, frame.size() - 5);
+    frame[frame.size() - 4] = static_cast<std::uint8_t>(crc);
+    frame[frame.size() - 3] = static_cast<std::uint8_t>(crc >> 8);
+    return frame;
+  };
+  ant::Reading r;
+  std::vector<std::uint8_t> frame = old_frame(0x85);   // 8 cells: the first, the third and the last
+  CHECK(ant::decode_old(frame.data(), frame.size(), r) && r.module.balancing == 3 && r.module.cells_balancing == std::vector<int>({0, 2, 7}));
+  const std::string message = armor::solar::battery_json("solar-1", "ant-1", 1000, {r.module});
+  CHECK(message.find("\"balancing\":3") != std::string::npos && message.find("\"cells_balancing\":[0,2,7]") != std::string::npos);
+  frame = old_frame(0x100);                             // a ninth cell of an eight-cell battery
+  CHECK(ant::decode_old(frame.data(), frame.size(), r) && r.module.balancing == -1 && r.module.cells_balancing.empty());
+  frame = new_frame(0x8002);                            // 16 cells: the second and the last
+  CHECK(ant::decode_new(frame.data(), frame.size(), r) && r.module.balancing == 2 && r.module.cells_balancing == std::vector<int>({1, 15}));
+  frame = new_frame(0x10000);
+  CHECK(ant::decode_new(frame.data(), frame.size(), r) && r.module.balancing == -1);
+  frame = new_frame(0);
+  CHECK(ant::decode_new(frame.data(), frame.size(), r) && r.module.balancing == 0 && r.module.cells_balancing.empty());
+}
+
 // What a battery management system adds to the message: its own power, the status of its MOSFETs, a protection, the cells being balanced; and the bus of an inverter.
 static void test_bms_fields_in_messages() {
   armor::solar::ant::Reading reading;
@@ -1076,7 +1112,7 @@ static void test_bms_fields_in_messages() {
   CHECK(ant_message.find("\"charge_mos\":" + std::to_string(reading.charge_mos)) != std::string::npos);
   CHECK(ant_message.find("\"discharge_mos\":" + std::to_string(reading.discharge_mos)) != std::string::npos);
   CHECK(ant_message.find("\"protecting\":") != std::string::npos);
-  CHECK(ant_message.find("\"balancing\"") == std::string::npos);   // an ANT-BMS does not say how many cells are being balanced
+  CHECK(ant_message.find("\"balancing\":0") != std::string::npos && ant_message.find("\"cells_balancing\":[]") != std::string::npos);   // the captured frame has the mask at zero: none
   armor::solar::pylontech::Module a, b;
   a.number = 1; a.present = true; a.balancing = 2;
   b.number = 2; b.present = true; b.balancing = 1;
@@ -1203,6 +1239,7 @@ int main() {
   test_pylontech_wake();
   test_bms_fields_in_messages();
   test_ant_temperature_cap();
+  test_ant_balancing_mask();
   test_defaults_and_pins();
   test_ports();
   test_ten_ports();

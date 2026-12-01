@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **An ANT-BMS says which cells it is balancing:** the balancer's mask of both protocols (byte 132 of the old frame, 70 + offset of the new one) goes out as `balancing` and `cells_balancing`; a mask that names a cell the battery does not have is left out. Read from the public description of the protocol; the captured frames all have it at zero, so nothing has been seen balancing yet. New host test.
+
 - **The sign-in and set-up screens keep what is typed when the language changes:** user name, password, the ticks, the set-up code and the Wi-Fi of the first set-up were emptied by choosing another language. What was typed stays only in memory and is forgotten once the node has taken it. A shared test draws both screens in the eight languages. Not tried on a board.
 
 - **The panel names the Configuration page where it must:** the help of the broker and one error text still sent to the Network page for the time server and the service password of the batteries, and so did the documents.

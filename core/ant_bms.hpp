@@ -11,6 +11,9 @@
 // Sources: the BMS's serial protocol as written up by the VBMS project's wiki and the AntBms-Arduino and esphome-ant-bms projects, which also published frames
 // captured from real BMSs; those frames are the test vectors of tests/test_node.cpp. Nothing here has run against a BMS on a board.
 //
+// The cells the balancer works on come as a 32-bit mask (bit 0 = the first cell): at byte 132 of the old frame (big-endian) and at byte 70 + offset of the new one
+// (little-endian), as the esphome-ant-bms project (Apache-2.0) describes them. Every captured frame of the tests has it at zero: no BMS has been seen balancing.
+//
 // Sign of the current: negative while the battery is discharging, as in the rest of A.R.M.O.R. (positive while charging).
 #pragma once
 #include <cstddef>
@@ -83,6 +86,15 @@ inline std::int32_t s32(std::uint32_t v) { return static_cast<std::int32_t>(v); 
 // A temperature is a sensor's when it is not the "no sensor" value (-40) and is a believable number.
 inline bool temperature_ok(int value) { return value > -40 && value < 150; }
 
+// Which cells are being balanced, from the frame's mask. A mask that names a cell the battery does not have is not believed: then nothing is said.
+inline void take_balancing(pylontech::Module& m, std::uint32_t mask, int cells) {
+  if (cells < 32 && (mask >> cells) != 0) return;
+  m.cells_balancing.clear();
+  for (int cell = 0; cell < cells; ++cell)
+    if ((mask >> cell) & 1u) m.cells_balancing.push_back(cell);
+  m.balancing = static_cast<int>(m.cells_balancing.size());
+}
+
 // The module's fields that both protocols share, from the cells, the temperatures, the current and the capacities already read.
 inline void finish(Reading& r, const std::vector<int>& temperatures, double current_a, int soc, double remaining_ah, double nominal_ah) {
   pylontech::Module& m = r.module;
@@ -149,6 +161,7 @@ inline bool decode_old(const std::uint8_t* d, std::size_t length, Reading& out) 
   r.discharge_mos = d[104];
   r.balancer = d[105];
   r.power_w = detail::s32(detail::u32_be(d + 111));
+  detail::take_balancing(r.module, detail::u32_be(d + 132), cells);
   detail::finish(r, temperatures, current, d[74], remaining, nominal);
   out = r;
   return true;
@@ -182,6 +195,7 @@ inline bool decode_new(const std::uint8_t* d, std::size_t length, Reading& out) 
   const double remaining = detail::u32_le(d + 54 + offset) * 0.000001;
   r.cycle_ah = detail::u32_le(d + 58 + offset) * 0.001;
   r.power_w = detail::s32(detail::u32_le(d + 62 + offset));
+  detail::take_balancing(r.module, detail::u32_le(d + 70 + offset), cells);
   detail::finish(r, temperatures, current, soc, remaining, nominal);
   out = r;
   return true;
