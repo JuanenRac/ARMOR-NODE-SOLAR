@@ -305,6 +305,17 @@ esp_err_t post_setup(httpd_req_t* r) {
   config::Settings s = store::settings();
   const std::string language = in.string_or("language", "");
   if (config::language_is_known(language)) s.language = language;
+  // The address, for whichever connection the node will use: automatic unless the first screen gave a fixed one. It is checked with the rest of the settings below.
+  const json::Value* ip = in.get("ip");
+  const bool fixed_address = ip != nullptr && ip->is_object() && !ip->bool_or("dhcp", true);
+  if (fixed_address) {
+    s.ip.dhcp = false;
+    s.ip.address = ip->string_or("address", "");
+    s.ip.netmask = ip->string_or("netmask", s.ip.netmask);
+    s.ip.gateway = ip->string_or("gateway", "");
+    s.ip.dns1 = ip->string_or("dns1", "");
+    s.ip.dns2 = ip->string_or("dns2", "");
+  }
   const std::string wifi_ssid = in.string_or("wifi_ssid", ""), wifi_password = in.string_or("wifi_password", "");
   // A Wi-Fi network given here is how a node with no cable is set up on a bench: it is then the way in, whatever the board has.
   if (!wifi_ssid.empty()) { s.uplink = config::Uplink::kWifi; s.sta.enabled = true; s.sta.ssid = wifi_ssid; s.sta.password = wifi_password; }

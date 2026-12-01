@@ -80,6 +80,33 @@ def check_menu_split(table, problems):
             problems.append(f"{key} still sends the person to the Network page for something on the Configuration page")
 
 
+def check_address_card(table, problems):
+    """DHCP or a fixed address (with mask, gateway and DNS) is offered on every board, one with only Wi-Fi included: on the Network page and on the first screen."""
+    app = (ROOT / "panel" / "app.js").read_text(encoding="utf-8")
+
+    def body(name):
+        start = app.find(f"function {name}(")
+        return app[start:app.find("\n}", start)] if start >= 0 else ""
+
+    lines = [line.strip() for line in body("networkPage").splitlines()]
+    at = next((i for i, line in enumerate(lines) if '"ip.dhcp"' in line), None)
+    if at is None:
+        problems.append("the Network page does not offer DHCP or a fixed address")
+    else:
+        opening = next((line for line in reversed(lines[:at]) if "card(" in line), "")
+        fields = [f'"ip.{name}"' for name in ("address", "netmask", "gateway", "dns1", "dns2")]
+        manual = any(line.startswith("!cfg.ip.dhcp ?") and all(field in line for field in fields) for line in lines)
+        if not opening.startswith("card(") or not lines[at].startswith('field("dhcp"') or not manual:
+            problems.append("the address settings of the Network page depend on the board having a cable")
+    if "...setupAddress(form)" not in body("setupScreen") or 'id: "setup-dhcp"' not in body("setupAddress"):
+        problems.append("the first screen does not offer DHCP or a fixed address")
+    if 'in.get("ip")' not in (ROOT / "main" / "web_server.cpp").read_text(encoding="utf-8"):
+        problems.append("the set-up request does not read the address of the first screen")
+    for key in ("addressTitle", "setupIpHelp"):
+        if key not in table:
+            problems.append(f"the panel has no text {key}")
+
+
 def main():
     text = (ROOT / "panel" / "text.js").read_text(encoding="utf-8")
     table = rows(text)
@@ -103,6 +130,7 @@ def main():
     check_help_and_frames(table, problems)
     check_panel_features(table, problems)
     check_menu_split(table, problems)
+    check_address_card(table, problems)
     if problems:
         print("PANEL_TEXT=FAIL")
         for problem in problems:

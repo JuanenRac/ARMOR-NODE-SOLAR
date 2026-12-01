@@ -8,6 +8,8 @@ All notable changes to this project are documented here.
   (`A stack overflow in task httpd has been detected`, seen on a board with 0.8.0.2); it is 16 KB for HTTP and 18 KB
   for HTTPS now. Compiled only; the new size is not yet proven on a board.
 
+- **Panel: the address of the node can be chosen on every board.** DHCP or a fixed address, mask, gateway and DNS on the *Network* page (it was hidden or incomplete away from the cable: a Wi-Fi board could not be given a fixed address) and, new, on the first screen (set-up). The panel says that it applies after a restart and how to get back to a node with a wrong address.
+
 - **An update from GitHub no longer erases the whole slot before the first byte:** each part is erased just before it is written, the other tasks get a turn between pieces, and an install that lasts more than 15 minutes is given up. Not tried on a board.
 
 ## [0.8.0.2] - USB inverter on its own port, panel current of the Voltronic inverters corrected, calibration and settings page, not tried on a board
