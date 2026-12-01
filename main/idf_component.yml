@@ -5,6 +5,8 @@ dependencies:
   # An inverter whose USB is a serial converter inside (WatchPower of a PC lists it as a COM port with a speed): the CDC class of the host and the drivers of the three common chips.
   espressif/usb_host_cdc_acm:
     version: "2.4.1"
+  espressif/usb_host_vcp:
+    version: "^1.0.0"
   espressif/usb_host_cp210x_vcp:
     version: "2.2.0"
   espressif/usb_host_ch34x_vcp:
