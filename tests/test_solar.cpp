@@ -288,7 +288,30 @@ static void test_pylontech_real_formats() {
   std::string bat = "@\r\nBattery  Volt     Curr     Tempr    Base State   Volt. State  Curr. State  Temp. State  SOC      Coulomb      BAL\r\n";
   for (int i = 0; i < 15; ++i) bat += std::to_string(i) + " " + std::to_string(3340 + i) + " -1000 22000 Dischg Normal Normal Normal 88% 66550 mAH " + (i == 4 || i == 9 ? "Y" : "N") + "\r\n";
   CHECK(pylontech::parse_bat(bat, cells, &remaining, &balancing) == 15 && remaining > 66.54 && remaining < 66.56 && balancing == 2);
-  CHECK(pylontech::parse_bat(kBat, cells, &remaining, &balancing) == 15 && remaining < 0 && balancing == 0);   // the older rows have neither
+  // the older rows have neither the charge in mAH nor the column of the balancing: the battery does not say, which is not "none"
+  CHECK(pylontech::parse_bat(kBat, cells, &remaining, &balancing) == 15 && remaining < 0 && balancing == -1);
+  {
+    // which cells: the numbers of the rows that say Y, and an empty list when every row says N
+    std::vector<int> which;
+    CHECK(pylontech::parse_bat(bat, cells, &remaining, &balancing, &which) == 15 && balancing == 2 && which.size() == 2 && which[0] == 4 && which[1] == 9);
+    std::string quiet = "@\r\n";
+    for (int i = 0; i < 15; ++i) quiet += std::to_string(i) + " " + std::to_string(3340 + i) + " -1000 22000 Dischg Normal Normal Normal 88% 66550 mAH N\r\n";
+    CHECK(pylontech::parse_bat(quiet, cells, &remaining, &balancing, &which) == 15 && balancing == 0 && which.empty());
+    CHECK(pylontech::parse_bat(kBat, cells, &remaining, &balancing, &which) == 15 && balancing == -1 && which.empty());
+    // the JSON of a module: the key is there only when the battery says, and an empty list is "none"
+    pylontech::Module said;
+    said.number = 1;
+    said.present = true;
+    said.balancing = 2;
+    said.cells_balancing = {4, 9};
+    pylontech::Module silent = said;
+    silent.balancing = -1;
+    silent.cells_balancing.clear();
+    armor::json::Value document;
+    CHECK(armor::json::parse(battery_json("solar-1", "b", 1, {said}), document) && document.get("stack")->items[0].get("cells_balancing") != nullptr);
+    CHECK(document.get("stack")->items[0].get("cells_balancing")->items.size() == 2 && document.get("stack")->items[0].get("cells_balancing")->items[1].number == 9);
+    CHECK(armor::json::parse(battery_json("solar-1", "b", 1, {silent}), document) && document.get("stack")->items[0].get("cells_balancing") == nullptr);
+  }
 
   // `info` of a real module: the rated capacity comes from the Specification; `stat` gives the cycles
   pylontech::Module m;
