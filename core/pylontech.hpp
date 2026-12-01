@@ -124,6 +124,7 @@ struct Module {
   std::string base_state, voltage_state, current_state, temperature_state;   // Idle, Charge, Dischg, Normal, Absent ...
   std::string cell_voltage_state, cell_temperature_state, mosfet_temperature_state, system_alarm_state;   // B.V.St, B.T.St, M.T.St, SysAlarm.St when the firmware prints them
   int balancing = -1;                 // how many cells are being balanced (the console's `bat` table, when its firmware tells); -1 when unknown
+  std::vector<int> cells_balancing;   // which ones (from 0), when the table tells; only meaningful when `balancing` is not -1
   bool has_power = false;             // a battery management system that measures its own power
   double power_w = 0;                 // that power: negative while discharging
   int charge_mos = -1, discharge_mos = -1;   // the status codes of the MOSFETs of a battery management system (ANT-BMS); -1 when the equipment does not say
@@ -347,10 +348,12 @@ inline std::uint32_t unread_mask(const std::vector<double>& cells) {
 // (m°C), the four states and the charge (a percentage; the newer firmwares then give the charge in mAH and a Y or N for the cell being balanced). Returns how many cells were
 // read; a row that is not one is skipped, and a cell voltage out of 0 to 10 V refuses the whole table. `remaining_ah` gets the module's charge in ampere-hours when the rows have it (-1
 // otherwise): the LOWEST of its cells, which are in series (a real US2000 reports exactly that one in `pwr` and `getpwr`), and `balancing` how many cells are being balanced.
-inline std::size_t parse_bat(const std::string& text, std::vector<double>& cells, double* remaining_ah = nullptr, int* balancing = nullptr) {
+inline std::size_t parse_bat(const std::string& text, std::vector<double>& cells, double* remaining_ah = nullptr, int* balancing = nullptr, std::vector<int>* balancing_cells = nullptr) {
   cells.clear();
   if (remaining_ah != nullptr) *remaining_ah = -1;
   if (balancing != nullptr) *balancing = 0;
+  if (balancing_cells != nullptr) balancing_cells->clear();
+  bool said = false;   // some row had the column of the balancing (Y or N): without it the battery does not say, and the answer is not "none"
   std::string line;
   bool bad = false;
   const auto handle = [&](const std::string& row) {
@@ -363,11 +366,21 @@ inline std::size_t parse_bat(const std::string& text, std::vector<double>& cells
     cells.push_back(millivolts / 1000.0);
     long milliamp_hours = 0;
     if (remaining_ah != nullptr && t.size() >= 11 && detail::integer(t[9], milliamp_hours) && milliamp_hours >= 0 && t[10] == "mAH" && (*remaining_ah < 0 || milliamp_hours / 1000.0 < *remaining_ah)) *remaining_ah = milliamp_hours / 1000.0;
-    if (balancing != nullptr && t.size() >= 12 && t[11] == "Y") ++*balancing;
+    if (t.size() >= 12 && (t[11] == "Y" || t[11] == "N")) {
+      said = true;
+      if (t[11] == "Y") {
+        if (balancing != nullptr) ++*balancing;
+        if (balancing_cells != nullptr) balancing_cells->push_back(static_cast<int>(index));
+      }
+    }
   };
   for (char c : text) { if (c == '\n') { handle(line); line.clear(); } else line += c; }
   handle(line);
   if (bad) cells.clear();
+  if (!said) {
+    if (balancing != nullptr) *balancing = -1;   // unknown, not zero
+    if (balancing_cells != nullptr) balancing_cells->clear();
+  }
   return cells.size();
 }
 
