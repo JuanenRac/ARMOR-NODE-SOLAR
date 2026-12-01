@@ -115,9 +115,10 @@ number fails the battery is left without one: write it again with `write_barcode
 
 A refused transfer can leave the battery in its bootloader: it prints `Updata error!`, `Please updata again!` and `Updata is ready!` again and again, answers no command and cannot say who it
 is. The node says so (refusal `preflight_failed`, code `bootloader`) and sends no image to it as to a battery just read. The only thing it accepts is **the same try again**: `firmware_update` with `resume: true`, the same image
-and the same serial number as the try that failed on that port, which the node keeps in memory. It listens for the bootloader (code `nothing_to_resume` when it is not there), sends no `updata`,
+and the same serial number as the try that failed on that port, which the node keeps in its flash (it writes the record before the first byte of the image goes out). It listens for the bootloader (code `nothing_to_resume` when it is not there), sends no `updata`,
 waits up to 90 s for `Program start`, transfers, and never erases the external memory. It can be insisted on up to 10 times (a real battery took its image after several tries). A node that
-restarted has forgotten the failed try (`nothing_to_resume`): the maker's tool is then the way. **Do not switch the battery off and do not send it a different image.**
+restarted in the middle of a try still knows it (the record is in its flash) and accepts the same image again once it has been uploaded again, because the image itself is lost with a restart; if the record is
+damaged or the flash could not take it (the log says so) the node has forgotten the try (`nothing_to_resume`) and the maker's tool is the way. **Do not switch the battery off and do not send it a different image.**
 
 ## From the node's own panel
 
