@@ -25,7 +25,7 @@ def rows(text):
 
 def check_help_and_frames(table, problems):
     """The help names what the node does today (in every language), and the Summary puts its values in the green frames."""
-    needed = {"help_users_text": ["429", "30"], "help_update_text": ["GitHub"], "help_network_text": ["SHA-256", "PIN"], "help_overview_text": ["NTP"]}
+    needed = {"help_users_text": ["429", "30"], "help_update_text": ["GitHub"], "help_network_text": ["SHA-256"], "help_setup_text": ["PIN"], "help_overview_text": ["NTP"]}
     if "help_server_text" in table:
         needed["help_server_text"] = ["SHA-256"]
     if "help_ports_text" in table:

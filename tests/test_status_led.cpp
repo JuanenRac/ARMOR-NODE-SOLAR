@@ -67,6 +67,42 @@ static void colours() {
   CHECK(bytes[0] == 2 && bytes[1] == 1 && bytes[2] == 3);
 }
 
+static void purposes() {
+  CHECK(valid_purpose("status") && valid_purpose("alerts") && valid_purpose("network") && valid_purpose("ports"));
+  CHECK(!valid_purpose("") && !valid_purpose("Status") && !valid_purpose("sound"));
+  CHECK(purpose_of("alerts") == Purpose::kAlerts && purpose_of("network") == Purpose::kNetwork && purpose_of("ports") == Purpose::kPorts);
+  CHECK(purpose_of("status") == Purpose::kStatus && purpose_of("nonsense") == Purpose::kStatus);   // what is not known is the whole picture
+  Inputs in;
+  in.started = true;
+  in.has_ip = true;
+  in.ports_enabled = 2;
+  in.ports_ok = 2;
+  CHECK(state_for(in, Purpose::kStatus) == state_of(in));
+  // alerts only: dark until the node raises one
+  CHECK(state_for(in, Purpose::kAlerts) == State::kOff);
+  in.alert = true;
+  CHECK(state_for(in, Purpose::kAlerts) == State::kAlert);
+  CHECK(colour_at(State::kOff, 0, 100) == Rgb{});
+  // the network only: an alert or a failing port does not change it
+  in.ports_ok = 0;
+  in.ports_failed = 2;
+  CHECK(state_for(in, Purpose::kNetwork) == State::kOk);
+  in.has_ip = false;
+  CHECK(state_for(in, Purpose::kNetwork) == State::kNoNetwork);
+  in.started = false;
+  CHECK(state_for(in, Purpose::kNetwork) == State::kStarting);
+  // the ports only: the network and the alerts do not change it
+  in.started = true;
+  in.alert = true;
+  in.has_ip = false;
+  CHECK(state_for(in, Purpose::kPorts) == State::kNoReading);
+  in.ports_ok = 1;
+  in.ports_failed = 1;
+  CHECK(state_for(in, Purpose::kPorts) == State::kPartial);
+  in.ports_failed = 0;
+  CHECK(state_for(in, Purpose::kPorts) == State::kOk);
+}
+
 static void setting() {
   config::Settings base = config::default_settings("a1b2c3");
   base.sta.enabled = true;
@@ -78,7 +114,10 @@ static void setting() {
   CHECK(config::load(R"({"status_led":{"enabled":true,"brightness":30}})", base, out, problems));
   CHECK(out.status_led.enabled && out.status_led.pin == 48 && out.status_led.brightness == 30);
   const std::string text = config::to_json(out, false);
-  CHECK(text.find("\"status_led\":{\"enabled\":true,\"pin\":48,\"brightness\":30}") != std::string::npos);
+  CHECK(text.find("\"status_led\":{\"enabled\":true,\"purpose\":\"status\",\"pin\":48,\"brightness\":30}") != std::string::npos);
+  CHECK(out.status_led.purpose == "status");   // the whole picture until the owner picks another
+  CHECK(config::load(R"({"status_led":{"enabled":true,"purpose":"alerts"}})", base, out, problems) && out.status_led.purpose == "alerts");
+  CHECK(config::to_json(out, false).find("\"purpose\":\"alerts\"") != std::string::npos);
   const auto refused = [&base](const char* document, const char* path) {
     config::Settings s;
     config::Problems p;
@@ -88,6 +127,8 @@ static void setting() {
   };
   CHECK(refused(R"({"status_led":{"brightness":0}})", "status_led.brightness"));
   CHECK(refused(R"({"status_led":{"brightness":101}})", "status_led.brightness"));
+  CHECK(refused(R"({"status_led":{"purpose":"disco"}})", "status_led.purpose"));          // not one of the four
+  CHECK(refused(R"({"status_led":{"purpose":"a-very-long-purpose"}})", "status_led.purpose"));
   CHECK(refused(R"({"status_led":{"enabled":true,"pin":-1}})", "status_led.pin"));      // on, with nowhere to send the colour
   CHECK(refused(R"({"status_led":{"enabled":true,"pin":22}})", "status_led.pin"));      // a pin the chip does not have
   CHECK(refused(R"({"status_led":{"enabled":true,"pin":33}})", "status_led.pin"));      // the PSRAM
@@ -100,6 +141,7 @@ static void setting() {
 int main() {
   states();
   colours();
+  purposes();
   setting();
   if (g_failures == 0) std::printf("status_led: all passed\n");
   return g_failures == 0 ? 0 : 1;

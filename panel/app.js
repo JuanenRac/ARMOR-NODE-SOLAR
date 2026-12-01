@@ -351,9 +351,22 @@ function networkPage() {
       S.status && S.status.web && S.status.web.cert_sha256 ? el("p", { class: "muted mono" }, t("webFingerprint") + ": " + S.status.web.cert_sha256) : null, note(t("webNote"), "info")));
 }
 
+// The RGB LED of the board as a status light: off until it is turned on, and what it shows is chosen here.
+function ledCard() {
+  const led = S.cfg.status_led;
+  if (!led) return null;
+  return card(t("ledTitle"), field("ledEnabled", "status_led.enabled", { type: "checkbox", rerender: true }),
+    led.enabled ? el("div", { class: "row" },
+      field("ledPurpose", "status_led.purpose", { type: "select", options: [["status", t("ledPurposeStatus")], ["alerts", t("ledPurposeAlerts")], ["network", t("ledPurposeNetwork")], ["ports", t("ledPurposePorts")]] }),
+      field("ledBrightness", "status_led.brightness", { type: "number", min: 1, max: 100 }),
+      field("ledPin", "status_led.pin", { type: "select", number: true, options: pinOptions(led.pin, false, "status_led.pin") })) : null,
+    el("p", { class: "hint" }, t("ledHint")));
+}
+
 function setupPage() {
   const cfg = S.cfg;
   return el("div", { class: "grid wide" },
+    ledCard(),
     card(t("clockTitle"),
       field("timeZone", "time.zone", { type: "select", options: TIME_ZONES.some(z => z[0] === S.cfg.time.zone) ? TIME_ZONES.map(z => z) : [[S.cfg.time.zone, S.cfg.time.zone]].concat(TIME_ZONES) }),
       field("ntpEnabled", "time.ntp_enabled", { type: "checkbox", rerender: true }),
@@ -1192,7 +1205,7 @@ function aboutPage() {
       el("p", { class: "muted mono" }, "github.com/JuanenRac/ARMOR-NODE-SOLAR")));
 }
 
-const HELP_TOPICS = ["overview", "ports", "readings", "network", "wifi", "broker", "users", "update"];
+const HELP_TOPICS = ["overview", "ports", "usb", "readings", "network", "setup", "wifi", "broker", "users", "update"];
 let helpTopic = "overview";
 function helpPage() {
   const paragraphs = t("help_" + helpTopic + "_text").split("\n\n");
