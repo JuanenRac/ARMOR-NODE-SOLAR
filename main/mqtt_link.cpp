@@ -109,10 +109,12 @@ void outgoing_task(void*) {
 
 
 config::Broker current_broker(const config::Settings& s, int index) {
-  if (index <= 0 || static_cast<std::size_t>(index) > s.mqtt.backup.size()) return {s.mqtt.uri, s.mqtt.username, s.mqtt.password};
-  return s.mqtt.backup[static_cast<std::size_t>(index) - 1];
+  // 1.. are the backup brokers that are switched on: one that is off is never tried.
+  const config::Broker* backup = index > 0 ? config::enabled_at(s.mqtt.backup, static_cast<std::size_t>(index) - 1) : nullptr;
+  if (backup == nullptr) return {s.mqtt.uri, s.mqtt.username, s.mqtt.password};
+  return *backup;
 }
-int broker_count(const config::Settings& s) { return 1 + static_cast<int>(s.mqtt.backup.size()); }
+int broker_count(const config::Settings& s) { return 1 + static_cast<int>(config::enabled_count(s.mqtt.backup)); }
 
 // The client does not reconnect by itself (see start_client): after a failure it is asked to, after a wait that grows with every failure in a row. One timer, one try at a time.
 // The client is used under the lock: the watchdog takes the client out under the same lock before it stops and destroys it, so the one asked to reconnect here cannot be freed meanwhile.

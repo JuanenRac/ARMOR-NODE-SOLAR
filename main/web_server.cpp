@@ -9,6 +9,7 @@
 #include "node_diag.hpp"
 #include "node_guard.hpp"
 
+#include <memory>
 #include <vector>
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -70,6 +71,8 @@ extern const std::uint8_t maintenance_js_gz_end[] asm("_binary_maintenance_js_gz
 
 namespace armor::web {
 namespace {
+// A whole Settings is more than a kilobyte: the task of the panel keeps its copies on the heap, never on its stack (it overflowed once).
+std::unique_ptr<config::Settings> settings_copy() { return std::unique_ptr<config::Settings>(new config::Settings(store::settings())); }
 using api::status_json;
 using api::version_text;
 constexpr char kTag[] = "armor-web";
@@ -253,7 +256,8 @@ void start_session(httpd_req_t* r, const std::string& user, auth::Role role, std
 
 esp_err_t get_session(httpd_req_t* r) {
   const Who who = authenticate(r);
-  const config::Settings s = store::settings();
+  const std::unique_ptr<config::Settings> s_held = settings_copy();
+  const config::Settings& s = *s_held;
   const network::Status n = network::status();
   json::Writer w;
   w.begin_object().field("setup", store::users_empty()).field("authenticated", who.ok).field("user", who.ok ? who.user : "").field("role", who.ok ? auth::to_text(who.role) : "")
@@ -263,7 +267,7 @@ esp_err_t get_session(httpd_req_t* r) {
 }
 
 // The node's own limit on wrong passwords per minute (system.login_limit_per_minute: 30 by default, 0 for none), read from the settings each time somebody tries to sign in.
-unsigned login_limit() { return static_cast<unsigned>(store::settings().login_limit_per_minute); }
+unsigned login_limit() { return static_cast<unsigned>(settings_copy()->login_limit_per_minute); }
 
 // The answer when the node as a whole has seen too many wrong passwords this minute.
 esp_err_t send_minute_wait(httpd_req_t* r, unsigned wait_s) {
@@ -302,7 +306,8 @@ esp_err_t post_setup(httpd_req_t* r) {
   const std::string user = in.string_or("user", ""), password = in.string_or("password", "");
   // What the node needs to be reachable after the setup: the Wi-Fi network it is to join (optional), and its own network, named after the board and keyed
   // with the setup code the administrator has just used (it can be changed in the panel).
-  config::Settings s = store::settings();
+  const std::unique_ptr<config::Settings> s_held = settings_copy();
+  config::Settings& s = *s_held;
   const std::string language = in.string_or("language", "");
   if (config::language_is_known(language)) s.language = language;
   // The address, for whichever connection the node will use: automatic unless the first screen gave a fixed one. It is checked with the rest of the settings below.
@@ -830,7 +835,7 @@ esp_err_t post_ota_switch(httpd_req_t* r) {
   if (std::strcmp(description.project_name, esp_app_get_description()->project_name) != 0) return send_error(r, 422, "wrong_firmware");
   {   // the other slot may hold the version that ran before (made before the marks existed), so only an image that names another board is refused here
     image_board::Policy slot_policy;
-    slot_policy.check_board = store::settings().ota_check_board;
+    slot_policy.check_board = settings_copy()->ota_check_board;
     slot_policy.require_mark = false;
     if (image_board::decide(slot_board_verdict(other), slot_policy) != image_board::Decision::kAccept) return send_error(r, 422, "wrong_board");
   }
@@ -973,7 +978,8 @@ esp_err_t post_ota(httpd_req_t* r) {
   esp_app_desc_t description{};
   if (esp_ota_get_partition_description(target, &description) != ESP_OK || std::strcmp(description.project_name, esp_app_get_description()->project_name) != 0) return send_error(r, 422, "wrong_firmware");
   {   // both boards run this project: the image must also be the one built for THIS board (security.ota_check_board and security.ota_require_board_mark)
-    const config::Settings board_settings = store::settings();
+    const std::unique_ptr<config::Settings> board_settings_held = settings_copy();
+    const config::Settings& board_settings = *board_settings_held;
     image_board::Policy board_policy;
     board_policy.check_board = board_settings.ota_check_board;
     board_policy.require_mark = board_settings.ota_require_board_mark;
@@ -1203,7 +1209,7 @@ esp_err_t api_handler(httpd_req_t* r) {
   const int method = r->method;
   // The panel is for the house (or a VPN into it): a request from another network is refused, except the public look at the node's identity. A port opened by mistake on the router
   // therefore does not let the Internet try passwords here.
-  if (!(method == HTTP_GET && route == "session") && !adminsrc::allowed(source_of(r), store::settings().admin_sources)) return send_error(r, 403, "outside_network");
+  if (!(method == HTTP_GET && route == "session") && !adminsrc::allowed(source_of(r), settings_copy()->admin_sources)) return send_error(r, 403, "outside_network");
   if (method == HTTP_GET) {
     if (route == "session") return get_session(r);
     if (route == "status") return get_status(r);

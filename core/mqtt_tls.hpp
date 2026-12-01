@@ -67,7 +67,7 @@ void validate(const Mqtt& mqtt, Problems& problems) {
   if (mqtt.ca_pem.empty()) problems.push_back(Problem{"mqtt.ca_pem", "required"});
   if (!mqtt.uri.empty() && !uri_is_tls(mqtt.uri)) problems.push_back(Problem{"mqtt.uri", "need_mqtts"});
   for (std::size_t i = 0; i < mqtt.backup.size(); ++i)
-    if (!mqtt.backup[i].uri.empty() && !uri_is_tls(mqtt.backup[i].uri)) problems.push_back(Problem{"mqtt.backup." + std::to_string(i) + ".uri", "need_mqtts"});
+    if (mqtt.backup[i].enabled && !mqtt.backup[i].uri.empty() && !uri_is_tls(mqtt.backup[i].uri)) problems.push_back(Problem{"mqtt.backup." + std::to_string(i) + ".uri", "need_mqtts"});
 }
 
 }  // namespace armor::mqtt_tls
