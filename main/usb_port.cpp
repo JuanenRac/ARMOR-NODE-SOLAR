@@ -47,6 +47,7 @@ hid_host_device_handle_t g_handle = nullptr;
 std::uint16_t g_want_vid = 0, g_want_pid = 0;
 bool g_started = false, g_failed = false;
 std::mutex g_send_lock;   // a SET_REPORT is under way: the device is not closed meanwhile
+void serial_task(void*);   // the serial converters (below)
 
 void library_task(void* argument) {
   usb_host_config_t host{};
@@ -211,7 +212,7 @@ constexpr std::size_t kSerialFifo = 2048;
 std::mutex g_serial_lock;                  // guards the FIFO and the counters
 std::deque<std::uint8_t> g_serial_fifo;
 std::uint32_t g_serial_dropped = 0;
-esp_usb::CdcAcmDevice* g_serial = nullptr;  // guarded by g_send_lock: a request is not sent while the device is closed
+CdcAcmDevice* g_serial = nullptr;  // guarded by g_send_lock: a request is not sent while the device is closed
 bool g_serial_gone = false;
 int g_serial_baud = 9600;                   // what the port asks (the settings of the port); the line is set to it when the device is taken and whenever the port says
 std::string g_serial_id;
@@ -267,7 +268,7 @@ void serial_task(void*) {
     config.event_cb = serial_event;
     config.data_cb = serial_data;
     config.user_arg = nullptr;
-    esp_usb::CdcAcmDevice* device = esp_usb::VCP::open(&config);
+    CdcAcmDevice* device = esp_usb::VCP::open(&config);
     if (device != nullptr) {
       cdc_acm_line_coding_t coding{};
       coding.dwDTERate = static_cast<std::uint32_t>(g_serial_baud);
