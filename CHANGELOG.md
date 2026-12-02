@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Unplugging an inverter during a write no longer stops the USB task:** the unplug no longer waits for the write that was under way (which waits for this very task); the device is closed by the write when it ends.
+
 ## [0.8.0.4] - Task restarts, resumable battery updates, safer web server and rescue network
 
 - **A firmware uploaded by hand can be required to carry its signature:** the new setting `security.ota_require_sig` (off by default, as before) makes the upload in the panel refuse an image unless the header `X-Armor-Signature` holds the signature of its manifest (project, board, version and hash, made with the key of the releases), checked like an update from GitHub; the refusal is `422 bad_signature`. Panel text in the eight languages, host tests. Nothing here has run on a board.
