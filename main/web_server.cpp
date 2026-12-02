@@ -39,6 +39,7 @@ extern "C" {
 #include "core/board_s3.hpp"
 #include "core/http_status.hpp"
 #include "core/netplan.hpp"
+#include "core/fw_trust.hpp"
 #include "core/image_board.hpp"
 #include "core/json.hpp"
 #include "core/battery_panel.hpp"
@@ -1005,6 +1006,12 @@ esp_err_t post_ota(httpd_req_t* r) {
       ESP_LOGW(kTag, "firmware upload refused (%s) for the board %s", image_board::decision_code(board_decision), board::kId);
       if (board_decision == image_board::Decision::kWrongBoard) return send_error(r, 422, "wrong_board");
       return send_error(r, 422, "no_board_mark");
+    }
+    if (board_settings.ota_require_sig) {   // security.ota_require_sig: the manifest of this image, signed with the key of the releases, in the header X-Armor-Signature
+      if (!fw_trust::manifest_signature_ok(description.project_name, board::kId, description.version, auth::to_hex(digest, sizeof digest), header(r, "X-Armor-Signature"))) {
+        ESP_LOGW(kTag, "firmware upload refused: no valid signature of its manifest in X-Armor-Signature (security.ota_require_sig)");
+        return send_error(r, 422, "bad_signature");
+      }
     }
   }
   if (esp_ota_set_boot_partition(target) != ESP_OK) return send_error(r, 500, "ota_boot");
