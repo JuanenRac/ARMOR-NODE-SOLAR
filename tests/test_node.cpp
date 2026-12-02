@@ -180,6 +180,18 @@ static void test_settings_document() {
     config::Settings back; problems.clear();
     CHECK(config::load(config::to_json(out, true), fresh, back, problems) && !back.ota_check_board && back.ota_require_board_mark);
   }
+  // the signature of a firmware uploaded by hand: off until the settings say otherwise, read and written on its own, and a document without it keeps it
+  {
+    config::Settings out, kept, off; problems.clear();
+    CHECK(!s.ota_require_sig);
+    CHECK(!config::load("{\"security\":{\"ota_require_sig\":\"on\"}}", s, out, problems) && has(problems, "security.ota_require_sig", "invalid"));
+    problems.clear();
+    CHECK(config::load("{\"security\":{\"ota_require_sig\":true}}", s, out, problems) && out.ota_require_sig && config::to_json(out, true).find("\"ota_require_sig\":true") != std::string::npos);
+    problems.clear();
+    CHECK(config::load("{\"system\":{\"auto_restart_hours\":0}}", out, kept, problems) && kept.ota_require_sig);
+    problems.clear();
+    CHECK(config::load("{\"security\":{\"ota_require_sig\":false}}", out, off, problems) && !off.ota_require_sig);
+  }
 }
 
 // ---- the network -------------------------------------------------------------------------------------------------------------------------

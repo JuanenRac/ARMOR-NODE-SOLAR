@@ -62,7 +62,7 @@ const config = {
   leds: { data: 21, clock: 39, latch: 47, led9: 3, led10: 45 },
   time: { ntp_enabled: true, ntp: "pool.ntp.org", zone: "CET-1CEST,M3.5.0,M10.5.0/3" },
   system: { auto_restart_hours: 0, login_limit_per_minute: 30, web_recovery: false, web_recovery_after_s: 300, gateway_rescue: true, gateway_rescue_after_s: 300 },
-  security: { seal_secrets: false, ota_check_board: true, ota_require_board_mark: true },
+  security: { seal_secrets: false, ota_check_board: true, ota_require_board_mark: true, ota_require_sig: false },
   capture: { enabled: false, frames: 48 },
   usb_host: { enabled: false, vid: "", pid: "", quiet_log: true, storm_after_s: 30, calm_s: 15, retry_pause_ms: 1000 },
   web: { mode: "both" },
