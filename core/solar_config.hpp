@@ -162,12 +162,12 @@ struct PortConfig {
   std::string dialect = "auto";   // inverter: "auto" (looks for it), "pi30", "pi00" (no CRC, also PI16), "revo", "pi17", "pi18", "pi41" or "pi34"; modbus: "smg2", "srne-hybrid", "srne-mppt"; vedirect: "monitor", "mppt"
   bool invert = false;            // the signals of the line arrive upside down (a device with TTL levels wired through a MAX3232 does): the UART flips them
   int cells_per_cycle = 0;        // Pylontech: the cells of this many modules per cycle, in rotation (0: every module every cycle); the others keep their last cells
-  int absent_after_min = 30;      // Pylontech: a module that was there and does not answer for this many minutes is counted out of the stack and told as absent (0: never by itself); the owner can also forget it by hand
   bool pv2 = false;               // inverter (standard dialect): also ask the second PV input (QPIGS2)
   int parallel = 0;               // inverter (standard dialect): also ask this many units of a parallel system (QPGS0 to QPGS<n-1>); 0: none
   // Inverter: correction of the readings against an external meter, applied once on the node (core/calibration.hpp). 1.0 changes nothing; 0.5 to 2.0, two decimals.
   double current_factor = 1.0;    // multiplies the battery and PV currents
   double power_factor = 1.0;      // multiplies the output and PV power
+  int absent_after_min = 30;      // Pylontech: a module that was there and does not answer for this many minutes is counted out of the stack and told as absent (0: never by itself); the owner can also forget it by hand
 };
 
 // One group of the mux profile: a hardware UART (TX, RX) in front of which a 74HC4052 chooses the port with two select pins.
