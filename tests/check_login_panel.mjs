@@ -48,7 +48,7 @@ const sandbox = {
 };
 sandbox.addEventListener = () => {};
 vm.createContext(sandbox);
-vm.runInContext(read("text.js") + "\n" + read("app.js") + "\nthis.T = { S, render, languages: LANGS.length };", sandbox);
+vm.runInContext(read("text.js") + "\n" + read("app.js") + "\nthis.T = { S, render, languages: LANGS.length, eyeRow, t };", sandbox);
 const T = sandbox.T;
 const wait = async () => { for (let i = 0; i < 20; i += 1) await new Promise(resolve => setImmediate(resolve)); };
 
@@ -100,6 +100,19 @@ orders.length = 0;
 await send();
 const setup = orders.find(order => order.url.endsWith("setup"));
 check("set-up sends what was typed, in the chosen language", !!setup && setup.body.code === "ABCD1234" && setup.body.user === "owner" && setup.body.password === "first-one-typed" && setup.body.wifi_ssid === "house" && setup.body.wifi_password === "second-one-typed" && setup.body.language === "es", JSON.stringify(setup && setup.body.language));
+
+// every password field has an eye: it starts hidden, shows on a press and hides again, and the label of the button says what the next press does
+{
+  const secret = new sandbox.Node("input"); secret.type = "password";
+  const row = T.eyeRow(secret);
+  const button = row.all("button")[0];
+  check("the eye is beside the field", row.all("input").length === 1 && !!button);
+  check("the field is hidden at the start", secret.type === "password" && button.attrs["aria-label"] === T.t("showPassword"));
+  button.listeners.click();
+  check("the eye shows what was typed", secret.type === "text" && button.attrs["aria-label"] === T.t("hidePassword") && button.attrs["aria-pressed"] === "true");
+  button.listeners.click();
+  check("the eye hides it again", secret.type === "password" && button.attrs["aria-label"] === T.t("showPassword") && button.attrs["aria-pressed"] === "false");
+}
 
 console.log(failed ? `LOGIN_PANEL=FAIL ${failed}/${checks}` : `LOGIN_PANEL=PASS checks=${checks}`);
 process.exit(failed ? 1 : 0);

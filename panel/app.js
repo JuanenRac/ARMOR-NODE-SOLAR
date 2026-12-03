@@ -113,7 +113,7 @@ function field(labelKey, path, options = {}) {
     input = el("input", { type: "text", value: current === undefined ? "" : current, disabled, maxLength: options.max, placeholder: options.placeholder || "", oninput: e => setValue(path, e.target.value) });
   }
   if (problem) input.classList.add("bad");
-  return el("label", { class: "field", tip: labelKey }, el("span", {}, t(labelKey)), input, problem ? el("span", { class: "err" }, problemText(problem)) : null, options.hint ? el("span", { class: "hint" }, options.hint) : null);
+  return el("label", { class: "field", tip: labelKey }, el("span", {}, t(labelKey)), options.type === "password" ? eyeRow(input) : input, problem ? el("span", { class: "err" }, problemText(problem)) : null, options.hint ? el("span", { class: "hint" }, options.hint) : null);
 }
 
 // ---- the save bar --------------------------------------------------------------------------------------------------------------------
@@ -1128,20 +1128,20 @@ function usersPage() {
     return el("tr", {}, el("td", {}, u.name, u.name === S.session.user ? el("span", { class: "hint" }, " (" + t("you") + ")") : null),
       el("td", {}, el("select", { onchange: e => usersAction(api("PUT", "users/" + u.name, { role: e.target.value })) },
         [["admin", t("roleAdmin")], ["viewer", t("roleViewer")]].map(([v, text]) => el("option", { value: v, selected: u.role === v }, text)))),
-      el("td", {}, pw), el("td", { class: "actions" }, el("button", { class: "b", onclick: () => usersAction(api("PUT", "users/" + u.name, { password: pw.value })) }, t("setPassword")),
+      el("td", {}, eyeRow(pw)), el("td", { class: "actions" }, el("button", { class: "b", onclick: () => usersAction(api("PUT", "users/" + u.name, { password: pw.value })) }, t("setPassword")),
         el("button", { class: "b danger", onclick: () => confirm(t("confirmAsk")) && usersAction(api("DELETE", "users/" + u.name)) }, t("delete"))));
   });
   return el("div", { class: "grid wide" },
     isAdmin() ? card(t("usersTitle"), el("div", { class: "scroll" }, el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, t("user")), el("th", {}, t("role")), el("th", {}, t("newPassword")), el("th", {}))), el("tbody", {}, rows))),
       el("h3", {}, t("addUser")),
       el("div", { class: "row" }, el("label", { class: "field" }, el("span", {}, t("user")), el("input", { oninput: e => { form.name = e.target.value; } })),
-        el("label", { class: "field" }, el("span", {}, t("newPassword")), el("input", { type: "password", autocomplete: "new-password", oninput: e => { form.password = e.target.value; } })),
+        el("label", { class: "field" }, el("span", {}, t("newPassword")), eyeRow(el("input", { type: "password", autocomplete: "new-password", oninput: e => { form.password = e.target.value; } }))),
         el("label", { class: "field" }, el("span", {}, t("role")), el("select", { onchange: e => { form.role = e.target.value; } }, [["viewer", t("roleViewer")], ["admin", t("roleAdmin")]].map(([v, text]) => el("option", { value: v }, text))))),
       el("div", { class: "actions" }, el("button", { class: "b primary", onclick: () => usersAction(api("POST", "users", form)) }, t("add"))),
       usersMessage.text ? el("p", { class: usersMessage.kind === "ok" ? "hint" : "err" }, usersMessage.text) : null) : null,
     card(t("myAccount"),
-      el("label", { class: "field" }, el("span", {}, t("currentPassword")), el("input", { type: "password", autocomplete: "current-password", oninput: e => { mine.current = e.target.value; } })),
-      el("label", { class: "field" }, el("span", {}, t("newPassword")), el("input", { type: "password", autocomplete: "new-password", oninput: e => { mine.password = e.target.value; } })),
+      el("label", { class: "field" }, el("span", {}, t("currentPassword")), eyeRow(el("input", { type: "password", autocomplete: "current-password", oninput: e => { mine.current = e.target.value; } }))),
+      el("label", { class: "field" }, el("span", {}, t("newPassword")), eyeRow(el("input", { type: "password", autocomplete: "new-password", oninput: e => { mine.password = e.target.value; } }))),
       el("div", { class: "actions" }, el("button", { class: "b primary", onclick: async () => {
         const r = await api("PUT", "account", mine);
         if (r.ok) { alert(t("passwordChanged")); S.session.authenticated = false; start(); } else { usersMessage.text = errorText(r.data.error); usersMessage.kind = "bad"; render(); }
@@ -1457,13 +1457,28 @@ function loadedBatteryPage() {
 
 // ---- login and set-up screens -----------------------------------------------------------------------------------------------------------
 
+
+// An eye beside a password input: it shows what was typed and hides it again, and its label always says what the next press does. Every password, token and key
+// field of the panel goes through it (tools/check_password_eye.py fails the build when one does not).
+function eyeRow(input) {
+  const toggle = el("button", { type: "button", class: "eye-toggle", "aria-label": t("showPassword"), title: t("showPassword"), "aria-pressed": "false" }, "👁");
+  toggle.addEventListener("click", () => {
+    const hidden = input.type === "password";
+    const label = t(hidden ? "hidePassword" : "showPassword");
+    input.type = hidden ? "text" : "password";
+    toggle.textContent = hidden ? "🙈" : "👁";
+    toggle.setAttribute("aria-label", label);
+    toggle.setAttribute("aria-pressed", hidden ? "true" : "false");
+    toggle.title = label;
+  });
+  return el("div", { class: "password-row" }, input, toggle);
+}
+
 // A password field with an eye to show what was typed - the login and set-up screens are the one place a mistyped password locks
 // someone out with no other field to cross-check it against.
 function passwordField(labelKey, inputAttrs) {
   const input = el("input", Object.assign({ type: "password" }, inputAttrs));
-  const toggle = el("button", { type: "button", class: "eye-toggle", "aria-label": t("showPassword"),
-    onclick: () => { input.type = input.type === "password" ? "text" : "password"; toggle.textContent = input.type === "password" ? "👁" : "🙈"; } }, "👁");
-  return el("label", { class: "field" }, el("span", {}, t(labelKey)), el("div", { class: "password-row" }, input, toggle));
+  return el("label", { class: "field" }, el("span", {}, t(labelKey)), eyeRow(input));
 }
 
 function langPicker() {
