@@ -326,6 +326,27 @@ jobs:
             echo "attestation ok: $file"
           done
 
+      - name: Check out this repository (the names its firmware builds)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: source
+          persist-credentials: false
+
+      - name: Check out ARMOR-COMMON (the shared check)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: JuanenRac/ARMOR-COMMON
+          path: armor-common
+          persist-credentials: false
+
+      - name: Shape the build as a release and read it as a node would
+        shell: bash
+        run: |
+          set -euo pipefail
+          # the images, their .sha256 and a placeholder signature as the release tool writes them, against the names the firmware builds (signing is a local step)
+          python3 armor-common/tools/ota_assets_check.py simulate --source source --images build
+
   notify:
     name: Tell the owner (issue build-failed)
     if: ${{ always() }}

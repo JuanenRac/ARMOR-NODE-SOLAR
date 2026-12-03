@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The files a release publishes are checked as a node would read them, before and after publishing:** the firmware build shapes its images as a release (the image, its `.sha256` and its signature file) and reads them against the names the firmware builds, and a new workflow reads every published release by its public addresses: each image has its hash and its signature, the hash is that of the image, the image is of this project and version, and the signature verifies against the key the firmware trusts. A release that a node could not install now turns a run red instead of being found on a board. The shared check is `tools/ota_assets_check.py` of ARMOR-COMMON; the signature is signed locally, so a build can only check its shape.
+
 ## [0.8.0.4] - Task restarts, resumable battery updates, safer web server and rescue network
 
 - **A firmware uploaded by hand can be required to carry its signature:** the new setting `security.ota_require_sig` (off by default, as before) makes the upload in the panel refuse an image unless the header `X-Armor-Signature` holds the signature of its manifest (project, board, version and hash, made with the key of the releases), checked like an update from GitHub; the refusal is `422 bad_signature`. Panel text in the eight languages, host tests. Nothing here has run on a board.
