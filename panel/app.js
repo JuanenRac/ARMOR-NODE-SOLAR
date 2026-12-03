@@ -324,7 +324,10 @@ function overviewPage() {
     card(t("ovNetwork"), kvf([[t("board"), BOARD_NAMES[n.board] || n.board || "—"], [t("layout"), n.layout], [t("link"), n.link_up ? t("linkUp") : t("linkDown")], [t("address"), n.has_ip ? n.ip : "—"], [t("netmask"), n.netmask || "—"], [t("gateway"), n.gateway || "—"],
       [t("dns"), n.dns || "—"], [t("mac"), n.mac],
       n.ap_active ? [t("apActive"), "“" + n.ap_ssid + "” · " + t("channel") + " " + n.ap_channel + " · " + n.ap_clients + " " + t("apClients") + " · " + layoutNote] : null,
-      n.sta_ssid ? [t("station"), n.sta_ssid + (n.sta_connected ? " · " + n.sta_rssi + " dBm" : " · " + t("notConnected"))] : null]),
+      n.sta_ssid ? [t("station"), n.sta_ssid + (n.sta_connected ? " · " + n.sta_rssi + " dBm" : " · " + t("notConnected"))] : null,
+      n.sta_connected && n.sta_bssid ? [t("staAccessPoint"), n.sta_bssid + " · " + t("channel") + " " + n.sta_channel] : null,
+      n.sta_ssid && isNum(n.sta_roams) ? [t("staRoams"), String(n.sta_roams)] : null,
+      n.sta_ssid && n.sta_last_reason ? [t("staLastReason"), String(n.sta_last_reason)] : null]),
       n.ap_active && n.sta_connected && !n.ap_setup ? note(t("apStaWarning")) : null,
       n.gateway_rescue ? note(t("gatewayRescueOpen", n.gateway_rescue_ssid)) : null),
     card(t("ovBroker"), kvf([[t("navBroker"), !m.enabled ? t("notConfigured") : m.connected ? t("connected") : t("notConnected")], [t("clock"), m.clock_set ? t("clockSet") : t("clockNotSet")], [t("messages"), m.published],
@@ -444,7 +447,11 @@ function wifiPage() {
       cfg.sta.enabled ? [el("div", { class: "row" }, field("ssid", "sta.ssid", { max: 32 }), field("wifiPassword", "sta.password", { type: "password" }))] : null,
       el("div", { class: "actions" }, el("button", { class: "b", tip: "scanNetworks", disabled: !isAdmin() || S.scan.busy, onclick: scanNetworks }, t("scanNetworks"))), scanResults(),
       el("p", { class: "hint" }, t("scanNote")), note(t("staNote"), "info"),
-      cfg.sta.enabled ? backupNetworks() : null));
+      cfg.sta.enabled ? backupNetworks() : null,
+      cfg.sta.enabled && cfg.wifi_watch ? [field("wifiWatch", "wifi_watch.enabled", { type: "checkbox", rerender: true }),
+        cfg.wifi_watch.enabled ? el("div", { class: "row" }, field("wifiWatchDbm", "wifi_watch.weak_dbm", { type: "number", min: -90, max: -60 }),
+          field("wifiWatchMinutes", "wifi_watch.weak_minutes", { type: "number", min: 1, max: 60 })) : null,
+        el("p", { class: "hint" }, t("wifiWatchHint"))] : null));
 }
 
 const MAX_BACKUP_NETWORKS = 3;

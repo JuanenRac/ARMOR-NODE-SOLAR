@@ -1,6 +1,7 @@
 // ARMOR-NODE-SOLAR - the node's network: the Ethernet port (the s3-eth board), the Wi-Fi station, the Wi-Fi access point, or a mix.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #pragma once
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -26,6 +27,10 @@ struct Status {
   std::string sta_ssid;
   std::string sta_error;              // why the station is not connected: "network_not_found", "wrong_password" or "failed" (empty when it is, or has not tried)
   int sta_rssi = 0;
+  std::string sta_bssid;              // the access point the station is on (empty when it is on none)
+  int sta_channel = 0;
+  std::uint32_t sta_roams = 0;        // associations forced by the weak-signal watch since the node started
+  int sta_last_reason = 0;            // the driver's reason of the last loss of the station that the watch did not ask for (0: none)
 };
 
 // Builds the network from the settings and starts it. Returns false only when nothing at all could be started; the node then keeps reading its
@@ -36,6 +41,9 @@ bool start(const config::Settings& settings, const netplan::Plan& plan);
 // If, `after_seconds` after the start, the node has no address and no access point of its own, it opens `rescue_plan`'s access point (the set-up one) so
 // that it can still be reached. Does nothing when the node already has an access point.
 void arm_rescue(const netplan::Plan& rescue_plan, int after_seconds);
+
+// What must not be cut: while `held` answers true the weak-signal watch does not force a new association (a firmware being written, an operation on equipment). Call it before or after start().
+void set_roam_hold(bool (*held)());
 
 bool has_ip();
 bool reachable();

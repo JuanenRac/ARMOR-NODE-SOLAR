@@ -158,6 +158,8 @@ extern "C" void app_main() {
 
   armor::github_update::set_invalidate_rejected(settings.ota_invalidate_rejected);   // security.ota_invalidate_rejected
   const armor::netplan::Plan plan = armor::netplan::plan_network(settings, setup, armor::store::setup_code(), armor::store::mac_tail(), armor::store::mac_sum());
+  // The weak-signal watch (wifi_watch, off by default) never cuts an operation on a battery, a firmware being written or a long upload to the panel.
+  armor::network::set_roam_hold([] { return armor::maintenance::busy() || armor::github_update::writing() || armor::web::long_request_running(); });
   const bool network_ok = armor::network::start(settings, plan);
   if (network_ok && !plan.ap.enabled) {
     // Without an address after 90 s (no cable, no Wi-Fi it can join) the node would be unreachable: it opens the set-up access point again.

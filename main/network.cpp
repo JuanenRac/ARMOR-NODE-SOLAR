@@ -38,6 +38,12 @@ namespace armor::network {
 namespace {
 constexpr char kTag[] = "armor-net";
 
+// The weak-signal watch is a setting (`wifi_watch`) of the nodes that declare it; a node whose configuration has none leaves it off.
+template <class S>
+auto signal_settings(const S& s, int) -> decltype(s.wifi_watch) { return s.wifi_watch; }
+template <class S>
+linkwatch::SignalSettings signal_settings(const S&, long) { return {}; }
+
 std::mutex g_lock;
 Status g_status;
 netplan::Plan g_plan;
@@ -75,6 +81,11 @@ bool station_should_wait() {
   return now - g_pause_since_us <= kStationMaxPauseUs;
 }
 constexpr int kStaAttemptsBeforeSwitch = 4;
+
+std::atomic<bool> g_roaming{false};   // true from the moment the watch asks for a fresh association until the loss it causes is seen
+std::atomic<bool (*)()> g_roam_hold{nullptr};
+linkwatch::SignalWatch g_signal_watch;
+esp_timer_handle_t g_signal_timer = nullptr;
 
 config::Network station_network(const config::Settings& s, int index) {
   // 1.. are the backup networks that are switched on: one that is off is never tried.
@@ -188,6 +199,26 @@ void reconnect_station(void*) {
   esp_wifi_connect();
 }
 
+// The weak-signal watch (core/link_watch.hpp has the rule): a fresh association makes the station search every channel again and take the strongest access point of its network. It never acts
+// while somebody is on the node's own access point (the radio is shared), while a search is running or while the application holds it back.
+void watch_signal(void*) {
+  static wifi_ap_record_t record;     // static: this runs on the small stack of the timer task, and there is only one of these timers
+  static wifi_sta_list_t clients;
+  const bool associated = esp_wifi_sta_get_ap_info(&record) == ESP_OK;
+  wifi_mode_t mode = WIFI_MODE_NULL;
+  const bool somebody_on_ap = esp_wifi_get_mode(&mode) == ESP_OK && mode == WIFI_MODE_APSTA && esp_wifi_ap_get_sta_list(&clients) == ESP_OK && clients.num > 0;
+  bool (*const hold)() = g_roam_hold.load();
+  std::unique_lock<std::mutex> searching(g_scan_lock, std::try_to_lock);
+  const bool held = somebody_on_ap || !searching.owns_lock() || (hold != nullptr && hold());
+  const auto now_s = static_cast<std::uint64_t>(esp_timer_get_time() / 1000000);
+  if (!g_signal_watch.observe(now_s, associated, associated ? record.rssi : 0, held)) return;
+  ESP_LOGW(kTag, "the signal has stayed weak (%d dBm): joining the network again to look for a better access point", static_cast<int>(record.rssi));
+  g_roaming = true;
+  if (esp_wifi_disconnect() != ESP_OK) { g_roaming = false; return; }
+  std::lock_guard<std::mutex> guard(g_lock);
+  g_status.sta_roams += 1;
+}
+
 #if defined(CONFIG_ARMOR_NET_LINK_WATCH) && CONFIG_ARMOR_NET_LINK_WATCH
 // The station's own link (off unless the build asks for it, ARMOR_NET_LINK_WATCH): the radio can stay "connected" (no WIFI_EVENT_STA_DISCONNECTED, a good signal) while the gateway no
 // longer answers the node, until it is reset by hand. This task pings the gateway and, after several rounds in a row without a single reply, forces a fresh association. The rule
@@ -287,6 +318,7 @@ void on_wifi_event(void*, esp_event_base_t, int32_t event_id, void* data) {
         case WIFI_REASON_NO_AP_FOUND_W_COMPATIBLE_SECURITY: case WIFI_REASON_NO_AP_FOUND_IN_AUTHMODE_THRESHOLD: error = "wrong_password"; break;
         default: break;
       }
+      const bool asked = g_roaming.exchange(false) && event->reason == WIFI_REASON_ASSOC_LEAVE;   // the loss the watch asked for
       std::string ssid;
       int total;
       {
@@ -296,6 +328,7 @@ void on_wifi_event(void*, esp_event_base_t, int32_t event_id, void* data) {
         g_status.sta_connected = after.sta_connected;
         g_status.has_ip = after.has_ip;   // on the cable the address is the cable's: a search of the access point mode must not take it away
         g_status.sta_error = error;
+        if (!asked) g_status.sta_last_reason = event->reason;
         ssid = g_status.sta_ssid;
         total = station_network_count(g_settings);
       }
@@ -303,7 +336,7 @@ void on_wifi_event(void*, esp_event_base_t, int32_t event_id, void* data) {
         esp_timer_start_once(g_reconnect_timer, kStationPauseUs);
         break;
       }
-      g_sta_attempts += 1;
+      if (!asked) g_sta_attempts += 1;   // a loss the node asked for is not a failure of the network
       // Enough tries on this one, and there is somewhere else to try: the same backup networks a phone would remember.
       if (g_sta_attempts >= kStaAttemptsBeforeSwitch && total > 1) {
         g_sta_attempts = 0;
@@ -355,6 +388,9 @@ wifi_config_t station_wifi_config(const config::Network& network) {
   sta.sta.threshold.authmode = network.password.empty() ? WIFI_AUTH_OPEN : WIFI_AUTH_WPA_PSK;
   sta.sta.pmf_cfg.capable = true;
   sta.sta.pmf_cfg.required = false;
+  // Every channel is searched and the strongest access point of the name is joined. The driver's default (a fast scan) takes the first one it hears, which may be a far one.
+  sta.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
+  sta.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
   return sta;
 }
 
@@ -438,6 +474,8 @@ void rescue_task(void*) {
 }
 }  // namespace
 
+void set_roam_hold(bool (*held)()) { g_roam_hold = held; }
+
 void arm_rescue(const netplan::Plan& rescue_plan, int after_seconds) {
   if (!rescue_plan.ap.enabled || after_seconds <= 0) return;
   g_rescue = rescue_plan;
@@ -513,6 +551,14 @@ bool start(const config::Settings& s, const netplan::Plan& plan) {
     if (!step(esp_wifi_start(), "starting Wi-Fi")) return false;
     wifi_tune(plan);
     g_wifi_running = true;
+  }
+  const linkwatch::SignalSettings watch = signal_settings(s, 0);
+  if (plan.station && watch.enabled) {
+    g_signal_watch = linkwatch::SignalWatch(watch);
+    esp_timer_create_args_t timer{};
+    timer.callback = &watch_signal;
+    timer.name = "wifi-signal";
+    if (esp_timer_create(&timer, &g_signal_timer) == ESP_OK) esp_timer_start_periodic(g_signal_timer, static_cast<std::uint64_t>(linkwatch::kSignalCheckEverySeconds) * 1000000ULL);
   }
 #if defined(CONFIG_ARMOR_NET_LINK_WATCH) && CONFIG_ARMOR_NET_LINK_WATCH
   if (plan.station) xTaskCreate(link_watchdog_task, "net-link-wd", 4096, nullptr, 2, nullptr);
@@ -604,7 +650,11 @@ Status status() {
   }
   if (copy.sta_connected) {
     wifi_ap_record_t record{};
-    if (esp_wifi_sta_get_ap_info(&record) == ESP_OK) copy.sta_rssi = record.rssi;
+    if (esp_wifi_sta_get_ap_info(&record) == ESP_OK) {
+      copy.sta_rssi = record.rssi;
+      copy.sta_bssid = mac_text(record.bssid);
+      copy.sta_channel = record.primary;
+    }
   }
   return copy;
 }
