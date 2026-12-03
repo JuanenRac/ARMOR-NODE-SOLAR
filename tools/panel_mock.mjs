@@ -262,6 +262,12 @@ const server = createServer(async (request, response) => {
     if (Date.now() < consoleAsked.busyUntil) return json(response, 200, { port: number, state: "running", command: consoleAsked.command, error: "", text: "", truncated: false });
     return json(response, 200, { port: number, state: "done", command: consoleAsked.command, error: "", text: "@\r\nSystem Volt   : 51234 mV\r\nSystem Curr   : -3000 mA\r\nCommand completed successfully\r\n$$\r\npylon>", truncated: false });
   }
+  if (method === "POST" && route === "ports/forget_absent") {
+    if (!needAdmin()) return;
+    const port = config.ports[Number(url.searchParams.get("port")) - 1];
+    if (!port || !port.enabled || port.kind !== "pylontech") return json(response, 422, { error: "not_pylontech" });
+    return json(response, 202, { ok: true });
+  }
   if (route === "ports/ant-settings") {
     const number = Number(url.searchParams.get("port"));
     if (method === "POST") { antRead = { port: number, at: Date.now() }; return json(response, 202, { ok: true }); }

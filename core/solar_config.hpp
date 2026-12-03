@@ -162,6 +162,7 @@ struct PortConfig {
   std::string dialect = "auto";   // inverter: "auto" (looks for it), "pi30", "pi00" (no CRC, also PI16), "revo", "pi17", "pi18", "pi41" or "pi34"; modbus: "smg2", "srne-hybrid", "srne-mppt"; vedirect: "monitor", "mppt"
   bool invert = false;            // the signals of the line arrive upside down (a device with TTL levels wired through a MAX3232 does): the UART flips them
   int cells_per_cycle = 0;        // Pylontech: the cells of this many modules per cycle, in rotation (0: every module every cycle); the others keep their last cells
+  int absent_after_min = 30;      // Pylontech: a module that was there and does not answer for this many minutes is counted out of the stack and told as absent (0: never by itself); the owner can also forget it by hand
   bool pv2 = false;               // inverter (standard dialect): also ask the second PV input (QPIGS2)
   int parallel = 0;               // inverter (standard dialect): also ask this many units of a parallel system (QPGS0 to QPGS<n-1>); 0: none
   // Inverter: correction of the readings against an external meter, applied once on the node (core/calibration.hpp). 1.0 changes nothing; 0.5 to 2.0, two decimals.
@@ -613,6 +614,7 @@ inline void read_settings(const json::Value& document, Settings& s, Problems& pr
       read_text(item, "dialect", port.dialect, 12, base + "dialect", problems);
       if (!usb_slot) read_bool(item, "invert", port.invert, base + "invert", problems);
       read_int(item, "cells_per_cycle", port.cells_per_cycle, 0, 8, base + "cells_per_cycle", problems);
+      read_int(item, "absent_after_min", port.absent_after_min, 0, 1440, base + "absent_after_min", problems);
       read_bool(item, "pv2", port.pv2, base + "pv2", problems);
       read_int(item, "parallel", port.parallel, 0, 10, base + "parallel", problems);
       read_factor(item, "current_factor", port.current_factor, base + "current_factor", problems);
@@ -708,6 +710,7 @@ inline void read_settings(const json::Value& document, Settings& s, Problems& pr
         moved.rx = moved.tx = moved.de = -1;
         moved.invert = false;
         moved.modules = moved.cells_per_cycle = 0;
+        moved.absent_after_min = PortConfig{}.absent_after_min;
         s.ports[kUsbSlot] = moved;
         s.ports[from] = default_port(from);
       }
@@ -951,6 +954,7 @@ inline Problems validate(const Settings& s) {
     if (mux && i >= mux_ports && !usb) { bad(problems, base + "enabled", "not_in_profile"); continue; }
     if (port.invert && (usb || (!mux && is_soft_port(i)))) bad(problems, base + "invert", "invalid");
     if (port.cells_per_cycle < 0 || port.cells_per_cycle > 8) bad(problems, base + "cells_per_cycle", "range");
+    if (port.absent_after_min < 0 || port.absent_after_min > 1440) bad(problems, base + "absent_after_min", "range");
     if (!solar::calibration::valid_factor(port.current_factor)) bad(problems, base + "current_factor", "range");
     if (!solar::calibration::valid_factor(port.power_factor)) bad(problems, base + "power_factor", "range");
     if ((port.current_factor != 1.0 || port.power_factor != 1.0) && port.kind != "voltronic" && port.kind != "modbus" && port.kind != "vedirect") bad(problems, port.current_factor != 1.0 ? base + "current_factor" : base + "power_factor", "invalid");   // only the kinds that make an inverter message
@@ -1017,7 +1021,7 @@ inline std::string to_json(const Settings& s, bool secrets) {
   for (const PortConfig& port : s.ports) {
     w.begin_object().field("enabled", port.enabled).field("kind", port.kind).field("name", port.name).field("baud", port.baud).field("rx", port.rx).field("tx", port.tx)
         .field("de", port.de).field("poll_s", port.poll_s).field("modules", port.modules).field("dialect", port.dialect).field("invert", port.invert)
-        .field("cells_per_cycle", port.cells_per_cycle).field("pv2", port.pv2).field("parallel", port.parallel);
+        .field("cells_per_cycle", port.cells_per_cycle).field("absent_after_min", port.absent_after_min).field("pv2", port.pv2).field("parallel", port.parallel);
     w.key("current_factor").number(port.current_factor).key("power_factor").number(port.power_factor).end_object();
   }
   w.end_array();
