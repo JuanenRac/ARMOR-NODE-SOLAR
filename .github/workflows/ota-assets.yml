@@ -1,0 +1,64 @@
+# =============================================================================
+# A.R.M.O.R. - The files of a published release, read as a node reads them
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D)
+# GPL-3.0-or-later - see LICENSE
+# =============================================================================
+# When a release is published (or when started by hand) it reads the release by its PUBLIC addresses, with no sign-in, as the firmware does when it looks for an update: the
+# latest release must be a plain version, every image must have its `.sha256` and its `.sig2`, the hash must be the SHA-256 of the image, the image must say it is this project
+# and this version, and the signature must verify against the key the firmware trusts. A release that is still uploading its files is read again for up to ten minutes. The check
+# is tools/ota_assets_check.py of ARMOR-COMMON. It publishes, signs and changes nothing.
+
+name: Release files (as a node reads them)
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag of the release to read (latest = the one a node finds)"
+        type: string
+        required: false
+        default: latest
+
+permissions:
+  contents: read
+
+jobs:
+  assets:
+    name: Read the release files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out this repository (the names and the key its firmware trusts)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: source
+          persist-credentials: false
+
+      - name: Check out ARMOR-COMMON (the shared check)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: JuanenRac/ARMOR-COMMON
+          path: armor-common
+          persist-credentials: false
+
+      - name: Install the package that verifies the signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --quiet --disable-pip-version-check "cryptography>=44,<60"
+
+      - name: Read the release as a node does
+        shell: bash
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag || 'latest' }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$TAG" =~ ^(latest|v?[0-9]+(\.[0-9]+){1,3})$ ]]; then
+            echo "::notice::the tag is not a plain version, so no node offers this release: nothing to read"
+            exit 0
+          fi
+          .venv/bin/python armor-common/tools/ota_assets_check.py release --repo "$GITHUB_REPOSITORY" --tag "$TAG" --source source --verify-signature --wait 600

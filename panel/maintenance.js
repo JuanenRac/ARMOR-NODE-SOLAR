@@ -142,7 +142,8 @@ const bmFormInput = (label, key, attrs) => el("label", { class: "field" }, el("s
 const bmSelect = (label, value, options, change) => el("label", { class: "field" }, el("span", {}, label),
   el("select", { onchange: e => { change(e.target.value); render(); } }, options.map(([v, text]) => el("option", { value: v, selected: String(value) === String(v) }, text))));
 const bmCheck = (label, key) => el("label", { class: "check" }, el("input", { type: "checkbox", checked: !!B.form[key], onchange: e => { B.form[key] = e.target.checked; render(); } }), label);
-const bmPassword = () => bmInput(t("bmn_password"), "password", { type: "password", autocomplete: "current-password" });
+const bmPassword = () => el("label", { class: "field" }, el("span", {}, t("bmn_password")),
+  eyeRow(el("input", { type: "password", value: B.password, autocomplete: "current-password", spellcheck: false, oninput: e => { B.password = e.target.value; } })));
 const bmButton = (label, action, kind) => el("button", { class: "b " + (kind || ""), disabled: B.busy, onclick: action }, label);
 const bmPre = (title, text) => (text ? el("details", {}, el("summary", {}, title), el("pre", { class: "log" }, text)) : null);
 
