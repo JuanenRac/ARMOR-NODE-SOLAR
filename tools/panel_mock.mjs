@@ -162,7 +162,7 @@ function status() {
   return {
     node_id: config.node.id, name: config.node.name, version: "0.0.3", uptime_s: Math.floor((Date.now() - started) / 1000) + 5400, reset_reason: "power_on", heap_free: 182000, heap_min: 151000, psram_free: 7400000, heap_internal_free: 118000, heap_internal_min: 96000, heap_internal_largest: 61440, partition: "ota_0",
     network: { board, ethernet_available: wired, ethernet_ok: true, layout: wired ? "ethernet+ap" : "wifi-station+ap", link_up: true, has_ip: true, ip: "192.168.0.181", netmask: "255.255.255.0", gateway: "192.168.0.1", dns: "192.168.0.1", mac: "34:85:18:a1:b2:c3",
-      ap_active: config.ap.enabled, ap_setup: users.size === 0, ap_ssid: users.size === 0 ? "ARMOR-SETUP-A1B2C3" : config.ap.ssid, ap_channel: 6, ap_clients: 1, sta_connected: true, sta_ssid: config.sta.ssid, sta_rssi: -52, sta_bssid: "02:00:00:00:00:01", sta_channel: 6, sta_roams: 0, sta_last_reason: 0 },
+      ap_active: config.ap.enabled, ap_setup: users.size === 0, ap_ssid: users.size === 0 ? "ARMOR-SETUP-A1B2C3" : config.ap.ssid, ap_channel: 6, ap_clients: 1, sta_connected: true, sta_ssid: config.sta.ssid, sta_rssi: -52, sta_bssid: "02:00:00:00:00:01", sta_channel: 6, sta_roams: 0, sta_last_reason: 0, sta_rssi_joined: -50, sta_connected_s: 3600, sta_bandwidth_mhz: 20, radio_mode: "apsta", radio_tx_dbm: 20, sta_radio_restarts: 0, sta_weak_action: "", sta_weak_before_dbm: 0, sta_weak_after_dbm: 0 },
     mqtt: { enabled: config.mqtt.enabled, connected: true, clock_set: true, published: 400 + Math.floor((Date.now() - started) / 5000), dropped: 0 },
     web: { mode: config.web.mode, https: config.web.mode !== "http", cert_sha256: "a3f1c07d9e2b4c58a7106f3de9b2c4815d6e7f80a1b2c3d4e5f60718293a4b5c" },
     ports: ports(),

@@ -85,7 +85,7 @@ constexpr int kStaAttemptsBeforeSwitch = 4;
 std::atomic<bool> g_roaming{false};   // true from the moment the watch asks for a fresh association until the loss it causes is seen
 std::atomic<bool (*)()> g_roam_hold{nullptr};
 linkwatch::SignalWatch g_signal_watch;
-esp_timer_handle_t g_signal_timer = nullptr;
+std::atomic<std::int64_t> g_joined_us{0};   // when the current association was made
 
 config::Network station_network(const config::Settings& s, int index) {
   // 1.. are the backup networks that are switched on: one that is off is never tried.
@@ -199,26 +199,6 @@ void reconnect_station(void*) {
   esp_wifi_connect();
 }
 
-// The weak-signal watch (core/link_watch.hpp has the rule): a fresh association makes the station search every channel again and take the strongest access point of its network. It never acts
-// while somebody is on the node's own access point (the radio is shared), while a search is running or while the application holds it back.
-void watch_signal(void*) {
-  static wifi_ap_record_t record;     // static: this runs on the small stack of the timer task, and there is only one of these timers
-  static wifi_sta_list_t clients;
-  const bool associated = esp_wifi_sta_get_ap_info(&record) == ESP_OK;
-  wifi_mode_t mode = WIFI_MODE_NULL;
-  const bool somebody_on_ap = esp_wifi_get_mode(&mode) == ESP_OK && mode == WIFI_MODE_APSTA && esp_wifi_ap_get_sta_list(&clients) == ESP_OK && clients.num > 0;
-  bool (*const hold)() = g_roam_hold.load();
-  std::unique_lock<std::mutex> searching(g_scan_lock, std::try_to_lock);
-  const bool held = somebody_on_ap || !searching.owns_lock() || (hold != nullptr && hold());
-  const auto now_s = static_cast<std::uint64_t>(esp_timer_get_time() / 1000000);
-  if (!g_signal_watch.observe(now_s, associated, associated ? record.rssi : 0, held)) return;
-  ESP_LOGW(kTag, "the signal has stayed weak (%d dBm): joining the network again to look for a better access point", static_cast<int>(record.rssi));
-  g_roaming = true;
-  if (esp_wifi_disconnect() != ESP_OK) { g_roaming = false; return; }
-  std::lock_guard<std::mutex> guard(g_lock);
-  g_status.sta_roams += 1;
-}
-
 #if defined(CONFIG_ARMOR_NET_LINK_WATCH) && CONFIG_ARMOR_NET_LINK_WATCH
 // The station's own link (off unless the build asks for it, ARMOR_NET_LINK_WATCH): the radio can stay "connected" (no WIFI_EVENT_STA_DISCONNECTED, a good signal) while the gateway no
 // longer answers the node, until it is reset by hand. This task pings the gateway and, after several rounds in a row without a single reply, forces a fresh association. The rule
@@ -293,6 +273,9 @@ void on_wifi_event(void*, esp_event_base_t, int32_t event_id, void* data) {
       if (!g_scan_switched_mode) esp_wifi_connect();
       break;
     case WIFI_EVENT_STA_CONNECTED: {
+      g_joined_us = esp_timer_get_time();
+      wifi_ap_record_t joined{};
+      const int joined_rssi = esp_wifi_sta_get_ap_info(&joined) == ESP_OK ? joined.rssi : 0;
       g_sta_attempts = 0;   // forget past failures of this network now that it has worked
       g_wifi_backoff.reset();
       std::string ssid;
@@ -300,6 +283,7 @@ void on_wifi_event(void*, esp_event_base_t, int32_t event_id, void* data) {
       std::lock_guard<std::mutex> guard(g_lock);
       g_status.link_up = true;
       g_status.sta_connected = true;
+      g_status.sta_rssi_joined = joined_rssi;
       g_status.sta_ssid = station_network(g_settings, g_sta_index).ssid;
       g_status.sta_error.clear();
       ssid = g_status.sta_ssid;
@@ -439,6 +423,53 @@ void apply_station_network(int index) {
 netplan::Plan g_rescue;
 int g_rescue_after_s = 0;
 
+// The weak-signal watch (core/link_watch.hpp has the rule). A fresh association makes the station search every channel again; stopping and starting the radio goes one step further. It never
+// acts while somebody is on the node's own access point (the radio is shared), while a search is running or while the application holds it back.
+void signal_watch_task(void*) {
+  bool read_after = false;
+  for (;;) {
+    vTaskDelay(pdMS_TO_TICKS(linkwatch::kSignalCheckEverySeconds * 1000));
+    wifi_ap_record_t record{};
+    const bool associated = esp_wifi_sta_get_ap_info(&record) == ESP_OK;
+    if (associated && read_after) {
+      read_after = false;
+      std::lock_guard<std::mutex> guard(g_lock);
+      g_status.sta_weak_after_dbm = record.rssi;
+      ESP_LOGW(kTag, "after the %s the signal is %d dBm (it was %d dBm)", g_status.sta_weak_action.c_str(), g_status.sta_weak_after_dbm, g_status.sta_weak_before_dbm);
+    }
+    wifi_mode_t mode = WIFI_MODE_NULL;
+    wifi_sta_list_t clients{};
+    const bool somebody_on_ap = esp_wifi_get_mode(&mode) == ESP_OK && mode == WIFI_MODE_APSTA && esp_wifi_ap_get_sta_list(&clients) == ESP_OK && clients.num > 0;
+    bool (*const hold)() = g_roam_hold.load();
+    std::unique_lock<std::mutex> searching(g_scan_lock, std::try_to_lock);   // held until the action is over: no search starts in the middle of it
+    const bool held = somebody_on_ap || !searching.owns_lock() || (hold != nullptr && hold());
+    const auto now_s = static_cast<std::uint64_t>(esp_timer_get_time() / 1000000);
+    const linkwatch::SignalAction action = g_signal_watch.observe(now_s, associated, associated ? record.rssi : 0, held);
+    if (action == linkwatch::SignalAction::kNone) continue;
+    const bool radio = action == linkwatch::SignalAction::kRestartRadio;
+    ESP_LOGW(kTag, "the signal has stayed weak (%d dBm): %s", static_cast<int>(record.rssi), radio ? "stopping and starting the radio" : "joining the network again");
+    {
+      std::lock_guard<std::mutex> guard(g_lock);
+      g_status.sta_weak_action = radio ? "radio_restart" : "reassociate";
+      g_status.sta_weak_before_dbm = record.rssi;
+      g_status.sta_weak_after_dbm = 0;
+      if (radio) g_status.sta_radio_restarts += 1; else g_status.sta_roams += 1;
+    }
+    read_after = true;
+    g_roaming = true;
+    if (!radio) {
+      if (esp_wifi_disconnect() != ESP_OK) g_roaming = false;
+      continue;
+    }
+    if (esp_wifi_stop() != ESP_OK) { g_roaming = false; continue; }
+    while (esp_wifi_start() != ESP_OK) {   // a radio left stopped would cut the node off for good
+      ESP_LOGE(kTag, "the radio did not start again: trying in 10 s");
+      vTaskDelay(pdMS_TO_TICKS(10000));
+    }
+    wifi_tune(g_rescue_open ? g_rescue : g_plan);   // the width and the power of the access point; the station joins from its start event
+  }
+}
+
 // A node with no address (no cable, no Wi-Fi network of its own that it can join) and no access point of its own cannot be reached by anyone, and a person who
 // has just set it up would think it vanished. After a while without an address it opens the set-up access point again, protected with the set-up code.
 void open_rescue_access_point() {
@@ -555,10 +586,7 @@ bool start(const config::Settings& s, const netplan::Plan& plan) {
   const linkwatch::SignalSettings watch = signal_settings(s, 0);
   if (plan.station && watch.enabled) {
     g_signal_watch = linkwatch::SignalWatch(watch);
-    esp_timer_create_args_t timer{};
-    timer.callback = &watch_signal;
-    timer.name = "wifi-signal";
-    if (esp_timer_create(&timer, &g_signal_timer) == ESP_OK) esp_timer_start_periodic(g_signal_timer, static_cast<std::uint64_t>(linkwatch::kSignalCheckEverySeconds) * 1000000ULL);
+    xTaskCreate(signal_watch_task, "net-signal", 4096, nullptr, 2, nullptr);
   }
 #if defined(CONFIG_ARMOR_NET_LINK_WATCH) && CONFIG_ARMOR_NET_LINK_WATCH
   if (plan.station) xTaskCreate(link_watchdog_task, "net-link-wd", 4096, nullptr, 2, nullptr);
@@ -648,12 +676,18 @@ Status status() {
     wifi_sta_list_t list{};
     if (esp_wifi_ap_get_sta_list(&list) == ESP_OK) copy.ap_clients = list.num;
   }
+  wifi_mode_t mode = WIFI_MODE_NULL;
+  if (esp_wifi_get_mode(&mode) == ESP_OK) copy.radio_mode = mode == WIFI_MODE_STA ? "sta" : mode == WIFI_MODE_AP ? "ap" : mode == WIFI_MODE_APSTA ? "apsta" : "";
+  std::int8_t quarter_dbm = 0;
+  if (esp_wifi_get_max_tx_power(&quarter_dbm) == ESP_OK) copy.radio_tx_dbm = quarter_dbm / 4;
   if (copy.sta_connected) {
     wifi_ap_record_t record{};
     if (esp_wifi_sta_get_ap_info(&record) == ESP_OK) {
       copy.sta_rssi = record.rssi;
       copy.sta_bssid = mac_text(record.bssid);
       copy.sta_channel = record.primary;
+      copy.sta_bandwidth_mhz = record.second == WIFI_SECOND_CHAN_NONE ? 20 : 40;
+      copy.sta_connected_s = static_cast<std::uint32_t>((esp_timer_get_time() - g_joined_us.load()) / 1000000);
     }
   }
   return copy;
