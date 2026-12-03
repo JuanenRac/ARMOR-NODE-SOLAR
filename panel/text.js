@@ -64,6 +64,7 @@ const L = {
   user: ["User", "Usuario", "Benutzer", "Utilisateur", "Utente", "ユーザー", "用户名", "Utilizador"],
   password: ["Password", "Contraseña", "Passwort", "Mot de passe", "Password", "パスワード", "密码", "Palavra-passe"],
   showPassword: ["Show the password", "Mostrar la contraseña", "Passwort anzeigen", "Afficher le mot de passe", "Mostra la password", "パスワードを表示", "显示密码", "Mostrar a palavra-passe"],
+  hidePassword: ["Hide the password", "Ocultar la contraseña", "Passwort verbergen", "Masquer le mot de passe", "Nascondi la password", "パスワードを隠す", "隐藏密码", "Ocultar a palavra-passe"],
   setupTitle: ["Set up this node", "Configurar este nodo", "Diesen Knoten einrichten", "Configurer ce nœud", "Configura questo nodo", "このノードを設定", "设置此节点", "Configurar este nó"],
   setupCode: ["Setup code", "Código de configuración", "Einrichtungscode", "Code de configuration", "Codice di configurazione", "セットアップコード", "设置码", "Código de configuração"],
   adminName: ["Administrator name", "Nombre del administrador", "Name des Administrators", "Nom de l'administrateur", "Nome dell'amministratore", "管理者名", "管理员名称", "Nome do administrador"],
