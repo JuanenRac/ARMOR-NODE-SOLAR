@@ -12,7 +12,7 @@ const panel = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "pan
 const read = name => readFileSync(path.join(panel, name), "utf8");
 
 class Node {
-  constructor(tag) { this.tag = tag; this.kids = []; this.listeners = {}; this.attrs = {}; this.style = {}; this.className = ""; this.title = ""; this.value = ""; this.disabled = false; this.onclick = null; }
+  constructor(tag) { this.tag = tag; this.kids = []; this.listeners = {}; this.attrs = {}; this.style = { setProperty() {} }; this.className = ""; this.title = ""; this.value = ""; this.disabled = false; this.onclick = null; }
   append(...kids) { this.kids.push(...kids); }
   replaceChildren(...kids) { this.kids = kids; }
   addEventListener(name, fn) { this.listeners[name] = fn; }
@@ -47,7 +47,7 @@ const sandbox = {
 };
 sandbox.addEventListener = () => {};
 vm.createContext(sandbox);
-vm.runInContext(read("text.js") + "\n" + read("app.js") + "\n" + read("maintenance.js") + "\nthis.T = { S, B, batteryPage, bmRefresh, bmOrder, L, setLang: n => { lang = n; }, say: t };", sandbox);
+vm.runInContext(read("text.js") + "\n" + read("app.js") + "\n" + read("maintenance.js") + "\nthis.T = { S, B, batterySection, inverterSection, batteryPage, bmRefresh, bmOrder, L, setLang: n => { lang = n; }, say: t };", sandbox);
 const T = sandbox.T;
 const wait = () => new Promise(resolve => setImmediate(resolve));
 
@@ -100,6 +100,23 @@ for (let language = 0; language < 8; language += 1) {
   view = await show({ ...base, campaign: campaign("return_cable", "done") });
   check(`campaign cable ${language}`, buttons(view).includes(say("bc_finish")));
   check(`no raw key shows ${language}`, !/\b(bm|bmn|bc)_[a-z_]+\b/.test(view.textContent), view.textContent.match(/\b(bm|bmn|bc)_[a-z_]+\b/)?.[0]);
+}
+
+// the Readings page tells everything the node read, and nothing the equipment did not say
+const inverter = { device: "inv", kind: "inverter", mode: "line", warnings: [], serial: "INV-0001", firmware: "VERFW:00123", bus_v: 395, ratings: { output_priority: "sbu", max_charge_a: 60 },
+  defaults: { battery_type: "agm" }, options_on: ["buzzer"], bms: { connected: true, stop_charge: true }, units: [{ unit: 0, serial: "U1", mode: "line", out_w: 500, load_percent: 10, battery_v: 52, fault_code: "00" }] };
+const stack = { device: "bat", kind: "battery", modules: 1, modules_absent: 1, charge_mos: 0, discharge_mos: 1, cell_min_v: 3.3, cell_max_v: 3.31,
+  stack: [{ n: 1, present: true, cells_v: [3.3, 3.31], cell_count: 16, max_charge_a: 25, console_baud: 115200, soh_counts: [0, 3], cells_balancing: [1] }, { n: 2, present: false, absent: true }] };
+const port = { port: 2, kind: "pylontech", state: "reporting" };
+T.S.cfg = { ports: [] };
+for (let language = 0; language < 8; language += 1) {
+  T.setLang(language);
+  const say = key => T.say(key);
+  const inv = T.inverterSection(port, inverter).textContent;
+  check(`inverter details ${language}`, ["INV-0001", "VERFW:00123", say("rt_output_priority_sbu"), say("sxx_opt_buzzer"), say("sxx_defaults"), say("sxx_stop_charge"), "U1"].every(word => inv.includes(word)), inv);
+  check(`an inverter that said no more has no section ${language}`, !T.inverterSection(port, { device: "inv", mode: "line", warnings: [] }).textContent.includes(say("rv_unitData")));
+  const bat = T.batterySection(port, stack).textContent;
+  check(`battery details ${language}`, [say("rv_modulesSilent"), say("bmsMos"), say("rv_cellCount"), say("rv_baud"), "115200", "2:3", say("rv_balancingCells")].every(word => bat.includes(word)), bat);
 }
 
 // an order carries the password once; it is then forgotten

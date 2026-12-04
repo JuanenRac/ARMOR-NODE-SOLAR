@@ -987,6 +987,11 @@ function moduleCard(x, limits, key, console_) {
     x.specification ? [t("rv_spec"), x.specification] : null, x.soft_version ? [t("firmware"), x.soft_version] : null, x.main_soft_version ? [t("rv_mainSoft"), x.main_soft_version] : null,
     x.boot_version ? [t("rv_boot"), x.boot_version] : null, x.comm_version ? [t("rv_comm"), x.comm_version] : null, x.board_version ? [t("rv_boardVersion"), x.board_version] : null,
     x.release_date ? [t("rv_released"), x.release_date] : null,
+    isNum(x.cell_count) ? [t("rv_cellCount"), x.cell_count] : null,
+    isNum(x.max_charge_a) || isNum(x.max_discharge_a) ? [t("rv_maxCurrent"), (isNum(x.max_charge_a) ? x.max_charge_a : "–") + " / " + (isNum(x.max_discharge_a) ? x.max_discharge_a : "–") + " A"] : null,
+    isNum(x.console_baud) ? [t("rv_baud"), x.console_baud] : null,
+    x.soh_counts && x.soh_counts.length ? [t("rv_sohCounts"), x.soh_counts.map((n, i) => (i + 1) + ":" + n).join(" · ")] : null,
+    x.cells_balancing && x.cells_balancing.length ? [t("rv_balancingCells"), x.cells_balancing.map(i => i + 1).join(", ")] : null,
     x.soh_abnormal && x.soh_abnormal.length ? [t("rv_soh"), x.soh_abnormal.map(i => i + 1).join(", ")] : null,
     x.last_event ? [t("rv_event"), [x.last_event.time, x.last_event.voltage_state, x.last_event.current_state, x.last_event.temperature_state, x.last_event.power_events, x.last_event.battery_events].filter(Boolean).join(" · ")] : null].filter(Boolean);
   const box = el("div", { class: "rv-module " + levelClass(health.level) + (fault ? " fault" : "") },
@@ -1043,10 +1048,36 @@ function batterySection(port, m) {
         chip(t("rv_cellRange"), num(m.cell_min_v, 3) + " – " + num(m.cell_max_v, 3) + " V"), chip("Δ mV", String(delta), deltaLevel(delta)),
         chip(t("rd_temp"), num(m.temperature_min_c, 1) + " – " + num(m.temperature_max_c, 1) + " °C"),
         m.capacity_ah === undefined || m.full_capacity_ah === undefined ? null : chip(t("rd_capacity"), aboutFull(m) + num(m.capacity_ah, 1) + " / " + num(m.full_capacity_ah, 1) + " Ah" + (m.energy_kwh === undefined ? "" : " · " + num(m.energy_kwh, 2) + " kWh")),
-        m.balancing ? chip(t("rv_balancing"), String(m.balancing)) : null)),
+        m.balancing ? chip(t("rv_balancing"), String(m.balancing)) : null,
+        isNum(m.charge_mos) ? chip(t("bmsMos"), m.charge_mos + " / " + (isNum(m.discharge_mos) ? m.discharge_mos : "–")) : null,
+        m.modules_absent ? chip(t("rv_modulesSilent"), String(m.modules_absent), 2) : null)),
     stackChips(m),
     el("div", { class: "rv-modules" }, (m.stack || []).map(x => moduleCard(x, limits, port.port + ":" + x.n, port.kind === "pylontech"))));
   return section;
+}
+
+// Everything else the inverter told: its identity, its settings and factory values, its options, the units of a parallel system and the battery as it hears it. Only what was said.
+function inverterDetails(key, m) {
+  const choice = (name, v) => (["battery_type", "input_range", "output_priority", "charger_priority"].includes(name) ? t("rt_" + name + "_" + v) : v + " " + (name.endsWith("_va") ? "VA" : name.endsWith("_w") ? "W" : name.endsWith("_hz") ? "Hz" : name.endsWith("_a") ? "A" : "V"));
+  const ratings = r => Object.keys(r || {}).map(name => [t("rt_" + name), choice(name, r[name])]);
+  const said = (label, v, unit) => (isNum(v) ? [t(label), v + " " + unit] : null);
+  const list = (label, items, unit) => (items && items.length ? [t(label), items.join(", ") + unit] : null);
+  const bms = m.bms, yes = v => (v === undefined ? null : t(v ? "sxx_yes" : "sxx_no"));
+  const identity = [m.serial ? [t("rv_serial"), m.serial] : null, m.firmware ? [t("firmware"), m.firmware] : null, said("solarBus", m.bus_v, "V"),
+    isNum(m.pv2_w) ? [t("rv_pv2"), watts(m.pv2_w) + " · " + num(m.pv2_v, 1) + " V · " + num(m.pv2_a, 1) + " A"] : null,
+    isNum(m.total_out_w) ? [t("rv_systemTotal"), watts(m.total_out_w) + " · " + m.total_out_va + " VA · " + m.total_load_percent + " % · " + m.total_charging_a + " A"] : null,
+    ...(m.units || []).map(u => [t("rv_unitN") + " " + (u.unit + 1), [u.serial, t("sm_" + u.mode), watts(u.out_w), u.load_percent + " %", num(u.battery_v, 1) + " V", u.fault_code && u.fault_code !== "00" ? "!" + u.fault_code : ""].filter(Boolean).join(" · ")])];
+  const options = [m.options_on && m.options_on.length ? [t("rv_optionsOn"), m.options_on.map(o => t("sxx_opt_" + o)).join(", ")] : null,
+    m.options_off && m.options_off.length ? [t("rv_optionsOff"), m.options_off.map(o => t("sxx_opt_" + o)).join(", ")] : null,
+    list("sxx_currents", m.charge_current_options_a, " A"), list("sxx_ac_currents", m.ac_charge_current_options_a, " A")];
+  const heard = !bms ? [] : !bms.connected ? [[t("sxx_bms_title"), t("sxx_bms_none")]] : [said("rd_stackSoc", bms.soc_percent, "%"),
+    ...["force_charge", "stop_charge", "stop_discharge"].map(k => (yes(bms[k]) ? [t("sxx_" + k), yes(bms[k])] : null)),
+    said("sxx_charge_voltage", bms.bulk_v, "V"), said("rt_battery_float_v", bms.float_v, "V"), said("sxx_discharge_voltage", bms.cutoff_v, "V"), said("sxx_charge_current", bms.max_charge_a, "A"), said("sxx_discharge_current", bms.max_discharge_a, "A")];
+  const groups = [[null, [...identity, ...ratings(m.ratings), ...options]], ["sxx_defaults", ratings(m.defaults)], ["sxx_bms_title", heard]]
+    .map(([title, rows]) => [title, rows.filter(Boolean)]).filter(([, rows]) => rows.length);
+  if (!groups.length) return null;
+  return el("details", { open: !!S.open[key], ontoggle: e => { S.open[key] = e.target.open; } }, el("summary", {}, t("rv_unitData")),
+    groups.map(([title, rows]) => el("div", {}, title ? el("h3", {}, t(title)) : null, kv(rows))));
 }
 
 function inverterSection(port, m) {
@@ -1064,7 +1095,8 @@ function inverterSection(port, m) {
       tile("°", t("rd_temp"), Math.round(m.heatsink_c) + " °C", "")),
     counterChips(m),
     m.warnings_known === false ? el("p", { class: "muted" }, t("rd_warnings") + ": —") : warnings.length
-      ? el("ul", { class: "rv-problems" }, warnings.map(w => el("li", { class: fault ? "bad" : "warn" }, w))) : el("p", { class: "muted" }, t("rd_warnings") + ": " + t("rd_none")));
+      ? el("ul", { class: "rv-problems" }, warnings.map(w => el("li", { class: fault ? "bad" : "warn" }, w))) : el("p", { class: "muted" }, t("rd_warnings") + ": " + t("rd_none")),
+    inverterDetails(port.port + ":" + m.device, m));
   return fault ? blink(section) : section;
 }
 
