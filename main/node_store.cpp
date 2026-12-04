@@ -36,7 +36,7 @@ constexpr char kSnapshotKey[] = "config_snap";   // the copy of the settings mad
 constexpr unsigned kHashIterations = 10000;
 
 std::mutex g_lock;
-config::Settings g_settings;
+config::Settings& g_settings = *new config::Settings();   // in the heap, so in the external RAM where there is one (never used by DMA or an interrupt)
 bool g_stored = false;
 auth::UserStore g_users;
 std::string g_setup_code;

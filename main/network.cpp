@@ -47,7 +47,7 @@ linkwatch::SignalSettings signal_settings(const S&, long) { return {}; }
 std::mutex g_lock;
 Status g_status;
 netplan::Plan g_plan;
-config::Settings g_settings;
+config::Settings& g_settings = *new config::Settings();   // in the heap, so in the external RAM where there is one (never used by DMA or an interrupt)
 esp_netif_t* g_ip_netif = nullptr;   // the interface that holds the node's address
 #if defined(ARMOR_BOARD_S3_ETH)
 esp_eth_handle_t g_eth = nullptr;

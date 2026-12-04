@@ -15,7 +15,7 @@ extern "C" {
 namespace armor::logbuf {
 namespace {
 constexpr std::size_t kSize = 8192;
-char g_ring[kSize];
+char* const g_ring = new char[kSize]();   // in the heap, so in the external RAM where there is one; written by tasks only, never by an interrupt or with the flash busy
 std::uint32_t g_total = 0;   // bytes ever written; the byte at position p is g_ring[p % kSize]
 portMUX_TYPE g_spin = portMUX_INITIALIZER_UNLOCKED;
 vprintf_like_t g_previous = nullptr;
