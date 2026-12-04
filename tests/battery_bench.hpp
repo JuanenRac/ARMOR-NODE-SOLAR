@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR - a simulated Pylontech battery console for the tests: a stand-in that answers the way the real console's logs show (the echo of the line, "@", the text, "Command completed
 // successfully", "$$", the prompt), including the two modes (`pylon>` and, after `login`, `pylon_debug>`), "Invalid command or fail to excute.", "Unknown command" and the bootloader's
-// XMODEM-1K handshake. NOTHING in the tests has been tried on a real battery: this is the bench the operations are checked against until the owner tries them on a spare one.
+// banner (it has no transfer receiver: no firmware is ever sent). NOTHING in the tests has been tried on a real battery: this is the bench the operations are checked against until the owner tries them on a spare one.
 // The service password used here is a dummy value made up for the tests.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #pragma once
@@ -12,7 +12,6 @@
 
 #include "../core/battery_info.hpp"
 #include "../core/battery_runner.hpp"
-#include "../core/xmodem.hpp"
 
 namespace bench {
 
@@ -75,14 +74,8 @@ class Battery {
   // What the battery says, taken once.
   std::vector<std::uint8_t> take() { std::vector<std::uint8_t> out(out_.begin(), out_.end()); out_.clear(); return out; }
 
-  // The bootloader asks for CRC mode now and then.
-  void tick(std::uint64_t now_ms) {
-    if (!in_bootloader || now_ms - last_c_ms_ < 1000) return;
-    last_c_ms_ = now_ms;
-    if (stuck && buffer_.empty() && expected_block_ == 1) out_ += crlf("BootLoader soft  version: V1.4\nUpdata is ready!\nProgram start!\n");
-    if (never_ask_crc) return;
-    out_ += ask_checksum_mode ? static_cast<char>(armor::solar::xmodem::kNak) : 'C';
-  }
+  void tick(std::uint64_t) {}
+  int boot_bytes = 0;   // what arrived while in the bootloader: it must stay 0
 
  private:
   static std::string crlf(const std::string& s) { std::string o; for (char c : s) { if (c == '\n') o += "\r\n"; else o += c; } return o; }
@@ -181,52 +174,7 @@ class Battery {
     invalid(echo);
   }
 
-  // XMODEM-1K receiver
-  void boot_byte(std::uint8_t b) {
-    using namespace armor::solar::xmodem;
-    if (buffer_.empty()) {
-      if (b == kEot) {
-        if (!eot_nak_sent_) { eot_nak_sent_ = true; out_ += static_cast<char>(kNak); }
-        else finish_transfer();
-        return;
-      }
-      if (b != kStx) return;
-    }
-    buffer_.push_back(b);
-    if (buffer_.size() < kBlock + 5) return;
-    const std::vector<std::uint8_t> p = buffer_;
-    buffer_.clear();
-    ++packet_number_seen_;
-    if (cancel_at_packet > 0 && packet_number_seen_ == cancel_at_packet) { out_ += static_cast<char>(kCan); out_ += static_cast<char>(kCan); return; }
-    const bool header_ok = p[1] == expected_block_ && p[2] == static_cast<std::uint8_t>(~expected_block_);
-    const std::uint16_t crc = static_cast<std::uint16_t>((p[kBlock + 3] << 8) | p[kBlock + 4]);
-    const bool crc_ok = crc == crc16(p.data() + 3, kBlock);
-    if (nak_first_packets > 0) { --nak_first_packets; ++packets_rejected; out_ += static_cast<char>(kNak); return; }
-    if (!header_ok || !crc_ok) { ++packets_rejected; out_ += static_cast<char>(kNak); return; }
-    received_image.insert(received_image.end(), p.begin() + 3, p.begin() + 3 + kBlock);
-    expected_block_ = static_cast<std::uint8_t>(expected_block_ + 1);
-    ++packets_accepted;
-    out_ += static_cast<char>(kAck);
-  }
-  void finish_transfer() {
-    using namespace armor::solar::xmodem;
-    out_ += static_cast<char>(kAck);
-    if (refuse_transfers > 0) {
-      --refuse_transfers;
-      stuck = true; debug_mode = false; expected_block_ = 1; eot_nak_sent_ = false; packet_number_seen_ = 0; received_image.clear();
-      out_ += crlf("Updata error!\nPlease updata again!\nSystem will be restart!\nBootLoader soft  version: V1.4\nUpdata is ready!\nProgram start!\n");
-      return;
-    }
-    stuck = false;
-    in_bootloader = false;
-    if (bad_end) { out_ += crlf("Updata error last time\nPlease updata again\n"); return; }
-    out_ += crlf("Updata OK!\nSystem will be started by BMS after 1 sec!\n\npylon>");
-    debug_mode = false;
-    serial.clear();   // the update leaves the serial number to be written again
-    // the new version, from the image header
-    if (received_image.size() > 0x401) soft = "V" + std::to_string(received_image[0x401]) + "." + std::to_string(received_image[0x400]);
-    eot_nak_sent_ = false; packet_number_seen_ = 0;
-  }
+  void boot_byte(std::uint8_t) { ++boot_bytes; }
 
   std::string line_, out_;
   std::vector<std::uint8_t> buffer_;

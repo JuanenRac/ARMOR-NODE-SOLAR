@@ -1,5 +1,7 @@
 # Trying the battery operations on a real battery
 
+> **Do not run the firmware update stage.** Sending firmware is blocked in the node. The statement that a battery would go back to its earlier firmware after a failed transfer has no evidence behind it.
+
 Everything that writes to a Pylontech battery has been tested only against a simulated console. This is the order to try it on a **spare battery that can be lost**, from the least risky to the most,
 with what to expect and what to keep. Do not go on to a stage until the one before gave exactly the expected result. Stop at the first surprise: a refusal that makes no sense, a read-back that
 differs, a transcript with a line you did not expect.

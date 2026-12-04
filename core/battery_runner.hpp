@@ -8,17 +8,18 @@
 // The result is one of: ok; rejected (nothing was sent: the plan was refused before); failed (a step failed before anything was written, or what was read back differs); partial (a sequence
 // that writes stopped midway - the state of the battery is whatever the transcript shows); retry (the battery did not answer before anything was written: asking again is safe).
 //
+// NO FIRMWARE IS EVER SENT TO A BATTERY. A plan that carries an image, an `updata` step or the word `updata` in any line is rejected before the first byte, and the transfer code is not in
+// this program. No setting changes this: the transfer protocol does not match what the maker's tool does, and a wrong one can leave a battery in its bootloader.
+//
 // An operation that is atomic (EEPROM, serial number, firmware) is never cancelled once it has started to write; the others may be cancelled between two steps.
 // Nothing here has run against a real battery.
 #pragma once
 #include <cstddef>
 #include <cstdint>
-#include <memory>
 #include <string>
 #include <vector>
 
 #include "battery_ops.hpp"
-#include "xmodem.hpp"
 
 namespace armor::solar::battery {
 
@@ -56,16 +57,29 @@ class Runner {
  public:
   static constexpr std::size_t kMaxAnswer = 12'288, kMaxTranscript = 6'000, kMaxSnapshot = 2'400;
 
-  Runner(const Plan& plan, std::string secret, const std::vector<std::uint8_t>* image = nullptr) : plan_(plan), secret_(std::move(secret)), image_(image) {
+  Runner(const Plan& plan, std::string secret, const std::vector<std::uint8_t>* image = nullptr) : plan_(plan), secret_(std::move(secret)) {
+    static_cast<void>(image);   // an image is never read: nothing of it can be sent
     result_.steps_total = plan.steps.size();
   }
 
   void start(std::uint64_t now_ms) {
     state_ = State::kNext;
     settle_until_ms_ = now_ms;
-    if (plan_.uses_image && (image_ == nullptr || image_->size() != plan_.image_size || crc32(image_->data(), image_->size()) != plan_.image_crc32)) finish_rejected(refusal::kImageMissing);
+    if (sends_firmware(plan_)) finish_rejected(refusal::kDisabled);
     else if (plan_.steps.empty()) finish_rejected(refusal::kUnknownOp);
     else if (needs_password() && secret_.empty()) finish_rejected(refusal::kNoPassword);
+  }
+
+  // Whether the plan would put a firmware update on the wire.
+  static bool sends_firmware(const Plan& plan) {
+    if (plan.uses_image) return true;
+    for (const Step& s : plan.steps) {
+      if (s.kind == StepKind::kUpdata) return true;
+      std::string line = s.send;
+      for (char& c : line) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+      if (!s.secret_in_send && line.find("updata") != std::string::npos) return true;
+    }
+    return false;
   }
 
   bool finished() const { return state_ == State::kDone; }
@@ -87,34 +101,12 @@ class Runner {
       case State::kWaitReply:
         if (now_ms - step_started_ms_ > step().timeout_ms) { if (step().no_reply_ok) step_ok(now_ms); else fail("timeout"); }
         return {};
-      case State::kUpdWaitProgram:
-        if (now_ms - step_started_ms_ > (step().no_command ? 90'000u : 15'000u)) fail("firmware:bootloader_not_ready");
-        return {};
-      case State::kUpdXfer: {
-        std::vector<std::uint8_t> out = sender_->next_tx(now_ms);
-        result_.packets_sent = sender_->sent();
-        if (sender_->failed()) fail(std::string("firmware:") + sender_->error());
-        else if (sender_->done()) { state_ = State::kUpdWaitEnd; step_started_ms_ = now_ms; check_update_text(now_ms); }
-        return out;
-      }
-      case State::kUpdWaitEnd:
-        if (now_ms - step_started_ms_ > xmodem::kFinishWaitMs) fail("firmware:no_end_flag");
-        return {};
       default: return {};
     }
   }
 
   void on_rx(const std::uint8_t* data, std::size_t length, std::uint64_t now_ms) {
     if (state_ == State::kDone || length == 0) return;
-    if (state_ == State::kUpdXfer && sender_) {
-      sender_->on_rx(data, length, now_ms);
-      result_.packets_sent = sender_->sent();
-      for (std::size_t i = 0; i < length; ++i) if (data[i] >= 0x20 && data[i] < 0x7F) append_rx(static_cast<char>(data[i]));
-      if (has_update_error()) { fail("firmware:battery_reported_error"); return; }
-      if (sender_->failed()) fail(std::string("firmware:") + sender_->error());
-      else if (sender_->done()) { state_ = State::kUpdWaitEnd; step_started_ms_ = now_ms; check_update_text(now_ms); }
-      return;
-    }
     for (std::size_t i = 0; i < length; ++i) append_rx(static_cast<char>(data[i]));
     if (state_ == State::kWaitReply && step().phase == kPhasePreflight && bootloader_text(rx_)) seen_bootloader_ = true;
     switch (state_) {
@@ -125,32 +117,12 @@ class Runner {
         }
         check_reply(now_ms);
         break;
-      case State::kUpdWaitProgram:
-        // A resumed update starts in a bootloader that may still be saying why the last try failed: only what follows the next "Program start" counts.
-        if (step().no_command) { const std::size_t at = rx_.rfind("Program start"); if (at == std::string::npos) break; rx_.erase(0, at); }
-        if (has_update_error()) { fail("firmware:battery_reported_error"); break; }
-        if (contains(rx_, "Program start")) {
-          note("< bootloader ready");
-          sender_ = std::make_unique<xmodem::Sender>(*image_);
-          sender_->begin(now_ms);
-          result_.packets_total = sender_->total();
-          // 'C' may have come with the banner
-          state_ = State::kUpdXfer;
-          const std::size_t line_end = rx_.find(static_cast<char>(10), rx_.find("Program start"));
-          if (line_end != std::string::npos) {
-            const std::size_t k = rx_.find('C', line_end);
-            if (k != std::string::npos) { const std::uint8_t c = 'C'; sender_->on_rx(&c, 1, now_ms); }
-          }
-          step_started_ms_ = now_ms;
-        }
-        break;
-      case State::kUpdWaitEnd: check_update_text(now_ms); break;
       default: break;
     }
   }
 
  private:
-  enum class State { kNext, kWaitReply, kSettle, kUpdWaitProgram, kUpdXfer, kUpdWaitEnd, kDone };
+  enum class State { kNext, kWaitReply, kSettle, kDone };
 
   static bool contains(const std::string& text, const char* needle) { return text.find(needle) != std::string::npos; }
   bool needs_password() const {
@@ -174,13 +146,6 @@ class Runner {
     if (!carry_.empty() && !s.send.empty()) carry_.clear();
     rx_ = (s.listen ? carry_ : std::string());
     carry_.clear();
-    if (s.kind == StepKind::kUpdata) {
-      result_.wrote = true;
-      state_ = State::kUpdWaitProgram;
-      if (s.no_command) { note("> (waiting for the bootloader)"); return {}; }
-      note("> updata");
-      return {'u', 'p', 'd', 'a', 't', 'a', '\r'};
-    }
     if (s.listen) {
       state_ = State::kWaitReply;
       note("> (waiting for the battery)");
@@ -241,20 +206,6 @@ class Runner {
     state_ = s.settle_ms > 0 ? State::kSettle : State::kNext;
   }
 
-  bool has_update_error() const { return contains(rx_, "Updata error") || contains(rx_, "Please updata again") || contains(rx_, "Update Error"); }
-
-  void check_update_text(std::uint64_t now_ms) {
-    if (has_update_error()) { fail("firmware:battery_reported_error"); return; }
-    const std::size_t ok = rx_.find("Updata OK");
-    if (ok != std::string::npos) {
-      note("< Updata OK");
-      carry_ = rx_.substr(ok + 9);
-      captures_.push_back({"updata", step().phase, "Updata OK"});
-      step_ok(now_ms);
-      sender_.reset();
-    }
-  }
-
   void snapshots() {
     std::string before, after;
     for (const Capture& c : captures_) {
@@ -304,7 +255,6 @@ class Runner {
 
   const Plan& plan_;
   std::string secret_;
-  const std::vector<std::uint8_t>* image_;
   State state_ = State::kNext;
   std::size_t index_ = 0;
   std::uint64_t step_started_ms_ = 0, settle_until_ms_ = 0;
@@ -313,7 +263,6 @@ class Runner {
   RunResult result_;
   bool cancel_requested_ = false;
   bool seen_bootloader_ = false;
-  std::unique_ptr<xmodem::Sender> sender_;
 };
 
 }  // namespace armor::solar::battery

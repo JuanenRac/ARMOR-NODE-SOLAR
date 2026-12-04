@@ -109,14 +109,14 @@
         },
         {
           "desc": {
-            "en": "battery_ops, battery_runner, battery_stage, battery_panel, xmodem: battery writes",
-            "es": "battery_ops, _runner, _stage, _panel, xmodem: las escrituras a una batería",
-            "de": "battery_ops, _runner, _stage, _panel, xmodem: Schreiben auf eine Batterie",
+            "en": "battery_ops, battery_runner, battery_stage, battery_panel: battery writes",
+            "es": "battery_ops, _runner, _stage, _panel: las escrituras a una batería",
+            "de": "battery_ops, _runner, _stage, _panel: Schreiben auf eine Batterie",
             "fr": "battery_ops, _runner, _stage, _panel, xmodem : écritures vers une batterie",
-            "it": "battery_ops, _runner, _stage, _panel, xmodem: le scritture su una batteria",
-            "ja": "battery_ops、_runner、_stage、_panel、xmodem：バッテリーへの書き込み",
-            "zh": "battery_ops、_runner、_stage、_panel、xmodem：对电池的写入",
-            "pt": "battery_ops, _runner, _stage, _panel, xmodem: as escritas numa bateria"
+            "it": "battery_ops, _runner, _stage, _panel: le scritture su una batteria",
+            "ja": "battery_ops、_runner、_stage、_panel：バッテリーへの書き込み",
+            "zh": "battery_ops、_runner、_stage、_panel：对电池的写入",
+            "pt": "battery_ops, _runner, _stage, _panel: as escritas numa bateria"
           }
         },
         {
