@@ -54,6 +54,12 @@ hid_host_device_handle_t g_handle = nullptr;
 std::uint16_t g_want_vid = 0, g_want_pid = 0;
 bool g_started = false, g_failed = false;
 std::mutex g_send_lock;   // a SET_REPORT is under way: the device is not closed meanwhile
+std::atomic<hid_host_device_handle_t> g_close_later{nullptr};   // a device that went away while a write held g_send_lock: the write closes it when it is done
+
+// Closes the device an unplug left for the write that was under way. The caller holds g_send_lock.
+void close_pending() {
+  if (hid_host_device_handle_t device = g_close_later.exchange(nullptr)) hid_host_device_close(device);
+}
 void serial_task(void*);   // the serial converters (below)
 
 // ---- a device that cannot be enumerated ---------------------------------------------------------------------------------------
@@ -201,8 +207,10 @@ void interface_event(hid_host_device_handle_t device, const hid_host_interface_e
       std::lock_guard<std::mutex> guard(g_lock);
       if (device == g_handle) { g_handle = nullptr; g_link.disconnected(); }
     }
-    std::lock_guard<std::mutex> sending(g_send_lock);
-    hid_host_device_close(device);
+    // A write waits, holding g_send_lock, for the end of its SET_REPORT, and this very task is the one that delivers that end: waiting here for the lock would stop both until the time limit
+    // of the control transfer. When a write is under way the close is left to it.
+    if (g_send_lock.try_lock()) { hid_host_device_close(device); close_pending(); g_send_lock.unlock(); }
+    else g_close_later.store(device);
   } else if (event == HID_HOST_INTERFACE_EVENT_TRANSFER_ERROR) {
     std::lock_guard<std::mutex> guard(g_lock);
     g_link.on_receive_error();
@@ -378,6 +386,7 @@ class UsbPort : public ports::Port {
   }
   bool write(const std::uint8_t* data, std::size_t length) override {
     std::lock_guard<std::mutex> sending(g_send_lock);
+    close_pending();
     if (g_serial != nullptr) return g_serial->tx_blocking(const_cast<std::uint8_t*>(data), length, 1000) == ESP_OK;   // a serial converter: the bytes go as they are
     hid_host_device_handle_t device = nullptr;
     usbhid::Link cut;   // the reports are made outside the lock: a SET_REPORT waits for the device, and the input reports need the lock meanwhile
@@ -393,6 +402,7 @@ class UsbPort : public ports::Port {
       std::copy(report, report + size, copy);
       return hid_class_request_set_report(device, HID_REPORT_TYPE_OUTPUT, 0, copy, size) == ESP_OK;
     });
+    close_pending();   // the device was unplugged during the write: it is closed now that nothing waits for it
     std::lock_guard<std::mutex> guard(g_lock);
     g_link.counters.reports_out += cut.counters.reports_out;
     g_link.counters.bytes_out += cut.counters.bytes_out;
