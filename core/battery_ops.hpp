@@ -342,6 +342,10 @@ inline std::string expert_line(std::string_view text, ExpertMode mode = ExpertMo
     out += c;
   }
   if (out.empty() || out.size() > 48) return "";
+  // the word that starts a firmware update is refused anywhere in a line, in every mode
+  std::string lower = out;
+  for (char& c : lower) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+  if (lower.find("updata") != std::string::npos) return "";
   const std::size_t space = out.find(' ');
   std::string first = out.substr(0, space);
   for (char& c : first) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');

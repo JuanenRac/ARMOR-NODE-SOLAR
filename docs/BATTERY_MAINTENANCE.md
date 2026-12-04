@@ -1,5 +1,7 @@
 # Writing to Pylontech batteries
 
+> **Firmware updates are blocked.** The node never sends `updata` or any firmware data to a battery, and no setting changes that. What this document says below about the transfer describes a design that was removed: it did not match what the maker's tool does. Only loading and checking an image remains, as preparation.
+
 The node can do, through the console of a Pylontech battery, most of what the maker's own tool (BatteryView) does: set its clock, clear its counters, restart it, write its capacity, change its
 limits and protections, switch its outputs, write its serial number, erase its external memory and send it new firmware. It is **off** unless the owner turns it on, in three independent places, and
 every operation is a *typed* one: there is no free command, except the expert console, which has a block list.

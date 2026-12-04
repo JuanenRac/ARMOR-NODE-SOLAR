@@ -70,105 +70,6 @@ static void run_plan(const Plan& plan, bench::Battery& b, RunResult& out, const 
   CHECK(result_lacks_secret(out, runner.captures()));
 }
 
-// ---- XMODEM ----------------------------------------------------------------------------------------------------------------------------------
-
-static void test_xmodem() {
-  using namespace xmodem;
-  const std::string digits = "123456789";
-  CHECK(crc16(reinterpret_cast<const std::uint8_t*>(digits.data()), digits.size()) == 0x31C3);   // the CRC-16/XMODEM check value
-  std::vector<std::uint8_t> image(2500);
-  for (std::size_t i = 0; i < image.size(); ++i) image[i] = static_cast<std::uint8_t>(i);
-  CHECK(packet_count(image.size()) == 3 && packet_count(1024) == 1 && packet_count(1025) == 2);
-  const std::vector<std::uint8_t> p3 = packet(image, 2);
-  CHECK(p3.size() == 1029 && p3[0] == kStx && p3[1] == 3 && p3[2] == 0xFC);
-  CHECK(p3[3 + 2500 - 2048 - 1] == image[2499] && p3[3 + 2500 - 2048] == kPad && p3[3 + 1023] == kPad);   // the last block is padded with 0x1A
-  CHECK((static_cast<unsigned>(p3[1027]) << 8 | p3[1028]) == crc16(p3.data() + 3, 1024));
-  // the block number wraps past 255
-  std::vector<std::uint8_t> big(kBlock * 260, 1);
-  CHECK(packet(big, 254)[1] == 255 && packet(big, 255)[1] == 0 && packet(big, 256)[1] == 1);
-
-  // a receiver that accepts everything
-  Sender s(image);
-  s.begin(0);
-  CHECK(s.next_tx(10).empty() && !s.committed());
-  const std::uint8_t c = 'C';
-  s.on_rx(&c, 1, 20);
-  std::uint64_t now = 20;
-  std::size_t packets = 0, eots = 0;
-  for (int guard = 0; guard < 20 && !s.done() && !s.failed(); ++guard) {
-    const std::vector<std::uint8_t> out = s.next_tx(now);
-    if (out.size() == 1029) ++packets; else if (out.size() == 1 && out[0] == kEot) ++eots;
-    if (out.empty()) break;
-    const std::uint8_t ack = kAck;
-    s.on_rx(&ack, 1, now += 5);
-  }
-  CHECK(s.done() && packets == 3 && eots == 1 && s.committed() && s.sent() == 3);
-  // the receiver NAKs the EOT once, as the protocol allows
-  {
-    std::vector<std::uint8_t> small(100, 7);
-    Sender t(small);
-    t.begin(0);
-    t.on_rx(&c, 1, 1);
-    t.next_tx(2);
-    const std::uint8_t ack = kAck, nak = kNak;
-    t.on_rx(&ack, 1, 3);
-    CHECK(t.next_tx(4).size() == 1);
-    t.on_rx(&nak, 1, 5);
-    CHECK(t.next_tx(6).size() == 1 && !t.done());
-    t.on_rx(&ack, 1, 7);
-    CHECK(t.done() && t.resends() == 1);
-  }
-  // twenty resends are allowed, the twenty-first stops it
-  {
-    Sender t(image);
-    t.begin(0);
-    t.on_rx(&c, 1, 1);
-    t.next_tx(2);
-    const std::uint8_t nak = kNak;
-    int sent = 0;
-    for (int i = 0; i < 25 && !t.failed(); ++i) { t.on_rx(&nak, 1, 3 + i); if (!t.next_tx(3 + i).empty()) ++sent; }
-    CHECK(t.failed() && t.error() == "resends_used_up" && sent == 20);
-  }
-  // two CAN stop it; one does not
-  {
-    Sender t(image);
-    t.begin(0);
-    t.on_rx(&c, 1, 1);
-    t.next_tx(2);
-    const std::uint8_t can = kCan, ack = kAck;
-    t.on_rx(&can, 1, 3);
-    CHECK(!t.failed());
-    t.on_rx(&ack, 1, 4);
-    CHECK(!t.failed());
-    const std::uint8_t two[2] = {kCan, kCan};
-    t.on_rx(two, 2, 5);
-    CHECK(t.failed() && t.error() == "receiver_cancelled");
-  }
-  // silence: no 'C' in five seconds fails before anything is sent; a receiver that wants the checksum is refused
-  {
-    Sender t(image);
-    t.begin(0);
-    CHECK(t.next_tx(4000).empty() && !t.failed());
-    CHECK(t.next_tx(5100).empty() && t.failed() && t.error() == "no_crc_request" && !t.committed());
-    Sender u(image);
-    u.begin(0);
-    const std::uint8_t nak = kNak;
-    u.on_rx(&nak, 1, 1);
-    CHECK(u.failed() && u.error() == "checksum_mode_requested" && !u.committed());
-    Sender silent(image);
-    silent.begin(0);
-    silent.on_rx(&c, 1, 1);
-    silent.next_tx(2);
-    std::uint64_t at = 2;
-    int resent = 0;
-    while (!silent.failed() && at < 200000) { at += 2001; if (!silent.next_tx(at).empty()) ++resent; }
-    CHECK(silent.failed() && silent.error() == "receiver_silent" && resent == 20);
-    Sender none(std::vector<std::uint8_t>{});
-    none.begin(0);
-    CHECK(none.failed());
-  }
-}
-
 // ---- the identity, the chip and the image --------------------------------------------------------------------------------------------------------
 
 static void test_identity_and_chip() {
@@ -762,146 +663,39 @@ static void test_update_rules_from_the_real_logs() {
   CHECK(preconditions(Op::kFirmwareUpdate, f, J("{}")) == refusal::kSerialMismatch);   // the cable is on another battery
 }
 
-static void test_capacity_and_version_after_an_update() {
-  const std::vector<std::uint8_t> image = bench::make_image("US2000C", 3, 0);
-  bench::Battery b;
-  RunResult r;
-  run_plan(firmware_plan(b, image), b, r, &image);
-  CHECK(r.outcome == "ok" && b.soft == "V3.0" && b.serial == "PPTBH00000000001" && b.total_coul_mah == 74000);
-  CHECK(wrote_line(b, "totalcoul 74") && wrote_line(b, "ctrl mostest on") && wrote_line(b, "tbar PPTBH00000000001"));
-  bench::Battery zero;
-  zero.lose_capacity = true;
-  run_plan(firmware_plan(zero, image), zero, r, &image);
-  CHECK(r.outcome == "failed" && r.code == "verify:capacity_zero");
-  bench::Battery tbar;
-  tbar.fail_tbar = true;
-  run_plan(firmware_plan(tbar, image), tbar, r, &image);
-  CHECK(r.outcome == "partial" && r.code == "step_failed:barcode" && tbar.serial.empty());
-}
-
-static void test_a_battery_left_in_its_bootloader() {
-  const std::vector<std::uint8_t> image = bench::make_image("US2000C", 3, 0);
-  bench::Battery b;
-  b.refuse_transfers = 2;
-  const Plan first = firmware_plan(b, image);
-  const Identity before = identity_of(b);
-  RunResult r;
-  run_plan(first, b, r, &image);
-  CHECK(r.outcome == "partial" && r.code == "firmware:battery_reported_error" && b.stuck);
-  // an ordinary arm says what it is, and sends no image
-  const int packets = b.packets_accepted;
-  run_plan(preflight_plan(), b, r);
-  CHECK(r.outcome == "failed" && r.code == refusal::kBootloader && b.packets_accepted == packets);
-  // listening tells the bootloader apart from silence
-  run_plan(bootloader_listen_plan(), b, r);
-  CHECK(r.outcome == "ok");
-  bench::Battery silent;
-  silent.silent = true;
-  run_plan(bootloader_listen_plan(), silent, r);
-  CHECK(r.outcome != "ok");
-  // only the same image and the same serial number may be tried again
-  Request again = request(Op::kFirmwareUpdate, "{\"image_size\":200000,\"image_crc32\":" + std::to_string(first.image_crc32) + ",\"image_version\":\"3.0\",\"clear_eeprom\":true}", before);
-  again.resume = true;
-  Plan resume;
-  std::string why;
-  CHECK(build_plan(again, resume, why));
-  CHECK(resume.canonical.find("clear_eeprom") == std::string::npos);        // a resumed try never erases the external memory
-  FailedUpdate failed{true, before, first.image_size, first.image_crc32, 0};
-  CHECK(resume_check(failed, resume, before.serial) == refusal::kNone);
-  CHECK(resume_check(failed, resume, "PPTBH00000000002") == refusal::kSerialMismatch);
-  CHECK(resume_check(FailedUpdate{}, resume, before.serial) == refusal::kNothingToResume);
-  FailedUpdate other = failed; other.image_crc32 ^= 1;
-  CHECK(resume_check(other, resume, before.serial) == refusal::kImageMismatch);
-  FailedUpdate tired = failed; tired.resumes = kMaxResumes;
-  CHECK(resume_check(tired, resume, before.serial) == refusal::kLocked);
-  // the second try is refused again, the third is taken
-  run_plan(resume, b, r, &image);
-  CHECK(r.outcome == "partial" && b.stuck);
-  run_plan(resume, b, r, &image);
-  CHECK(r.outcome == "ok" && !b.stuck && b.soft == "V3.0" && b.serial == before.serial);
-  CHECK(!wrote_line(b, "eepe 0"));
-}
-
+// No firmware ever leaves: the plan can be prepared and checked, and the runner refuses it before the first byte.
 static void test_firmware() {
-  RunResult r;
   const std::vector<std::uint8_t> image = bench::make_image("US2000C", 2, 4);
-  bench::Battery b;                                                                               // an older-chip US3000C
+  bench::Battery b;
   Plan plan = firmware_plan(b, image);
-  CHECK(!plan.steps.empty() && plan.uses_image && plan.atomic && plan.image_size == image.size());
-  CHECK(check_firmware_request(plan, image, identity_of(b)).empty() || check_firmware_request(plan, image, identity_of(b)) == refusal::kNone);
-  run_plan(plan, b, r, &image);
-  CHECK(r.outcome == "ok");
-  CHECK(r.packets_total == xmodem::packet_count(image.size()) && r.packets_sent == r.packets_total);
-  CHECK(b.packets_accepted == static_cast<int>(r.packets_total) && b.received_image.size() >= image.size());
-  CHECK(std::equal(image.begin(), image.end(), b.received_image.begin()));                       // what arrived is what was sent
-  for (std::size_t i = image.size(); i < b.received_image.size(); ++i) CHECK(b.received_image[i] == xmodem::kPad);
-  CHECK(b.soft == "V2.4" && b.serial == "PPTBH00000000001");                                      // the serial number was written back after the update
-  CHECK(wrote_line(b, "updata") && wrote_line(b, "tbar PPTBH00000000001") && !wrote_line(b, "eepe 0"));
-  // with the erase of the external memory afterwards
-  bench::Battery b2;
-  run_plan(firmware_plan(b2, image, true), b2, r, &image);
-  CHECK(r.outcome == "ok" && wrote_line(b2, "eepe 0") && b2.serial == "PPTBH00000000001");
-  // the receiver asks for some packets again
-  bench::Battery nak;
-  nak.nak_first_packets = 3;
-  run_plan(plan, nak, r, &image);
-  CHECK(r.outcome == "ok" && nak.packets_rejected == 3);
-  // too many NAKs: it stops, and says the sequence is partial (the battery stays in its bootloader)
-  bench::Battery stubborn;
-  stubborn.nak_first_packets = 100;
-  run_plan(plan, stubborn, r, &image);
-  CHECK(r.outcome == "partial" && r.code == "firmware:resends_used_up" && stubborn.soft == "V3.0");
-  // the bootloader cancels
-  bench::Battery cancels;
-  cancels.cancel_at_packet = 5;
-  run_plan(plan, cancels, r, &image);
-  CHECK(r.outcome == "partial" && r.code == "firmware:receiver_cancelled");
-  // it never asks for the transfer: nothing was sent, and still it is partial because the battery went into its bootloader
-  bench::Battery quiet;
-  quiet.never_ask_crc = true;
-  run_plan(plan, quiet, r, &image);
-  CHECK(r.outcome == "partial" && r.code == "firmware:no_crc_request" && quiet.packets_accepted == 0);
-  bench::Battery sum;
-  sum.ask_checksum_mode = true;
-  run_plan(plan, sum, r, &image);
-  CHECK(r.outcome == "partial" && r.code == "firmware:checksum_mode_requested" && sum.packets_accepted == 0);
-  // the battery reports an error at the end
-  bench::Battery bad;
-  bad.bad_end = true;
-  run_plan(plan, bad, r, &image);
-  CHECK(r.outcome == "partial" && r.code == "firmware:battery_reported_error");
-  // an atomic sequence: from the first line on, no cancel
-  Runner runner(plan, bench::kDummyPassword, &image);
-  bench::Battery c;
-  bench::drive(runner, c);
-  CHECK(runner.committed() && !runner.can_cancel());
-
-  // the gate: nothing is sent when the image does not fit the battery or is not the one the plan was made for
   const Identity id = identity_of(b);
-  CHECK(check_firmware_request(plan, image, id) == refusal::kNone);
-  std::vector<std::uint8_t> other = image; other[5000] ^= 1;
+  CHECK(plan.uses_image && Runner::sends_firmware(plan) && check_firmware_request(plan, image, id) == refusal::kNone);
+  Runner runner(plan, bench::kDummyPassword, &image);
+  runner.start(0);
+  CHECK(runner.finished() && runner.result().outcome == "rejected" && runner.result().code == refusal::kDisabled);
+  for (std::uint64_t now = 0; now < 700'000; now += 1'000) CHECK(runner.next_tx(now).empty());
+  const std::uint8_t asks[] = {'C', 0x15, 0x06};
+  runner.on_rx(asks, sizeof asks, 1);
+  CHECK(runner.next_tx(2).empty() && !runner.result().wrote && runner.result().packets_sent == 0);
+  CHECK(b.writes.empty() && b.boot_bytes == 0 && !b.in_bootloader);
+  // a hand-made line with the word, in any case, is refused too
+  for (const char* word : {"updata", "UpData", "updata rs", "x.updata"}) {
+    Plan hand;
+    Step s;
+    s.send = word;
+    hand.steps.push_back(s);
+    Runner by_hand(hand, bench::kDummyPassword);
+    by_hand.start(0);
+    CHECK(by_hand.finished() && by_hand.result().code == refusal::kDisabled && by_hand.next_tx(1).empty());
+    CHECK(expert_line(word, ExpertMode::kOff).empty());
+  }
+  // the checks of an image still tell what does not fit
+  std::vector<std::uint8_t> other = image;
+  other[5000] ^= 1;
   CHECK(check_firmware_request(plan, other, id) == refusal::kImageMissing);
-  std::vector<std::uint8_t> shorter(image.begin(), image.end() - 10);
-  CHECK(check_firmware_request(plan, shorter, id) == refusal::kImageMissing);
-  const std::vector<std::uint8_t> newer_image = bench::make_image("US2000C_NF4", 2, 4);
-  Plan wrong = firmware_plan(b, newer_image);
-  CHECK(check_firmware_request(wrong, newer_image, id) == refusal::kImageMismatch);              // the newer chip's image for an older chip
-  Runner refused(wrong, bench::kDummyPassword, nullptr);
-  refused.start(0);
-  CHECK(refused.finished() && refused.result().outcome == "rejected" && refused.result().code == refusal::kImageMissing);   // no image staged: nothing is sent
-  Identity unknown = id; unknown.board = "NF4.E2";
-  CHECK(why_not(Op::kFirmwareUpdate, "{\"image_size\":200000,\"image_crc32\":1,\"image_version\":\"2.4\"}", unknown) == refusal::kChipUnknown);
-  Identity noserial = id; noserial.serial.clear();
+  Identity noserial = id;
+  noserial.serial.clear();
   CHECK(why_not(Op::kFirmwareUpdate, "{\"image_size\":200000,\"image_crc32\":1,\"image_version\":\"2.4\"}", noserial) == refusal::kSerialUnreadable);
-  Identity us2kbpl = id; us2kbpl.model = "US2KBPL";
-  CHECK(why_not(Op::kFirmwareUpdate, "{\"image_size\":200000,\"image_crc32\":1,\"image_version\":\"2.4\"}", us2kbpl) == refusal::kUnsupportedModel);
-  CHECK(why_not(Op::kFirmwareUpdate, "{\"image_size\":10,\"image_crc32\":1,\"image_version\":\"2.4\"}", id) == refusal::kInvalidParams);
-  CHECK(why_not(Op::kFirmwareUpdate, "{\"image_size\":200000,\"image_version\":\"2.4\"}", id) == refusal::kInvalidParams);
-  // a block number that wraps: an image of more than 255 packets goes through
-  const std::vector<std::uint8_t> big = bench::make_image("US2000C", 2, 4, 300 * 1024);
-  bench::Battery bigbat;
-  run_plan(firmware_plan(bigbat, big), bigbat, r, &big);
-  CHECK(r.outcome == "ok" && bigbat.packets_accepted == 300);
 }
 
 static void test_the_catalog() {
@@ -1005,7 +799,6 @@ static void test_random_power_cuts_while_an_image_arrives() {
 }
 
 int main() {
-  test_xmodem();
   test_random_power_cuts_while_an_image_arrives();
   test_identity_and_chip();
   test_image_checks();
@@ -1023,8 +816,6 @@ int main() {
   test_the_rest_of_the_writes();
   test_firmware();
   test_update_rules_from_the_real_logs();
-  test_capacity_and_version_after_an_update();
-  test_a_battery_left_in_its_bootloader();
   test_the_catalog();
   test_the_shared_table();
   test_the_staged_image();

@@ -348,6 +348,7 @@ void arm_resume(const Context& ctx, const std::string& typed, const json::Value&
 bool node_about_to_restart() { return github_update::writing() || web::restart_imminent(); }
 
 void arm(const Context& ctx, bat::Op op, const json::Value& in) {
+  if (op == bat::Op::kFirmwareUpdate) { reject(ctx, bat::refusal::kDisabled); return; }   // no firmware is sent to a battery
   if (node_about_to_restart()) { reject(ctx, bat::refusal::kBusy); return; }
   const std::string typed = in.string_or("serial", "");
   const json::Value params = params_of(in);
@@ -426,6 +427,7 @@ void arm(const Context& ctx, bat::Op op, const json::Value& in) {
 // ---- execute: the token and the same operation ----------------------------------------------------------------------------------------------
 
 void execute(const Context& ctx, bat::Op op, const json::Value& in) {
+  if (op == bat::Op::kFirmwareUpdate) { reject(ctx, bat::refusal::kDisabled); return; }
   if (node_about_to_restart()) { reject(ctx, bat::refusal::kBusy); return; }
   const std::string typed = in.string_or("serial", ""), token = in.string_or("token", "");
   const json::Value params = params_of(in);
@@ -596,6 +598,7 @@ void lapse(PanelState& state, int port) {
 std::string arm_from_panel(const std::string& user, const std::string& session, int port, const std::string& op_name, const json::Value& given, const std::string& serial, bool campaign) {
   bat::Op op = bat::Op::kPreflight;
   if (!bat::op_from_name(op_name, op)) return bat::refusal::kUnknownOp;
+  if (op == bat::Op::kFirmwareUpdate) return bat::refusal::kDisabled;
   if (port < 1 || port > bat::Guard::kPorts) return "invalid_request";
   json::Value params;
   params.type = json::Type::kObject;

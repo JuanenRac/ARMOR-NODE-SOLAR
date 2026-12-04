@@ -85,22 +85,11 @@ static void test_a_plan_that_is_refused_sends_nothing() {
   firmware.uses_image = true;
   firmware.image_size = 100;
   firmware.steps.push_back(send_step("info", "info"));
-  Runner no_image(firmware, kSecret, nullptr);
-  no_image.start(0);
-  CHECK(no_image.finished() && no_image.result().code == refusal::kImageMissing);
-  const std::vector<std::uint8_t> wrong(99, 1);
-  Runner wrong_size(firmware, kSecret, &wrong);
-  wrong_size.start(0);
-  CHECK(wrong_size.finished() && wrong_size.result().code == refusal::kImageMissing);
-  std::vector<std::uint8_t> right(100, 1);
-  firmware.image_crc32 = 12345;   // the right size and the wrong checksum
-  Runner wrong_sum(firmware, kSecret, &right);
-  wrong_sum.start(0);
-  CHECK(wrong_sum.finished() && wrong_sum.result().code == refusal::kImageMissing);
-  firmware.image_crc32 = crc32(right.data(), right.size());
-  Runner fine(firmware, kSecret, &right);
-  fine.start(0);
-  CHECK(!fine.finished() && fine.can_cancel() && !fine.committed());
+  const std::vector<std::uint8_t> image(100, 1);
+  firmware.image_crc32 = crc32(image.data(), image.size());
+  Runner blocked(firmware, kSecret, &image);
+  blocked.start(0);
+  CHECK(blocked.finished() && blocked.result().code == refusal::kDisabled && blocked.next_tx(1).empty());
 }
 
 static void test_steps_that_end_well_and_the_snapshots() {
@@ -288,80 +277,25 @@ static void test_long_answers_are_bounded() {
   CHECK(many.finished() && many.result().truncated && many.result().transcript.size() < 2 * Runner::kMaxTranscript + 4000);
 }
 
-// ---- the transfer of a firmware image ---------------------------------------------------------------------------------------------------------
+// ---- a firmware update is never put on the wire ------------------------------------------------------------------------------------------------
 
-static Plan firmware_plan(const std::vector<std::uint8_t>& image) {
+static void test_no_firmware_leaves() {
   Plan plan;
-  plan.op = Op::kPreflight;
   plan.atomic = true;
-  plan.uses_image = true;
-  plan.image_size = image.size();
-  plan.image_crc32 = crc32(image.data(), image.size());
   Step update;
   update.kind = StepKind::kUpdata;
   update.label = "updata";
   update.phase = kPhaseWrite;
   update.write = true;
   plan.steps = {update};
-  return plan;
-}
-
-static void test_firmware_transfer_edges() {
-  const std::vector<std::uint8_t> image(100, 7);
-  const Plan plan = firmware_plan(image);
-
-  Runner never(plan, kSecret, &image);   // the bootloader never says it is ready
-  never.start(0);
-  const std::vector<std::uint8_t> sent = never.next_tx(0);
-  CHECK(std::string(sent.begin(), sent.end()) == "updata\r" && never.committed() && !never.can_cancel());
-  CHECK(never.next_tx(10'000).empty() && !never.finished());
-  never.next_tx(16'000);
-  CHECK(never.finished() && never.result().outcome == "partial" && never.result().code == "firmware:bootloader_not_ready");
-
-  Runner earlier(plan, kSecret, &image);   // it says the last update failed
-  earlier.start(0);
-  earlier.next_tx(0);
-  feed(earlier, "Updata error last time, Please updata again\r\n", 5);
-  CHECK(earlier.finished() && earlier.result().outcome == "partial" && earlier.result().code == "firmware:battery_reported_error");
-
-  Runner reports(plan, kSecret, &image);   // it reports an error during the transfer
-  reports.start(0);
-  reports.next_tx(0);
-  feed(reports, "Program start\r\nC", 5);
-  CHECK(!reports.finished());
-  feed(reports, "Update Error", 10);
-  CHECK(reports.finished() && reports.result().code == "firmware:battery_reported_error");
-
-  Runner silent(plan, kSecret, &image);   // the image goes through but the battery never says it is done
-  silent.start(0);
-  silent.next_tx(0);
-  feed(silent, "Program start\r\nC", 5);
-  std::uint64_t now = 5;
-  for (int guard = 0; guard < 10 && !silent.finished(); ++guard) {
-    const std::vector<std::uint8_t> out = silent.next_tx(now);
-    if (out.empty()) break;
-    const std::uint8_t ack = 0x06;
-    silent.on_rx(&ack, 1, now += 5);
+  for (const bool resumed : {false, true}) {
+    plan.steps[0].no_command = resumed;
+    Runner r(plan, kSecret);
+    r.start(0);
+    CHECK(r.finished() && r.result().outcome == "rejected" && r.result().code == refusal::kDisabled);
+    feed(r, "Program start\r\nC", 5);
+    CHECK(r.next_tx(10).empty() && !r.result().wrote && !r.committed());
   }
-  CHECK(!silent.finished() && silent.result().packets_total == 1);
-  silent.next_tx(now + 6'000);
-  CHECK(silent.finished() && silent.result().code == "firmware:no_end_flag" && silent.result().outcome == "partial");
-
-  Runner whole(plan, kSecret, &image);   // and the whole way, the battery saying it is done
-  whole.start(0);
-  whole.next_tx(0);
-  feed(whole, "Program start\r\n", 5);
-  feed(whole, "C", 6);
-  now = 6;
-  for (int guard = 0; guard < 10 && !whole.finished(); ++guard) {
-    const std::vector<std::uint8_t> out = whole.next_tx(now);
-    if (out.empty()) break;
-    const std::uint8_t ack = 0x06;
-    whole.on_rx(&ack, 1, now += 5);
-  }
-  feed(whole, "\r\nUpdata OK\r\n", now + 10);
-  whole.next_tx(now + 20);
-  CHECK(whole.finished() && whole.result().outcome == "ok" && whole.result().packets_sent == 1);
 }
 
 int main() {
@@ -374,7 +308,7 @@ int main() {
   test_cancelling();
   test_the_password_goes_out_but_never_stays();
   test_long_answers_are_bounded();
-  test_firmware_transfer_edges();
+  test_no_firmware_leaves();
   std::printf("runner edges: %d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }
