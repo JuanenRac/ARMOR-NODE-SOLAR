@@ -15,6 +15,7 @@
 #include "../core/stored_load.hpp"
 #include "../core/ed25519_verify.hpp"
 #include "../core/fw_trust.hpp"
+#include "../core/slot_trust.hpp"
 #include "../core/gateway_rescue.hpp"
 #include "../core/improv.hpp"
 #include "../core/json.hpp"
@@ -32,6 +33,7 @@
 #include "../main/core/stored_load.hpp"
 #include "../main/core/ed25519_verify.hpp"
 #include "../main/core/fw_trust.hpp"
+#include "../main/core/slot_trust.hpp"
 #include "../main/core/gateway_rescue.hpp"
 #include "../main/core/improv.hpp"
 #include "../main/core/json.hpp"
@@ -210,6 +212,40 @@ static void test_refused_slot_erase_rule() {
   CHECK(!refused_slot_may_be_erased(true, true, 0x10000, true, 0x10000));     // never the slot that runs
   CHECK(!refused_slot_may_be_erased(true, false, 0, true, 0x10000));          // no slot
   CHECK(!refused_slot_may_be_erased(true, true, 0x110000, false, 0));         // the running slot is not known: nothing is touched
+}
+
+// Which slot may be started by hand: never one that is not proved.
+static void test_slot_trust() {
+  namespace slots = armor::slots;
+  const std::string project = "armor_node", board = "s3-eth", hash(64, 'a'), other(64, 'b');
+  slots::Image image{true, project, "0.1.1", hash};
+  slots::Record record;
+  CHECK(slots::refusal(slots::Image{}, record, board, project) == "slot_empty");
+  CHECK(slots::refusal(slots::Image{true, "something_else", "0.1.1", hash}, record, board, project) == "other_program");
+  CHECK(slots::refusal(slots::Image{true, project, "0.1.1", ""}, record, board, project) == "image_invalid");
+  // no record, a signature that is not one, a signature of zeros: not proved
+  CHECK(slots::refusal(image, record, board, project) == "not_verified");
+  record = {hash, "nonsense", false};
+  CHECK(slots::refusal(image, record, board, project) == "not_verified");
+  record = {hash, std::string(128, '0'), false};
+  CHECK(slots::refusal(image, record, board, project) == "not_verified");
+  // the signature is asked about what is in the slot NOW and the board of this node, not about what the record says
+  record = {other, "sig", false};
+  const auto for_this = [&](const std::string& p, const std::string& b, const std::string& v, const std::string& h, const std::string& s) { return p == project && b == board && v == "0.1.1" && h == hash && s == "sig"; };
+  CHECK(slots::refusal(image, record, board, project, for_this).empty());
+  CHECK(slots::refusal(image, record, "s3-wifi", project, for_this) == "not_verified");
+  // these bytes ran and were confirmed; other bytes under the same record did not
+  record = {hash, "", true};
+  CHECK(slots::refusal(image, record, board, project).empty());
+  image.hash = other;
+  CHECK(slots::refusal(image, record, board, project) == "not_verified");
+  // the record goes through its text; a text that cannot be read proves nothing
+  const slots::Record read = slots::read_record(slots::record_json({hash, "abc", true}));
+  CHECK(read.sha256 == hash && read.signature == "abc" && read.ran);
+  CHECK(!slots::read_record("garbage").ran && slots::read_record("{}").sha256.empty());
+  // confirming keeps the signature of the same image only
+  CHECK(slots::confirmed({hash, "abc", false}, hash).signature == "abc");
+  CHECK(slots::confirmed({hash, "abc", false}, other).signature.empty() && slots::confirmed({hash, "abc", false}, other).ran);
 }
 
 static void test_ble_random_passkey() {
@@ -1190,6 +1226,7 @@ int main() {
   test_improv_listening();
   test_improv_join_and_address();
   test_improv_rpc();
+  test_slot_trust();
   test_task_health();
   test_node_health();
   test_memory_budget();

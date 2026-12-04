@@ -7,6 +7,8 @@
 #include <cstddef>
 #include <string>
 
+#include "esp_partition.h"
+
 namespace armor::github_update {
 
 // The repository releases are read from. Which file of a release is this board's image (and its SHA-256) is core/release_assets.hpp's: a node installs a release only when the
@@ -71,9 +73,30 @@ CopyProgress copy_progress();
 // Changes every time a slot is written: whoever caches what a slot holds starts again when it changes.
 unsigned slot_generation();
 
-// security.ota_invalidate_rejected: with it on, the slot an image was written to is erased at its first sector when that image is refused after it was complete (and after a copy of the running
-// slot that did not end well). Off by default; set once from app_main.
-void set_invalidate_rejected(bool on);
+// ---- the two slots (core/slot_trust.hpp) ----
+// A slot is started by hand only when what it holds is proved; an image that is refused, or whose writing was cut, is made unable to start (its first sector is erased). Never the slot
+// that runs.
+// "" when the other slot may be set to start, or why not ("slot_empty", "wrong_firmware", "image_invalid", "not_verified", "on_probation"). Reads the whole slot: call it between begin_ and end_manual_write.
+std::string switch_refusal(const char* board_id);
+// The image that runs is not confirmed yet: the other slot is the way back, so it is neither switched to nor written over.
+bool on_probation();
+// Writes down that the image that runs is a good one. Called by app_main once it has been confirmed (or, for a start that was not on probation, once the panel has stayed up).
+void remember_running();
+
+// One write of the other slot, from the moment it is opened: what was known of it is forgotten, and unless `accept` is called the image in it is erased when this goes away.
+class SlotWrite {
+ public:
+  explicit SlotWrite(const esp_partition_t* slot);
+  ~SlotWrite();
+  SlotWrite(const SlotWrite&) = delete;
+  SlotWrite& operator=(const SlotWrite&) = delete;
+  // The image was taken: `sha256` of the whole of it and the signature of its manifest that came with it ("" when none did).
+  void accept(const std::string& sha256, const std::string& signature);
+
+ private:
+  const esp_partition_t* slot_;
+  bool accepted_ = false;
+};
 
 // The manual upload of the panel writes the same slot as an installation from GitHub and a copy of the slot: only one of them at a time. `begin_manual_write` is false while another is running;
 // the caller calls `end_manual_write` when it is done (and the sizes known of the slot are forgotten, as it has been written).

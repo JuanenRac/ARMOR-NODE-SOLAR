@@ -857,6 +857,7 @@ esp_err_t post_ota_switch(httpd_req_t* r) {
   if (maintenance::busy()) return send_error(r, 409, "battery_busy");   // a battery operation is not cut
   if (!github_update::begin_manual_write()) return send_error(r, 409, "ota_busy");   // the slot is being written by an upload, an installation or a copy
   struct Release { ~Release() { github_update::end_manual_write(); } } release;
+  if (github_update::on_probation()) return send_error(r, 409, "on_probation");   // the other slot is the way back
   const esp_partition_t* other = esp_ota_get_next_update_partition(nullptr);
   esp_app_desc_t description{};
   if (other == nullptr || esp_ota_get_partition_description(other, &description) != ESP_OK) return send_error(r, 409, "slot_empty");
@@ -867,6 +868,8 @@ esp_err_t post_ota_switch(httpd_req_t* r) {
     slot_policy.require_mark = false;
     if (image_board::decide(slot_board_verdict(other), slot_policy) != image_board::Decision::kAccept) return send_error(r, 422, "wrong_board");
   }
+  const std::string unproved = github_update::switch_refusal(board::kId);   // never an image that is not proved (core/slot_trust.hpp)
+  if (!unproved.empty()) return send_error(r, 422, unproved.c_str());
   if (esp_ota_set_boot_partition(other) != ESP_OK) return send_error(r, 500, "ota_boot");
   ESP_LOGW(kTag, "boot slot changed to %s (firmware %s) by \"%s\"; restarting", other->label, description.version, who.user.c_str());
   json::Writer w;
@@ -889,6 +892,7 @@ esp_err_t post_ota_copy(httpd_req_t* r) {
   Who who;
   if (!require(r, who, true, true)) return ESP_OK;
   if (maintenance::busy()) return send_error(r, 409, "battery_busy");   // a battery operation is not cut
+  if (github_update::on_probation()) return send_error(r, 409, "on_probation");
   if (!github_update::start_copy()) return send_error(r, 409, "ota_busy");
   ESP_LOGW(kTag, "copy of the running firmware to the other slot, started by \"%s\"", who.user.c_str());
   json::Writer w;
@@ -976,6 +980,7 @@ esp_err_t post_ota(httpd_req_t* r) {
   if (target == nullptr) return send_error(r, 500, "no_partition");
   esp_ota_handle_t handle = 0;
   if (esp_ota_begin(target, total, &handle) != ESP_OK) return send_error(r, 500, "ota_begin");
+  github_update::SlotWrite written(target);   // an upload that is cut or refused does not stay able to start
   mbedtls_sha256_context sha;
   mbedtls_sha256_init(&sha);
   mbedtls_sha256_starts(&sha, 0);
@@ -1026,6 +1031,7 @@ esp_err_t post_ota(httpd_req_t* r) {
     }
   }
   if (esp_ota_set_boot_partition(target) != ESP_OK) return send_error(r, 500, "ota_boot");
+  written.accept(auth::to_hex(digest, sizeof digest), header(r, "X-Armor-Signature"));
   ESP_LOGW(kTag, "firmware %s (%u bytes) installed in %s by \"%s\"; restarting", description.version, static_cast<unsigned>(total), target->label, who.user.c_str());
   json::Writer w;
   w.begin_object().field("ok", true).field("restart_required", true).field("version", description.version).field("bytes", static_cast<long long>(total)).field("sha256", auth::to_hex(digest, sizeof digest)).end_object();

@@ -23,11 +23,13 @@ extern "C" {
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "mbedtls/sha256.h"
+#include "nvs.h"
 }
 #include "core/json.hpp"
 #include "core/fw_trust.hpp"
 #include "core/release_assets.hpp"
 #include "core/semver.hpp"
+#include "core/slot_trust.hpp"
 #include "node_guard.hpp"
 #include "node_store.hpp"
 #include "psram_mem.hpp"
@@ -67,16 +69,64 @@ struct Job { const char* board = nullptr; };
 std::atomic<bool> g_installing{false};   // install() runs once at a time, whoever calls it (it has one download buffer and one slot)
 CheckProgress g_check;
 bool g_checking = false;
-std::atomic<bool> g_invalidate_rejected{false};   // security.ota_invalidate_rejected
 
-// A firmware that was written to the other slot and then refused (it is not this project, not the release's version, not newer, not signed, or could not be set to boot) is not left there:
-// the first sector of the slot is erased, so the image cannot be started by a later fault or a stray boot setting. Only with the option on, and never the slot that runs.
+// What the node keeps about each slot (core/slot_trust.hpp), by the label of the partition, in a space of its own.
+constexpr const char* kSlotSpace = "slot_trust";
+
+slots::Record load_record(const esp_partition_t* slot) {
+  nvs_handle_t handle = 0;
+  if (nvs_open(kSlotSpace, NVS_READONLY, &handle) != ESP_OK) return {};
+  char text[512];
+  std::size_t size = sizeof text;
+  const bool read = nvs_get_str(handle, slot->label, text, &size) == ESP_OK;
+  nvs_close(handle);
+  return read ? slots::read_record(text) : slots::Record{};
+}
+
+void keep_record(const esp_partition_t* slot, const slots::Record& record) {
+  nvs_handle_t handle = 0;
+  bool saved = false;
+  if (nvs_open(kSlotSpace, NVS_READWRITE, &handle) == ESP_OK) {
+    saved = nvs_set_str(handle, slot->label, slots::record_json(record).c_str()) == ESP_OK && nvs_commit(handle) == ESP_OK;
+    nvs_close(handle);
+  }
+  if (!saved) ESP_LOGW(kTag, "the record of %s could not be saved", slot->label);
+}
+
+std::string to_hex(const std::uint8_t* data, std::size_t size);
+
+// The SHA-256 of the whole image in a slot, as the file it was written from; "" when it holds no whole image.
+std::string slot_hash(const esp_partition_t* slot) {
+  const esp_partition_pos_t where{slot->address, slot->size};
+  esp_image_metadata_t image{};
+  if (esp_image_get_metadata(&where, &image) != ESP_OK || image.image_len == 0 || image.image_len > slot->size) return "";
+  constexpr std::size_t kPiece = 2048;
+  std::unique_ptr<std::uint8_t[]> piece(new (std::nothrow) std::uint8_t[kPiece]);
+  if (!piece) return "";
+  mbedtls_sha256_context sha;
+  mbedtls_sha256_init(&sha);
+  mbedtls_sha256_starts(&sha, 0);
+  bool ok = true;
+  for (std::size_t at = 0; ok && at < image.image_len; at += kPiece) {
+    const std::size_t n = image.image_len - at < kPiece ? image.image_len - at : kPiece;
+    ok = esp_partition_read(slot, at, piece.get(), n) == ESP_OK;
+    if (ok) mbedtls_sha256_update(&sha, piece.get(), n);
+    if ((at / kPiece) % 64 == 0) vTaskDelay(1);
+  }
+  std::uint8_t digest[32];
+  mbedtls_sha256_finish(&sha, digest);
+  mbedtls_sha256_free(&sha);
+  return ok ? to_hex(digest, sizeof digest) : std::string();
+}
+
+// A firmware that was written to the other slot and then refused, or whose writing was cut, is not left there: the first sector of the slot is erased, so the image cannot be started by
+// a later fault or a stray boot setting. Never the slot that runs.
 void invalidate_slot(const esp_partition_t* target) {
   const esp_partition_t* running = esp_ota_get_running_partition();
-  if (!fw_trust::refused_slot_may_be_erased(g_invalidate_rejected.load(), target != nullptr, target != nullptr ? target->address : 0, running != nullptr, running != nullptr ? running->address : 0)) return;
-  if (target == running) return;
+  if (!fw_trust::refused_slot_may_be_erased(true, target != nullptr, target != nullptr ? target->address : 0, running != nullptr, running != nullptr ? running->address : 0)) return;
   if (esp_partition_erase_range(target, 0, 4096) == ESP_OK) ESP_LOGW(kTag, "the refused image was erased from %s", target->label);
   else ESP_LOGE(kTag, "the refused image could not be erased from %s", target->label);
+  keep_record(target, {});
   ++g_generation;
 }
 
@@ -275,6 +325,7 @@ InstallResult install(const CheckResult& offer) {
   ++g_generation;   // beginning an update erases the slot: what was known of it is gone
   // Each part of the slot is erased just before it is written: erasing the whole image at once keeps the flash busy for a long time in one go, with nothing moving on the screen or the panel.
   if (esp_ota_begin(target, OTA_WITH_SEQUENTIAL_WRITES, &handle) != ESP_OK) { result.error = "ota_begin"; esp_http_client_close(client); esp_http_client_cleanup(client); return result; }
+  SlotWrite written(target);   // a download that is cut, or an image that is refused below, does not stay able to start
   mbedtls_sha256_context sha;
   mbedtls_sha256_init(&sha);
   mbedtls_sha256_starts(&sha, 0);
@@ -325,7 +376,7 @@ InstallResult install(const CheckResult& offer) {
     result.error = release::fetch_error(problem, "signature");
     return result;
   }
-  const auto refuse = [&](const char* code) { invalidate_slot(target); result.error = code; return result; };   // a refusal after the image was complete
+  const auto refuse = [&](const char* code) { result.error = code; return result; };   // a refusal after the image was complete
   if (esp_ota_end(handle) != ESP_OK) return refuse("image_invalid");
   esp_app_desc_t description{};
   if (esp_ota_get_partition_description(target, &description) != ESP_OK || std::strcmp(description.project_name, esp_app_get_description()->project_name) != 0) {
@@ -345,6 +396,7 @@ InstallResult install(const CheckResult& offer) {
     return refuse("bad_signature");
   }
   if (esp_ota_set_boot_partition(target) != ESP_OK) return refuse("ota_boot");
+  written.accept(expected_sha256, signature_text);
   ESP_LOGW(kTag, "firmware %s (%u bytes) installed from GitHub in %s", description.version, static_cast<unsigned>(total), target->label);
   result.ok = true;
   result.version = description.version;
@@ -470,7 +522,49 @@ Progress progress() {
 
 unsigned slot_generation() { return g_generation.load(); }
 
-void set_invalidate_rejected(bool on) { g_invalidate_rejected.store(on); }
+SlotWrite::SlotWrite(const esp_partition_t* slot) : slot_(slot) { keep_record(slot_, {}); }
+
+SlotWrite::~SlotWrite() {
+  if (!accepted_) invalidate_slot(slot_);
+}
+
+void SlotWrite::accept(const std::string& sha256, const std::string& signature) {
+  accepted_ = true;
+  std::uint8_t parsed[64];
+  keep_record(slot_, {sha256, fw_trust::parse_signature(signature, parsed) ? signature : std::string(), false});   // only what can be a signature is kept
+}
+
+bool on_probation() {
+  esp_ota_img_states_t state;
+  return esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) == ESP_OK && state == ESP_OTA_IMG_PENDING_VERIFY;
+}
+
+void remember_running() {
+  const esp_partition_t* running = esp_ota_get_running_partition();
+  if (running == nullptr || on_probation()) return;
+  const std::string hash = slot_hash(running);
+  if (hash.empty()) return;
+  const slots::Record before = load_record(running);
+  if (before.ran && before.sha256 == hash) return;
+  keep_record(running, slots::confirmed(before, hash));
+}
+
+std::string switch_refusal(const char* board_id) {
+  if (on_probation()) return "on_probation";
+  const esp_partition_t* other = esp_ota_get_next_update_partition(nullptr);
+  if (other == nullptr) return "slot_empty";
+  slots::Image image;
+  esp_app_desc_t description{};
+  if (esp_ota_get_partition_description(other, &description) == ESP_OK) {
+    image.present = true;
+    image.project = description.project_name;
+    image.version = description.version;
+    image.hash = slot_hash(other);
+  }
+  const std::string reason = slots::refusal(image, load_record(other), board_id, esp_app_get_description()->project_name);
+  if (!reason.empty()) ESP_LOGW(kTag, "the other slot (%s) is not started: %s", other->label, reason.c_str());
+  return reason == "other_program" ? "wrong_firmware" : reason;   // the word the web panel has
+}
 
 bool begin_manual_write() {
   if (g_installing.exchange(true)) return false;
@@ -491,31 +585,45 @@ void finish_copy(const char* error, const std::string& version) {
   node_control::announce_maintenance_done("update");   // the copy is over and the node did not restart
 }
 
+// nullptr when `to` holds the same image as `from`, or why not.
+const char* copy_slot(const esp_partition_t* from, const esp_partition_t* to, std::size_t total) {
+  esp_ota_handle_t handle = 0;
+  ++g_generation;
+  if (esp_ota_begin(to, OTA_WITH_SEQUENTIAL_WRITES, &handle) != ESP_OK) return "ota_begin";
+  SlotWrite written(to);
+  constexpr std::size_t kChunk = 4096;
+  std::unique_ptr<std::uint8_t[]> buffer(new (std::nothrow) std::uint8_t[kChunk]);
+  if (!buffer) { esp_ota_abort(handle); return "no_memory"; }
+  for (std::size_t offset = 0; offset < total;) {
+    const std::size_t n = total - offset < kChunk ? total - offset : kChunk;
+    if (esp_partition_read(from, offset, buffer.get(), n) != ESP_OK) { esp_ota_abort(handle); return "read_failed"; }
+    if (esp_ota_write(handle, buffer.get(), n) != ESP_OK) { esp_ota_abort(handle); return "ota_write"; }
+    offset += n;
+    { std::lock_guard<std::mutex> guard(g_lock); g_copy.done = offset; }
+    if ((offset / kChunk) % 16 == 0) vTaskDelay(1);   // the other tasks of the node go on while the flash is written
+  }
+  if (esp_ota_end(handle) != ESP_OK) return "image_invalid";
+  const std::string hash = slot_hash(from);
+  if (hash.empty() || slot_hash(to) != hash) return "image_invalid";
+  written.accept(hash, "");
+  keep_record(to, slots::confirmed(load_record(from), hash));   // the same bytes as the one that runs, so the same proof
+  return nullptr;
+}
+
 void copy_task(void*) {
   const esp_partition_t* from = esp_ota_get_running_partition();
   const esp_partition_t* to = esp_ota_get_next_update_partition(nullptr);
   if (from == nullptr || to == nullptr || from == to) { finish_copy("no_slot", ""); vTaskDelete(nullptr); return; }
+  if (on_probation()) { finish_copy("on_probation", ""); vTaskDelete(nullptr); return; }   // the other slot is the way back
   // How long the image is: the running slot is much bigger than the firmware in it, and only the firmware is copied.
   const esp_partition_pos_t position{from->address, from->size};
   esp_image_metadata_t metadata{};
   if (esp_image_verify(ESP_IMAGE_VERIFY_SILENT, &position, &metadata) != ESP_OK || metadata.image_len == 0) { finish_copy("source_invalid", ""); vTaskDelete(nullptr); return; }
   const std::size_t total = metadata.image_len;
   { std::lock_guard<std::mutex> guard(g_lock); g_copy.total = total; g_copy.done = 0; }
-  esp_ota_handle_t handle = 0;
-  ++g_generation;
-  if (esp_ota_begin(to, OTA_WITH_SEQUENTIAL_WRITES, &handle) != ESP_OK) { finish_copy("ota_begin", ""); vTaskDelete(nullptr); return; }
-  constexpr std::size_t kChunk = 4096;
-  std::unique_ptr<std::uint8_t[]> buffer(new (std::nothrow) std::uint8_t[kChunk]);
-  if (!buffer) { esp_ota_abort(handle); finish_copy("no_memory", ""); vTaskDelete(nullptr); return; }
-  for (std::size_t offset = 0; offset < total;) {
-    const std::size_t n = total - offset < kChunk ? total - offset : kChunk;
-    if (esp_partition_read(from, offset, buffer.get(), n) != ESP_OK) { esp_ota_abort(handle); finish_copy("read_failed", ""); vTaskDelete(nullptr); return; }
-    if (esp_ota_write(handle, buffer.get(), n) != ESP_OK) { esp_ota_abort(handle); finish_copy("ota_write", ""); vTaskDelete(nullptr); return; }
-    offset += n;
-    { std::lock_guard<std::mutex> guard(g_lock); g_copy.done = offset; }
-    if ((offset / kChunk) % 16 == 0) vTaskDelay(1);   // the other tasks of the node go on while the flash is written
-  }
-  if (esp_ota_end(handle) != ESP_OK) { invalidate_slot(to); finish_copy("image_invalid", ""); vTaskDelete(nullptr); return; }
+  // The copy is made in a function of its own, so that what it opened is closed (and a slot left half written is erased) before the task ends.
+  const char* error = copy_slot(from, to, total);
+  if (error != nullptr) { finish_copy(error, ""); vTaskDelete(nullptr); return; }
   ++g_generation;
   esp_app_desc_t description{};
   const bool known = esp_ota_get_partition_description(to, &description) == ESP_OK;
@@ -535,7 +643,7 @@ bool start_copy() {
     g_copy.state = "copying";
   }
   node_control::announce_maintenance("update", 600);
-  if (xTaskCreate(copy_task, "slot-copy", 6144, nullptr, 4, nullptr) != pdPASS) finish_copy("no_task", "");
+  if (xTaskCreate(copy_task, "slot-copy", 8192, nullptr, 4, nullptr) != pdPASS) finish_copy("no_task", "");
   return true;
 }
 
