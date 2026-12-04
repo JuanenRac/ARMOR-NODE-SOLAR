@@ -308,6 +308,12 @@ static void test_improv_join_and_address() {
   CHECK(result[7] == 0x04 && result[9] == 0x01 && result[10] == 1 + std::string("http://10.0.0.7/").size() && result[11] == std::string("http://10.0.0.7/").size());
 }
 
+static void test_improv_chip_family() {
+  CHECK(improv::chip_family("esp32s3") == "ESP32-S3" && improv::chip_family("esp32p4") == "ESP32-P4");
+  CHECK(improv::chip_family("esp32") == "ESP32" && improv::chip_family("esp32c6") == "ESP32-C6");
+  CHECK(improv::chip_family("linux") == "linux" && improv::chip_family("").empty());
+}
+
 static void test_improv_parser() {
   improv::Parser parser;
   // the Wi-Fi settings, with noise (log lines, a person typing) before and between packets
@@ -1179,6 +1185,7 @@ int main() {
   test_remembered_session_is_not_taken_after_half_an_hour();
   test_backoff();
   test_improv_packets();
+  test_improv_chip_family();
   test_improv_parser();
   test_improv_listening();
   test_improv_join_and_address();

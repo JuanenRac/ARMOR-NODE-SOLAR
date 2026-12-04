@@ -28,6 +28,16 @@ inline std::uint8_t checksum(const std::vector<std::uint8_t>& bytes) {
   return static_cast<std::uint8_t>(sum & 0xFF);
 }
 
+// The chip family the device information states, from the target the image is built for (CONFIG_IDF_TARGET: "esp32s3" is "ESP32-S3", "esp32p4" is "ESP32-P4").
+inline std::string chip_family(const std::string& target) {
+  if (target.rfind("esp32", 0) != 0) return target;
+  std::string suffix = target.substr(5);
+  for (char& c : suffix) {
+    if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+  }
+  return suffix.empty() ? "ESP32" : "ESP32-" + suffix;
+}
+
 // The bytes of a packet of `type` carrying `data` (at most 255 bytes: what the length byte can say).
 inline std::vector<std::uint8_t> packet(Type type, const std::vector<std::uint8_t>& data) {
   std::vector<std::uint8_t> out{'I', 'M', 'P', 'R', 'O', 'V', 0x01, static_cast<std::uint8_t>(type), static_cast<std::uint8_t>(data.size() > kMaxData ? kMaxData : data.size())};
