@@ -54,9 +54,11 @@ std::string g_node;
 bool g_enabled = false;
 bat::ExpertMode g_expert_mode = bat::ExpertMode::kBlocklist;   // battery.expert_mode, under g_lock when it changes
 std::string g_password;
-std::string g_command_key;   // battery.command_key, under g_lock when it changes
-bool g_require_sig = false;  // battery.require_sig, under g_lock when it changes
-command_sig::NonceCache g_nonces;   // only the worker task reads it
+// The signature settings have a lock of their own: the broker's task reads them, and it must not wait for g_lock, which is held while an answer is published to that same broker.
+std::mutex g_sig_lock;
+std::string g_command_key;   // battery.command_key, under g_sig_lock
+bool g_require_sig = false;  // battery.require_sig, under g_sig_lock
+command_sig::NonceCache g_nonces;   // only the broker's task reads it
 
 std::uint64_t uptime_ms() { return static_cast<std::uint64_t>(esp_timer_get_time()) / 1000ULL; }
 
@@ -527,14 +529,8 @@ void stage(const Context& ctx, const json::Value& in) {
   say(r);
 }
 
-void handle(const std::string& received) {
-  // The signature of the server, when asked for: the order is read without its nonce and signature; a refused one is dropped before it can arm anything. FAIL CLOSED.
-  std::string key;
-  bool require = false;
-  { std::lock_guard<std::mutex> guard(g_lock); key = g_command_key; require = g_require_sig; }
-  std::string payload;
-  const std::int64_t wall = mqtt_link::clock_is_set() ? static_cast<std::int64_t>(mqtt_link::wall_clock_ms()) : 0;
-  if (!command_sig::control_authorized(require, key, received, g_nonces, wall, payload)) { ESP_LOGW(kTag, "a battery order was dropped: it does not carry a good signature"); return; }
+// `payload` has passed the check of the signature (on_message), with the nonce and the signature taken off.
+void handle(const std::string& payload) {
   json::Value in;
   if (!json::parse(payload, in) || !in.is_object()) return;
   if (in.string_or("kind", "") != "solar_battery_command" || in.string_or("node_id", "") != g_node) return;
@@ -713,13 +709,20 @@ void refuse_once(void*) {
   vTaskDelete(nullptr);
 }
 
-// The broker's client only hands the text over: the reading and the thinking are done by a task of this file.
+// The broker's client checks the signature and hands the text over: the reading and the thinking are done by a task of this file.
 void on_message(const std::string& topic, const std::string& payload) {
   (void)topic;
   if (payload.size() > 4096) return;   // an order is a few hundred bytes (a piece of an image, a little over six hundred)
-  if (g_ready != nullptr) { post([payload] { handle(payload); }, kOrderWork); return; }
+  // The signature of the server, when asked for: a refused order is dropped here, before it takes a place in the queue, where unsigned ones could push the good ones out. FAIL CLOSED.
+  std::string key;
+  bool require = false;
+  { std::lock_guard<std::mutex> guard(g_sig_lock); key = g_command_key; require = g_require_sig; }
+  std::string order;
+  const std::int64_t wall = mqtt_link::clock_is_set() ? static_cast<std::int64_t>(mqtt_link::wall_clock_ms()) : 0;
+  if (!command_sig::control_authorized(require, key, payload, g_nonces, wall, order)) { ESP_LOGW(kTag, "a battery order was dropped: it does not carry a good signature"); return; }
+  if (g_ready != nullptr) { post([order] { handle(order); }, kOrderWork); return; }
   if (g_refusing.exchange(true)) return;
-  g_refused = payload;
+  g_refused = order;
   if (xTaskCreate(refuse_once, "battery-off", 8192, nullptr, 4, nullptr) != pdPASS) g_refusing = false;
 }
 }  // namespace
@@ -733,8 +736,11 @@ bool busy() {
 void apply(const config::Settings& settings) {
   std::lock_guard<std::mutex> guard(g_lock);
   g_password = settings.battery.service_password;
-  g_command_key = settings.battery.command_key;
-  g_require_sig = settings.battery.require_sig;
+  {
+    std::lock_guard<std::mutex> signature(g_sig_lock);
+    g_command_key = settings.battery.command_key;
+    g_require_sig = settings.battery.require_sig;
+  }
   bat::parse_expert_mode(settings.battery.expert_mode, g_expert_mode);   // a tightening applies at once
   if (settings.battery.enabled) return;   // switching it ON still waits for the restart; switching it OFF is immediate
   g_enabled = false;
@@ -748,8 +754,11 @@ void start(const config::Settings& settings) {
   g_node = settings.node_id;
   g_enabled = settings.battery.enabled;
   g_password = settings.battery.service_password;
-  g_command_key = settings.battery.command_key;
-  g_require_sig = settings.battery.require_sig;
+  {
+    std::lock_guard<std::mutex> signature(g_sig_lock);
+    g_command_key = settings.battery.command_key;
+    g_require_sig = settings.battery.require_sig;
+  }
   bat::parse_expert_mode(settings.battery.expert_mode, g_expert_mode);
   if (g_node.empty()) return;
   // The 12 KB task exists only with writing switched on (switching it on needs a restart, see apply()).
