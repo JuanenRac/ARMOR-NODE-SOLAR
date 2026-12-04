@@ -118,6 +118,11 @@ void confirm_firmware_task(void* argument) {
     esp_ota_mark_app_valid_cancel_rollback();
     ESP_LOGI(kTag, "the new firmware is confirmed");
   }
+  // The image that runs is a good one once its panel has stayed up (nothing is written while it is still on probation): it may be gone back to by hand.
+  if (panel_ok) {
+    vTaskDelay(pdMS_TO_TICKS(30000));
+    armor::github_update::remember_running();
+  }
   vTaskDelete(nullptr);
 }
 }  // namespace
@@ -156,7 +161,6 @@ extern "C" void app_main() {
   // The ports run first: on the bench their statistics are the first thing to look at, with or without a network. A node in setup reads nothing yet.
   if (!setup) armor::manager::start(settings, [](const std::string& topic, const std::string& payload) { armor::mqtt_link::publish(topic, payload); });
 
-  armor::github_update::set_invalidate_rejected(settings.ota_invalidate_rejected);   // security.ota_invalidate_rejected
   const armor::netplan::Plan plan = armor::netplan::plan_network(settings, setup, armor::store::setup_code(), armor::store::mac_tail(), armor::store::mac_sum());
   // The weak-signal watch (wifi_watch, off by default) never cuts an operation on a battery, a firmware being written or a long upload to the panel.
   armor::network::set_roam_hold([] { return armor::maintenance::busy() || armor::github_update::writing() || armor::web::long_request_running(); });
@@ -216,7 +220,7 @@ extern "C" void app_main() {
 #if CONFIG_ARMOR_BOOT_FACTORY_RESET
   if (!button_is_a_pin) xTaskCreate(boot_button_task, "boot-button", 3072, nullptr, 2, nullptr);
 #endif
-  xTaskCreate(confirm_firmware_task, "confirm", 3072, panel_ok ? reinterpret_cast<void*>(1) : nullptr, 2, nullptr);
+  xTaskCreate(confirm_firmware_task, "confirm", 4096, panel_ok ? reinterpret_cast<void*>(1) : nullptr, 2, nullptr);
   // Bluetooth goes last: its controller takes a large share of the internal memory, and every task above (the broker link, the health report, the confirmation of a new image) must already exist.
   armor::ble_provision::start(settings, setup);   // only when the settings say so: Bluetooth stays unused otherwise
 }
