@@ -86,6 +86,9 @@ void write_network(json::Writer& w) {
       .field("layout", n.layout).field("link_up", n.link_up).field("has_ip", n.has_ip).field("ip", n.ip).field("netmask", n.netmask).field("gateway", n.gateway)
       .field("dns", n.dns).field("mac", n.mac).field("ap_active", n.ap_active).field("ap_setup", n.ap_setup).field("ap_ssid", n.ap_ssid).field("ap_channel", n.ap_channel)
       .field("ap_clients", n.ap_clients).field("sta_connected", n.sta_connected).field("sta_ssid", n.sta_ssid).field("sta_error", n.sta_error).field("sta_rssi", n.sta_rssi)
+      .field("sta_bssid", n.sta_bssid).field("sta_channel", n.sta_channel).field("sta_roams", static_cast<long long>(n.sta_roams)).field("sta_last_reason", n.sta_last_reason)
+      .field("sta_rssi_joined", n.sta_rssi_joined).field("sta_connected_s", static_cast<long long>(n.sta_connected_s)).field("sta_bandwidth_mhz", n.sta_bandwidth_mhz).field("radio_mode", n.radio_mode).field("radio_tx_dbm", n.radio_tx_dbm)
+      .field("sta_radio_restarts", static_cast<long long>(n.sta_radio_restarts)).field("sta_weak_action", n.sta_weak_action).field("sta_weak_before_dbm", n.sta_weak_before_dbm).field("sta_weak_after_dbm", n.sta_weak_after_dbm)
       .field("gateway_rescue", gatewayrescue::is_open()).field("gateway_rescue_ssid", gatewayrescue::ssid()).end_object();
 }
 

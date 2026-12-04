@@ -167,7 +167,56 @@ static void test_the_way_back_to_the_first_broker() {
   CHECK(mixed.connected_round(0, 10, answers) == BackStep::kStay && mixed.rounds() == 0);        // back on the first broker by other means: the count is forgotten
 }
 
+// The weak-signal watch: readings every 20 s from `from` to `to`; the number of actions ordered.
+static int signal_run(SignalWatch& watch, std::uint64_t from, std::uint64_t to, int rssi, bool held = false) {
+  int forced = 0;
+  for (std::uint64_t now = from; now <= to; now += kSignalCheckEverySeconds) forced += watch.observe(now, true, rssi, held) != SignalAction::kNone ? 1 : 0;
+  return forced;
+}
+
+static void test_the_weak_signal_watch() {
+  SignalSettings on;
+  on.enabled = true;
+  CHECK(!SignalSettings{}.enabled && SignalSettings{}.weak_dbm == -75 && SignalSettings{}.weak_minutes == 5);   // off unless somebody turns it on
+
+  SignalWatch off{SignalSettings{}};
+  CHECK(signal_run(off, 0, 24 * 3600, -90) == 0);
+
+  SignalWatch watch(on);
+  CHECK(signal_run(watch, 0, 280, -81) == 0);                 // not five minutes yet
+  CHECK(watch.observe(300, true, -81, false) == SignalAction::kReassociate);   // five minutes without a break: the gentle step first
+  CHECK(watch.next_pause_seconds() == 2 * kFirstRoamPauseSeconds);
+  CHECK(signal_run(watch, 320, 1180, -81) == 0);              // inside the first pause (until 1200)
+  CHECK(watch.observe(1200, true, -81, false) == SignalAction::kRestartRadio);   // still weak after it: the radio
+  CHECK(signal_run(watch, 1220, 2980, -81) == 0 && watch.observe(3000, true, -81, false) == SignalAction::kRestartRadio);   // the pause has doubled
+
+  SignalWatch far(on);
+  const int forced = signal_run(far, 0, 7ULL * 24 * 3600, -85);   // a week far from the router
+  CHECK(forced > 20 && forced < 40 && far.next_pause_seconds() == kMaxRoamPauseSeconds);
+
+  SignalWatch edge(on);
+  CHECK(signal_run(edge, 0, 3600, -75) == 0);                 // the threshold itself is not weak
+  SignalWatch broken(on);
+  CHECK(signal_run(broken, 0, 280, -81) == 0 && broken.observe(300, true, -60, false) == SignalAction::kNone);
+  CHECK(signal_run(broken, 320, 600, -81) == 0 && broken.observe(620, true, -81, false) == SignalAction::kReassociate);   // one good reading starts the count again
+
+  SignalWatch held(on);
+  CHECK(signal_run(held, 0, 3600, -81, true) == 0);           // somebody on the access point: never
+  CHECK(signal_run(held, 3620, 3900, -81) == 0 && held.observe(3920, true, -81, false) == SignalAction::kReassociate);    // and the count starts when it is free
+
+  SignalWatch gone(on);
+  CHECK(signal_run(gone, 0, 280, -81) == 0 && gone.observe(300, false, -81, false) == SignalAction::kNone && gone.observe(320, true, -81, false) == SignalAction::kNone);   // a lost link starts again
+  CHECK(gone.observe(340, true, 0, false) == SignalAction::kNone);                  // no figure is not a weak signal
+
+  SignalWatch cured(on);
+  CHECK(signal_run(cured, 0, 300, -81) == 1);
+  CHECK(signal_run(cured, 320, 320 + kGoodSignalResetSeconds, -55) == 0 && cured.next_pause_seconds() == kFirstRoamPauseSeconds);
+  const std::uint64_t later = 320 + kGoodSignalResetSeconds + kSignalCheckEverySeconds;
+  CHECK(signal_run(cured, later, later + 280, -81) == 0 && cured.observe(later + 300, true, -81, false) == SignalAction::kReassociate);   // after a recovery the gentle step comes first again
+}
+
 int main() {
+  test_the_weak_signal_watch();
   test_the_way_back_to_the_first_broker();
   test_a_router_that_never_answers_pings();
   test_a_gateway_that_answered_and_then_went_silent_is_always_an_outage();
