@@ -368,6 +368,7 @@ static void test_the_setting() {
   s.sta.ssid = "casa";
   s.sta.password = "una-clave-larga";
   CHECK(s.ports[0].absent_after_min == 30);
+  s.ports[0].enabled = true;   // validation looks only at the ports that are switched on
   CHECK(!has(config::validate(s), "ports.0.absent_after_min", "range"));
   s.ports[0].absent_after_min = 1441;
   CHECK(has(config::validate(s), "ports.0.absent_after_min", "range"));
@@ -385,9 +386,8 @@ static void test_the_setting() {
   config::Settings edited;
   problems.clear();
   CHECK(config::load("{\"ports\":[{\"cells_per_cycle\":2}]}", s, edited, problems) && edited.ports[0].absent_after_min == 45 && edited.ports[0].cells_per_cycle == 2);
-  config::Settings fresh = config::default_settings("a1b2c3");
   problems.clear();
-  CHECK(config::load("{\"ports\":[{\"absent_after_min\":0}]}", fresh, edited, problems) && edited.ports[0].absent_after_min == 0);
+  CHECK(config::load("{\"ports\":[{\"absent_after_min\":0}]}", s, edited, problems) && edited.ports[0].absent_after_min == 0);
   problems.clear();
   CHECK(!config::load("{\"ports\":[{\"absent_after_min\":5000}]}", s, edited, problems) && has(problems, "ports.0.absent_after_min", "range"));
   problems.clear();
