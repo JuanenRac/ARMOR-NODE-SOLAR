@@ -49,6 +49,8 @@ The console lists sixteen places whatever is connected: `stack` ends at the last
 
 **Impossible figures.** A figure beyond the contract's limits (bytes lost on the line, a row run into the next, not a number) is left out and the rest of the reading goes: one such figure would make the server refuse the whole message.
 
+**A module that stopped answering.** A listed module that does not answer for the time of the port's `absent_after_min` setting is counted out of the stack: its row has `present: false` and `absent: true`, and the message carries `modules_absent` (how many; left out when none). Absent modules are in no total (`modules`, voltage, capacity, `alarm`). The owner can forget them by hand (the panel's *Forget absent modules*), and then their rows are no longer sent.
+
 With no module present the message has `modules: 0` and the empty `stack`, and no other reading: the node says the battery does not answer instead of inventing numbers.
 `current_a` is the sum of the modules (negative discharging), `voltage_v` their mean, `soc_percent` the mean state of charge (left out when unknown: the contract has no nulls).
 

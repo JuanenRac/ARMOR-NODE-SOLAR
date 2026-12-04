@@ -719,10 +719,22 @@ function probeView(index) {
 }
 
 // ---- asking a battery's console one question that only reads ----
-const CONSOLE_COMMANDS = [["pwrsys", false], ["pwr", false], ["help", false], ["bat", true], ["info", true], ["stat", true], ["soh", true], ["data", true]];
+// `forget` is not a question to the battery: it is an order to the node (take the modules that do not answer out of its list; what was saved for the port stays).
+const CONSOLE_COMMANDS = [["pwrsys", false], ["pwr", false], ["help", false], ["bat", true], ["info", true], ["stat", true], ["soh", true], ["data", true], ["forget", false]];
+async function forgetAbsent(index, button) {
+  const done = await api("POST", "ports/forget_absent?port=" + (index + 1), {});
+  if (button) { button.textContent = done.ok ? t("forgetAbsentDone") : errorText(done.data && done.data.error); setTimeout(() => { button.textContent = t("forgetAbsentButton"); }, 3000); }
+  return done;
+}
 async function askConsole(index) {
   const [name, needsModule] = CONSOLE_COMMANDS.find(c => c[0] === S.consoleName) || CONSOLE_COMMANDS[0];
   const command = needsModule ? name + " " + (S.consoleModule || 1) : name;
+  if (name === "forget") {
+    const done = await forgetAbsent(index, null);
+    S.console = done.ok ? { port: index, state: "done", command, text: t("forgetAbsentDone"), error: "" } : { port: index, state: "error", command, text: "", error: done.data && done.data.error ? done.data.error : "error" };
+    render();
+    return;
+  }
   S.console = { port: index, state: "running", command, text: "", error: "" };
   render();
   const started = await api("POST", "ports/console?port=" + (index + 1), { command });
@@ -787,10 +799,12 @@ function portCard(index) {
         field("equipment", base + "kind", { type: "select", rerender: true, after: kindChanged, groups: KIND_GROUPS.map(([title, ids]) => [t(title), ids.map(id => [id, t(kindOf(id)[1])])]) }),
         field("baudRate", base + "baud", { type: "select", number: true, options: [[0, t("baudKind", kind[2])]].concat(bauds.map(b => [b, String(b)])) })),
       cfg.kind === "pylontech" ? el("p", { class: "hint" }, t("pylontechBaudHint")) : null,
+      cfg.kind === "pylontech" && st.enabled ? el("div", { class: "actions" }, el("button", { class: "b forget-absent", disabled: !isAdmin(), onclick: e => forgetAbsent(index, e.currentTarget) }, t("forgetAbsentButton")), el("span", { class: "hint" }, t("forgetAbsentHint"))) : null,
       el("div", { class: "row" }, field("deviceName", base + "name", { max: 32, hint: t("deviceNameHintSolar") }),
         cfg.kind === "raw" ? null : field("pollSeconds", base + "poll_s", { type: "number", min: 0, max: 3600, hint: t("pollHint") }),
         cfg.kind === "pylontech" ? field("modulesLabel", base + "modules", { type: "number", min: 0, max: 16, hint: t("modulesHint") }) : null,
         cfg.kind === "pylontech" ? field("cellsLabel", base + "cells_per_cycle", { type: "number", min: 0, max: 8, hint: t("cellsHint") }) : null,
+        cfg.kind === "pylontech" ? field("absentAfterLabel", base + "absent_after_min", { type: "number", min: 0, max: 1440, hint: t("absentAfterHint") }) : null,
         cfg.kind === "voltronic" ? field("dialectLabel", base + "dialect", { type: "select", options: [["auto", t("dialectAuto")], ["pi30", t("dialectPi30")], ["pi00", t("dialectPi00")], ["pi17", "PI17 (InfiniSolar 5K, LV6K, WP, TWIN)"], ["pi18", t("dialectPi18")], ["pi34", "PI34 (MPPT)"], ["pi41", "PI41 (LV5048)"], ["revo", t("dialectRevo")]], hint: t("dialectHint") }) : null,
         cfg.kind === "modbus" ? field("dialectLabel", base + "dialect", { type: "select", options: [["auto", t("dialectAuto")], ["smg2", "Easun / ISolar SMG II"], ["srne-hybrid", "SRNE hybrid"], ["srne-mppt", "SRNE MPPT"], ["srne-mppt-table", t("dialectSrneTable")]], hint: t("modbusHint") }) : null,
         cfg.kind === "pylontech" ? field("dialectLabel", base + "dialect", { type: "select", options: [["auto", t("dialectPyConsole")], ["rs485", t("dialectPyRs485")]], hint: t("pyRs485Hint") }) : null,
@@ -961,7 +975,7 @@ function cellBars(x, limits) {
 const noSheet = x => !!x.present && !!(x.cells_v && x.cells_v.length) && x.model === undefined && x.full_capacity_ah === undefined && x.cycles === undefined && x.counters === undefined && x.soft_version === undefined;
 
 function moduleCard(x, limits, key, console_) {
-  if (!x.present) return el("div", { class: "rv-module absent" }, el("header", {}, el("h3", {}, t("rd_module") + " " + x.n), el("span", { class: "pill" }, t("rv_absent"))));
+  if (!x.present) return el("div", { class: "rv-module absent" }, el("header", {}, el("h3", {}, t("rd_module") + " " + x.n), el("span", { class: "pill" + (x.absent ? " warn" : "") }, t(x.absent ? "rv_silent" : "rv_absent"))));
   const health = moduleHealth(x, limits), cells = x.cells_v || [];
   const read = readCells(x);
   const delta = read.length ? Math.round((Math.max(...read) - Math.min(...read)) * 1000) : null;

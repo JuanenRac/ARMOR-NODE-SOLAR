@@ -66,6 +66,8 @@ struct Slot {
   bool battery_running = false;
   // the probe of this port, and whether a task holds the port open
   std::atomic<bool> probe_requested{false};
+  // the owner asked to forget the battery modules that do not answer (core/module_absence.hpp): done by the port's task, which owns the poller
+  std::atomic<bool> forget_requested{false};
   bool open = false;
 };
 std::array<Slot, config::kSlotCount> g_slots;
@@ -75,6 +77,15 @@ constexpr unsigned kUsbHostDelayMs = 15000;
 Publish g_publish;
 
 std::uint64_t uptime_ms() { return static_cast<std::uint64_t>(esp_timer_get_time()) / 1000ULL; }
+
+// A battery module that stopped answering was counted out of the stack, or one that was out answers again: said once in the log of the node (the reading itself carries `absent`).
+void note_absence(const Slot& slot, solar::Poller& poller) {
+  const std::uint32_t gone = poller.take_absent_gone(), back = poller.take_absent_back();
+  for (int n = 1; n <= 16; ++n) {
+    if (gone & (1u << n)) ESP_LOGW(kTag, "port %u: battery module %d does not answer: counted out of the stack as absent", static_cast<unsigned>(slot.index + 1), n);
+    if (back & (1u << n)) ESP_LOGI(kTag, "port %u: battery module %d answers again", static_cast<unsigned>(slot.index + 1), n);
+  }
+}
 
 // ---- the summary of the whole system and the alerts of the node (core/solar_system.hpp) -----------------------------------------------------------
 // Off until the settings turn on the message or the alerts: with both off nothing here takes a lock. Every reading that a port takes is noted; once a second one of the tasks decides the
@@ -446,6 +457,7 @@ void port_task(void* argument) {
   poller.set_calibration(cfg.current_factor, cfg.power_factor);
   poller.set_identity(true);
   poller.set_extended(true);
+  poller.set_absent_after(cfg.absent_after_min);
   poller.set_capture(capture_sink(slot.index + 1));
   std::uint8_t buffer[256];
   std::uint64_t last_fill_ms = 0, last_raw_total = 0;
@@ -472,6 +484,7 @@ void port_task(void* argument) {
       vTaskDelay(1);
       continue;
     }
+    if (slot.forget_requested.exchange(false)) poller.forget_absent(uptime_ms());
     if (slot.settings_requested.exchange(false)) run_bms_settings(slot, *port);
     if (slot.console_requested.exchange(false)) run_console(slot, *port);
     if (slot.battery_requested.exchange(false)) run_battery(slot, *port);
@@ -488,7 +501,7 @@ void port_task(void* argument) {
     // The message carries the node's wall clock; while the clock is not set it carries the time since the node started, and the server stamps it with the time it receives it.
     const bool ready = poller.take_message(mqtt_link::clock_is_set() ? mqtt_link::wall_clock_ms() : uptime_ms(), topic, payload);
     if (ready && g_publish) g_publish(topic, payload);
-    if (ready) summary_note(poller, slot.index, uptime_ms());
+    if (ready) { summary_note(poller, slot.index, uptime_ms()); note_absence(slot, poller); }
     summary_tick(uptime_ms());
     const std::uint64_t after = uptime_ms();
     if (ready || after - last_fill_ms >= 1000) {
@@ -551,6 +564,7 @@ void group_task(void* argument) {
     member.poller->set_calibration(cfg.current_factor, cfg.power_factor);
     member.poller->set_identity(true);
     member.poller->set_extended(true);
+    member.poller->set_absent_after(cfg.absent_after_min);
     member.poller->set_capture(capture_sink(index + 1));
     members.push_back(std::move(member));
   }
@@ -574,6 +588,7 @@ void group_task(void* argument) {
       group->set_paused(k, true);   // the others of the group go on taking their turns between two steps of the probe
       prober = probe_begin(slot, false, pins.tx >= 0);
     }
+    for (std::size_t k = 0; k < job.ports.size(); ++k) if (g_slots[job.ports[k]].forget_requested.exchange(false)) group->poller(k).forget_absent(uptime_ms());
     if (prober && (!group->has_line() || g_probe_cancel.load())) {
       Slot& slot = g_slots[job.ports[probed]];
       const bool free_line = !group->has_line();
@@ -623,7 +638,7 @@ void group_task(void* argument) {
     solar::MuxTurn turn = group->step(*line, clock, 20);
     if (group->write_failures() != reported_failures) { reported_failures = group->write_failures(); ESP_LOGW(kTag, "group %c: a request could not be sent", static_cast<char>('A' + job.group)); }
     if (turn.reading && g_publish) g_publish(turn.topic, turn.payload);
-    if (turn.reading) { leds::good(turn.port); statusled_hw::port_result(turn.port, true); }
+    if (turn.reading) { leds::good(turn.port); statusled_hw::port_result(turn.port, true); note_absence(g_slots[turn.port], *group->members()[turn.member].poller); }
     if (turn.ended && turn.failed) { leds::bad(turn.port); statusled_hw::port_result(turn.port, false); }
     if (turn.reading && turn.active) summary_note(*group->members()[turn.member].poller, turn.port, uptime_ms());
     summary_tick(uptime_ms());
@@ -793,6 +808,15 @@ std::string start_console(std::size_t index, const std::string& command) {
   slot.console.state = "running";
   slot.console.command = canonical;
   slot.console_requested = true;
+  return "";
+}
+
+std::string forget_absent_modules(std::size_t index) {
+  if (index >= config::kSlotCount) return "no_port";
+  Slot& slot = g_slots[index];
+  std::lock_guard<std::mutex> guard(slot.lock);
+  if (!slot.status.enabled || slot.status.kind != "pylontech" || slot.status.rs485_frames) return "not_pylontech";
+  slot.forget_requested = true;
   return "";
 }
 

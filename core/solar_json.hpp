@@ -251,11 +251,16 @@ inline std::string battery_json(const std::string& node_id, const std::string& d
     if (s.discharge_mos >= 0) w.field("discharge_mos", s.discharge_mos);
     if (system != nullptr && system->valid) write_system(w, *system);
   }
+  int absent = 0;   // modules that stopped answering and were counted out (core/module_absence.hpp): told, unless the owner forgot them
+  for (const pylontech::Module& m : modules) if (m.absent && !m.forgotten && !m.present) ++absent;
+  if (absent > 0) w.field("modules_absent", absent);
   w.key("stack").begin_array();
   const int last = last_present(modules) > keep_up_to ? last_present(modules) : keep_up_to;
   for (const pylontech::Module& m : modules) {
-    if (!m.present && m.number > last) continue;
+    if (m.forgotten) continue;
+    if (!m.present && m.number > last && !m.absent) continue;
     w.begin_object().field("n", m.number).field("present", m.present);
+    if (m.absent && !m.present) w.field("absent", true);
     if (m.present) {
       if (!m.model.empty()) w.field("model", m.model);
       write_maker(w, m.manufacturer, m.manufacturer_deduced);

@@ -32,6 +32,7 @@
 
 #include "ant_bms.hpp"
 #include "calibration.hpp"
+#include "module_absence.hpp"
 #include "port_diag.hpp"
 #include "pylontech.hpp"
 #include "solar_config.hpp"
@@ -291,6 +292,23 @@ class Poller {
   double out_power_w() const { voltronic::Status s = status_; calibration::apply(s, calibration_); return s.out_w; }
   const std::vector<pylontech::Module>& modules() const { return modules_; }
 
+  // A battery module that is listed but stops answering for this many minutes is counted out of the stack and told as absent (0: never by itself); see core/module_absence.hpp.
+  void set_absent_after(int minutes) { absence_.set_after_minutes(minutes); }
+  // The owner forgets the modules that do not answer: they leave the stack at once and are not told any more, and the places no module is in any more are not told as empty.
+  // Only the live list of modules goes; the settings of the port are not touched. Returns the modules forgotten (bit n).
+  std::uint32_t forget_absent(std::uint64_t now_ms) {
+    const std::uint32_t touched = absence_.forget(now_ms);
+    drop_kept(touched);
+    apply_absence(now_ms, false);
+    highest_seen_ = last_present(modules_);
+    if (step_ == Step::kIdle && !ready_) next_cycle_ms_ = now_ms;   // the next reading does not wait for its turn
+    return touched;
+  }
+  // The modules that became absent, and those that came back, since the last time this was asked (bit n): the node logs them.
+  std::uint32_t take_absent_gone() { return absence_.take_gone(); }
+  std::uint32_t take_absent_back() { return absence_.take_back(); }
+  int absent_told() const { return absence_.told(); }
+
   const PortStats& stats() const { return stats_; }
   const RawLog& raw() const { return raw_; }
   config::Kind kind() const { return kind_; }
@@ -418,9 +436,33 @@ class Poller {
     next_cycle_ms_ = now_ms + poll_ms_;
   }
 
+  // The modules that have been silent for the time of the setting leave the stack: they are counted out (present is false), told as absent, and what the node kept of them goes.
+  void settle_absence(std::uint64_t now_ms) {
+    drop_kept(absence_.update(now_ms));
+    apply_absence(now_ms, false);
+  }
+  void drop_kept(std::uint32_t modules) {
+    for (int n = 1; n <= ModuleAbsence::kModules; ++n) {
+      if (!(modules & (1u << n))) continue;
+      extras_[static_cast<std::size_t>(n)] = Extras{};
+      cells_cache_[static_cast<std::size_t>(n)] = CellsCache{};
+    }
+  }
+  // An absent module is not in the stack. `probing`: the one whose turn has come to be asked again keeps the row the console gave, to see whether it answers.
+  void apply_absence(std::uint64_t now_ms, bool probing) {
+    for (pylontech::Module& m : modules_) {
+      if (!absence_.absent(m.number)) continue;
+      if (probing && absence_.probe_due(m.number, now_ms)) continue;
+      m.present = false;
+      m.absent = true;
+      m.forgotten = absence_.dismissed(m.number);
+    }
+  }
+
   void finish(std::uint64_t now_ms) {
     step_ = Step::kIdle;
     ready_ = true;
+    if (kind_ == config::Kind::kPylontech && !driver_) settle_absence(now_ms);
     if (kind_ == config::Kind::kPylontech) for (pylontech::Module& m : modules_) { pylontech::estimate_remaining(m); pylontech::deduce_maker(m); }
     else if (const char* maker = protocol_maker(kind_)) for (pylontech::Module& m : modules_) { m.manufacturer = maker; m.manufacturer_deduced = true; }
     next_cycle_ms_ = cycle_started_ms_ + poll_ms_;
@@ -854,6 +896,12 @@ class Poller {
         extras_[static_cast<std::size_t>(m.number)] = Extras{};
         cells_cache_[static_cast<std::size_t>(m.number)] = CellsCache{};   // nor are the cells of the one before shown as those of the one that comes back
       }
+      for (int n = 1; n <= ModuleAbsence::kModules; ++n) {   // the console lists the modules it knows: one that is not in the table at all is not there, and leaves no trace
+        bool there = false;
+        for (const pylontech::Module& m : modules_) if (m.number == n && m.present) there = true;
+        absence_.listed(n, there, now_ms);
+      }
+      apply_absence(now_ms, true);
       module_at_ = 0;
       sheet_asked_ = false;
       choose_cells_to_read();
@@ -868,6 +916,10 @@ class Poller {
       pylontech::parse_cell_flags(buffer_, flags);
       // A cell that reads 0 V for the first time may be bytes lost on the line: that table waits. Read as 0 V again, it is the battery that does not read the cell, and it is told.
       const std::uint32_t zeros = read ? pylontech::unread_mask(cells) : 0;
+      // a table whose cells all read 0 V is what a master gives for a module it cannot reach: it is no answer (a module that is not answered counts toward its absence)
+      bool lit = false;
+      for (const double v : cells) if (v > 0) lit = true;
+      if (read && !lit) absence_.missed(modules_[module_at_].number);
       CellsCache& seen = cells_cache_[static_cast<std::size_t>(modules_[module_at_].number)];
       const bool unconfirmed = (zeros & ~seen.zeros) != 0;
       if (read) seen.zeros = zeros;
@@ -882,6 +934,7 @@ class Poller {
         modules_[module_at_].balancing = kept.balancing;
         modules_[module_at_].cells_balancing = kept.balancing_cells;
       } else if (read) {
+        if (lit) absence_.answered(modules_[module_at_].number, now_ms);
         pylontech::attach_cells(modules_, modules_[module_at_].number, cells);
         if (remaining_ah >= 0) modules_[module_at_].capacity_ah = remaining_ah;
         modules_[module_at_].balancing = balancing;
@@ -899,7 +952,7 @@ class Poller {
       }
       after_bat(now_ms);
     } else if (step_ == Step::kInfo) {
-      if (pylontech::parse_info(buffer_, modules_[module_at_]) > 0) ++stats_.replies_ok;
+      if (pylontech::parse_info(buffer_, modules_[module_at_]) > 0) { ++stats_.replies_ok; absence_.answered(modules_[module_at_].number, now_ms); }
       pylontech::read_plate(buffer_, modules_[module_at_].plate);
       ask_stat(now_ms);
     } else if (step_ == Step::kStat) {
@@ -1030,8 +1083,9 @@ class Poller {
     ++stats_.timeouts;
     if (kind_ == config::Kind::kPylontech && !driver_) { settling_ = true; settle_started_ms_ = now_ms; }
     if (step_ == Step::kBat) {
-      // a module that did not answer for its cells keeps the ones of its last turn
+      // a module that did not answer for its cells keeps the ones of its last turn (until it has been silent for the time of the setting: see core/module_absence.hpp)
       const int number = modules_[module_at_].number;
+      absence_.missed(number);
       const CellsCache& cache = cells_cache_[static_cast<std::size_t>(number)];
       if (!cache.cells.empty()) pylontech::attach_cells(modules_, number, cache.cells);
       modules_[module_at_].cell_flags = cache.flags;
@@ -1056,8 +1110,8 @@ class Poller {
     if (step_ == Step::kQpigs2) { miss_pv2(now_ms); return; }
     if (step_ == Step::kQpgs) { ++unit_at_; ask_unit(now_ms); return; }
     if (is_identity_step()) { identity_missed(); if (step_ == Step::kQpiri && have_ratings_) ratings_at_ms_ = now_ms; if (step_ == Step::kQet && have_energy_) energy_at_ms_ = now_ms; next_identity(now_ms); return; }
-    if (step_ == Step::kInfo) { ask_stat(now_ms); return; }
-    if (step_ == Step::kStat) { ask_event_or_end(now_ms); return; }
+    if (step_ == Step::kInfo) { absence_.missed(modules_[module_at_].number); ask_stat(now_ms); return; }
+    if (step_ == Step::kStat) { absence_.missed(modules_[module_at_].number); ask_event_or_end(now_ms); return; }
     if (step_ == Step::kEvent) { ask_soh(now_ms); return; }
     if (step_ == Step::kSoh) { end_extras(now_ms); return; }
     if (step_ == Step::kSheet) { after_bat(now_ms); return; }   // no sheet: the reading goes without the code
@@ -1086,6 +1140,7 @@ class Poller {
   std::string node_id_, device_;
   std::uint64_t poll_ms_;
   int max_modules_;
+  ModuleAbsence absence_;   // which modules of a console stack stopped answering (core/module_absence.hpp)
   int highest_seen_ = 0;   // the highest place a battery has been in since the port started: one that goes away is still told as not there
   int cells_per_cycle_ = 0;
   int bat_cursor_ = 1;                // the module whose cells come next in the rotation
