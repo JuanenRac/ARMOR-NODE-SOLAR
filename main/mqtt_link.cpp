@@ -38,7 +38,7 @@ namespace armor::mqtt_link {
 namespace {
 constexpr char kTag[] = "armor-mqtt";
 
-config::Settings g_settings;
+config::Settings& g_settings = *new config::Settings();   // in the heap, so in the external RAM where there is one (never used by DMA or an interrupt)
 esp_mqtt_client_handle_t g_client = nullptr;
 // The client is replaced when the node moves to another saved broker, while other tasks publish: every use of it, and its replacement, go through this lock. The old client is stopped
 // AFTER it has been taken out under the lock, never inside it: stopping waits for the client's own task, which may be waiting for this lock in one of its callbacks.
