@@ -24,6 +24,7 @@
 #include "calibration.hpp"
 #include "admin_sources.hpp"
 #include "web_recovery.hpp"
+#include "link_watch.hpp"
 #include "gateway_rescue.hpp"
 #include "command_sig.hpp"
 #include "json.hpp"
@@ -271,6 +272,8 @@ struct Settings {
   ImprovMode improv = ImprovMode::kSetup;
   // The waits before a retry. The defaults are the waits the firmware has always used (1 s growing to 30 s for the Wi-Fi, to 60 s for the broker, 20 % scatter).
   int retry_wifi_first_ms = 1000, retry_wifi_max_ms = 30000, retry_mqtt_first_ms = 1000, retry_mqtt_max_ms = 60000, retry_scatter_percent = 20;
+  // The weak-signal watch of the Wi-Fi station ("wifi_watch"): off by default. See core/link_watch.hpp.
+  linkwatch::SignalSettings wifi_watch;
   std::string language = "en";
   // A periodic, unconditional restart (disconnect_before_restart() then esp_restart()), independent of any fault: 0 means never. One of
   // {0, 1, 2, 3, 4, 6, 12, 24, 48} hours (auto_restart_hours_is_valid()).
@@ -659,6 +662,11 @@ inline void read_settings(const json::Value& document, Settings& s, Problems& pr
     read_int(*retry, "mqtt_max_ms", s.retry_mqtt_max_ms, 200, 600000, "retry.mqtt_max_ms", problems);
     read_int(*retry, "scatter_percent", s.retry_scatter_percent, 0, 90, "retry.scatter_percent", problems);
   }
+  if (const json::Value* watch = document.get("wifi_watch"); watch != nullptr && watch->is_object()) {
+    read_bool(*watch, "enabled", s.wifi_watch.enabled, "wifi_watch.enabled", problems);
+    read_int(*watch, "weak_dbm", s.wifi_watch.weak_dbm, linkwatch::kMinWeakDbm, linkwatch::kMaxWeakDbm, "wifi_watch.weak_dbm", problems);
+    read_int(*watch, "weak_minutes", s.wifi_watch.weak_minutes, linkwatch::kMinWeakMinutes, linkwatch::kMaxWeakMinutes, "wifi_watch.weak_minutes", problems);
+  }
   if (const json::Value* ble = document.get("ble"); ble != nullptr && ble->is_object()) {
     if (!read_choice<BleMode>(*ble, "mode", {{"off", BleMode::kOff}, {"setup", BleMode::kSetup}, {"always", BleMode::kAlways}}, s.ble)) bad(problems, "ble.mode", "invalid");
     if (!read_choice<BlePasskeyMode>(*ble, "passkey_mode", {{"derived", BlePasskeyMode::kDerived}, {"random_display", BlePasskeyMode::kRandomDisplay}, {"fixed", BlePasskeyMode::kFixed}}, s.ble_passkey)) bad(problems, "ble.passkey_mode", "invalid");
@@ -1032,6 +1040,7 @@ inline std::string to_json(const Settings& s, bool secrets) {
   w.end_object();
   w.key("improv").begin_object().field("mode", to_text(s.improv)).end_object();
   w.key("retry").begin_object().field("wifi_first_ms", s.retry_wifi_first_ms).field("wifi_max_ms", s.retry_wifi_max_ms).field("mqtt_first_ms", s.retry_mqtt_first_ms).field("mqtt_max_ms", s.retry_mqtt_max_ms).field("scatter_percent", s.retry_scatter_percent).end_object();
+  w.key("wifi_watch").begin_object().field("enabled", s.wifi_watch.enabled).field("weak_dbm", s.wifi_watch.weak_dbm).field("weak_minutes", s.wifi_watch.weak_minutes).end_object();
   w.key("ui").begin_object().field("language", s.language).end_object();
   w.key("time").begin_object().field("ntp_enabled", s.time.ntp_enabled).field("ntp", s.time.ntp).field("zone", s.time.zone).end_object();
   w.key("system").begin_object().field("auto_restart_hours", s.auto_restart_hours).field("login_limit_per_minute", s.login_limit_per_minute).field("web_recovery", s.web_recovery).field("web_recovery_after_s", s.web_recovery_after_s).field("gateway_rescue", s.gateway_rescue).field("gateway_rescue_after_s", s.gateway_rescue_after_s).end_object();

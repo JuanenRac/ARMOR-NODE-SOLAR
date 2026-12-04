@@ -250,6 +250,28 @@ A node that runs for months has to notice when it is in trouble and put it right
 
 None of it has run on a board. To check on one: the log at start (`starting Bluetooth with N KB`, `Bluetooth is up`, `Bluetooth is off`), the minute line of the memory, and a forced shortage of memory to see the gate and the guard act.
 
+## Which access point, and a signal that stays weak
+
+The station searches every channel and joins the strongest access point that carries the name of its network, for the main network and for each backup one. The saved networks are still tried in their order: signal does not choose between different names.
+
+A weak signal on a link that stays up can have causes that look the same from outside: a far access point among several of one name, something in the association, the state of the node's own radio (its driver or its radio calibration, the channel it shares with its own access point), or the surroundings. None is established.
+
+`wifi_watch` (Wi-Fi page; `enabled` false by default, `weak_dbm` -75, from -90 to -60, `weak_minutes` 5, from 1 to 60) acts when the signal, read every 20 s, stays under the threshold without a break for that time. First it joins the network again. If no reading since then was above the threshold, the next time it stops and starts the radio (`esp_wifi_stop`, `esp_wifi_start`), which also takes the node's own access point off the air for a moment. After each action the node waits at least 15 minutes, then twice as long each time up to 6 hours; 30 minutes without a weak reading bring the pause back to 15 minutes. It does nothing while somebody is on the node's own Wi-Fi, while a network search runs, during a battery operation, a firmware write or a long upload to the panel. The rule is in `core/link_watch.hpp`, tested on a computer. A change applies after a restart.
+
+It is off by default: it has not been tried on a board, it interrupts the link, and a node that is only far from its router gains nothing from it.
+
+**When a node shows a weak signal, read the Summary page before restarting it** (a restart empties these figures): BSSID and channel, signal now and on joining, time since joining, radio mode, width and transmit power, what the watch did with the signal before and after, and the driver's code (`wifi_err_reason_t` of ESP-IDF) of the last disconnection.
+
+| What is seen | What it points to (not proof) |
+|---|---|
+| Another BSSID or channel brings the signal back | the access point that had been chosen |
+| Joining again brings it back | the association |
+| Only stopping and starting the radio brings it back | the state of the Wi-Fi driver or radio |
+| Only a restart of the node brings it back | something a radio restart keeps, such as the calibration made at start-up, or the hardware |
+| Nothing does, or it comes back on its own | the surroundings, the antenna or its place |
+
+Not tried on a board.
+
 ## Control from the server
 
 The server can give the node one typed order without the configurator being opened: `restart`, `pause`, `resume`, `standby`, `identify`, `diagnostics`, `maintenance_on` and `maintenance_off`, on `armor/control/<node>/command` (and, to arm only, on `armor/control/all/command`), answered on `armor/control/<node>/result` (the `node_control_command` and `node_control_result` messages of ARMOR-COMMON, see its `docs/CONTRACTS.md`). Only the server's identity may write there (the broker's access list), a node that is not set up or has no broker listens to nothing, and the node acts only on an `execute` that carries the one-time token it gave for that very operation within the last thirty seconds. There is no factory reset, no erase of the settings or the Wi-Fi credentials, no deep sleep and no wake timer.

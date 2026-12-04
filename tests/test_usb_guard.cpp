@@ -109,7 +109,26 @@ static void the_settings_of_it() {
   CHECK(refused(R"({"usb_host":{"quiet_log":1}})", "usb_host.quiet_log"));
 }
 
+// The settings of the weak-signal watch of the Wi-Fi station: off unless asked, kept in their limits and written back.
+static void test_wifi_watch_settings() {
+  config::Settings base = config::default_settings("a1b2c3");
+  base.sta.enabled = true;
+  base.sta.ssid = "bench";
+  CHECK(!base.wifi_watch.enabled && base.wifi_watch.weak_dbm == -75 && base.wifi_watch.weak_minutes == 5);
+  config::Settings out, again;
+  config::Problems problems;
+  CHECK(config::load(R"({"wifi_watch":{"enabled":true,"weak_dbm":-80,"weak_minutes":10}})", base, out, problems));
+  CHECK(out.wifi_watch.enabled && out.wifi_watch.weak_dbm == -80 && out.wifi_watch.weak_minutes == 10);
+  CHECK(config::load(config::to_json(out, true), base, again, problems) && again.wifi_watch.enabled && again.wifi_watch.weak_dbm == -80 && again.wifi_watch.weak_minutes == 10);
+  for (const char* document : {R"({"wifi_watch":{"weak_dbm":-91}})", R"({"wifi_watch":{"weak_dbm":-59}})", R"({"wifi_watch":{"weak_minutes":0}})", R"({"wifi_watch":{"weak_minutes":61}})"}) {
+    config::Settings refused;
+    config::Problems why;
+    CHECK(!config::load(document, base, refused, why));
+  }
+}
+
 int main() {
+  test_wifi_watch_settings();
   which_lines();
   nothing_plugged_is_not_unreadable();
   a_storm();

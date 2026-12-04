@@ -86,4 +86,54 @@ class BackupReturn {
   int rounds_ = 0;
 };
 
+// The weak-signal watch of the station. A weak signal on a link that stays up may come from the association (a station keeps the access point it joined) or from the state of the node's own radio;
+// from outside they look the same. The network code gives this class the signal from time to time and it says when to act: first a fresh association, and when the signal has not come back
+// after one, a stop and start of the radio. Which of the two brought it back tells the causes apart. It only acts after the signal has stayed
+// under the threshold without a break, it waits longer after each time (a node that is simply far from its router must not keep dropping), and it never acts while it is held back.
+struct SignalSettings {
+  bool enabled = false;
+  int weak_dbm = -75;     // a signal under this is weak
+  int weak_minutes = 5;   // how long it has to stay weak without a break
+};
+constexpr int kMinWeakDbm = -90, kMaxWeakDbm = -60, kMinWeakMinutes = 1, kMaxWeakMinutes = 60;
+constexpr std::uint32_t kSignalCheckEverySeconds = 20;
+constexpr std::uint64_t kFirstRoamPauseSeconds = 15 * 60;       // after a forced association, at least this long before the next one
+constexpr std::uint64_t kMaxRoamPauseSeconds = 6 * 60 * 60;     // the pause doubles up to this
+constexpr std::uint64_t kGoodSignalResetSeconds = 30 * 60;      // this long without a weak reading and the pause is the first one again
+
+enum class SignalAction { kNone, kReassociate, kRestartRadio };
+
+class SignalWatch {
+ public:
+  explicit SignalWatch(const SignalSettings& settings = {}) : settings_(settings) {}
+
+  // One reading, `now_s` from a clock that only goes forward. `associated`: the station is on an access point and `rssi_dbm` is its signal. `held`: something must not be cut now (somebody on
+  // the node's own access point, a firmware being written, an operation on a battery). The answer is what to do now.
+  SignalAction observe(std::uint64_t now_s, bool associated, int rssi_dbm, bool held) {
+    if (!settings_.enabled || !associated || rssi_dbm >= 0) { weak_ = false; good_ = false; return SignalAction::kNone; }   // no reading: nothing to judge
+    if (rssi_dbm >= settings_.weak_dbm) {
+      weak_ = false;
+      unrecovered_ = 0;   // the signal came back: the next time starts with the gentle step
+      if (!good_) { good_ = true; good_since_ = now_s; }
+      if (now_s - good_since_ >= kGoodSignalResetSeconds) pause_ = kFirstRoamPauseSeconds;
+      return SignalAction::kNone;
+    }
+    good_ = false;
+    if (held) { weak_ = false; return SignalAction::kNone; }   // the count starts again once nothing is in the way
+    if (!weak_) { weak_ = true; weak_since_ = now_s; }
+    if (now_s - weak_since_ < static_cast<std::uint64_t>(settings_.weak_minutes) * 60 || now_s < not_before_) return SignalAction::kNone;
+    weak_ = false;
+    not_before_ = now_s + pause_;
+    pause_ = pause_ * 2 > kMaxRoamPauseSeconds ? kMaxRoamPauseSeconds : pause_ * 2;
+    return unrecovered_++ == 0 ? SignalAction::kReassociate : SignalAction::kRestartRadio;
+  }
+  std::uint64_t next_pause_seconds() const { return pause_; }
+
+ private:
+  SignalSettings settings_;
+  bool weak_ = false, good_ = false;
+  unsigned unrecovered_ = 0;   // actions since the last reading that was not weak
+  std::uint64_t weak_since_ = 0, good_since_ = 0, not_before_ = 0, pause_ = kFirstRoamPauseSeconds;
+};
+
 }  // namespace armor::linkwatch
