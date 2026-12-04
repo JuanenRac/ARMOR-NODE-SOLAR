@@ -581,6 +581,17 @@ esp_err_t post_console(httpd_req_t* r) {
   return send_json(r, 202, "{\"ok\":true}");
 }
 
+// The owner forgets the battery modules that do not answer: POST, administrators only. The reply is at once; the port's task does it on its next turn.
+esp_err_t post_forget_absent(httpd_req_t* r) {
+  Who who;
+  if (!require(r, who, true, true)) return ESP_OK;
+  const long number = query_port(r);
+  if (number < 1 || number > static_cast<long>(config::kSlotCount)) return send_error(r, 422, "invalid_port");
+  const std::string why = manager::forget_absent_modules(static_cast<std::size_t>(number - 1));
+  if (!why.empty()) return send_error(r, 422, why.c_str());
+  return send_json(r, 202, "{\"ok\":true}");
+}
+
 esp_err_t get_console(httpd_req_t* r) {
   Who who;
   if (!require(r, who, true, false)) return ESP_OK;
@@ -1267,6 +1278,7 @@ esp_err_t api_handler(httpd_req_t* r) {
     if (route == "users") return post_user(r);
     if (route == "ports/ant-settings") return post_bms_settings(r);
     if (route == "ports/console") return post_console(r);
+    if (route == "ports/forget_absent") return post_forget_absent(r);
     if (route == "ports/probe") return post_probe(r);
     if (route == "capture/clear") return post_capture_clear(r);
     if (route == "reboot") return post_reboot(r);

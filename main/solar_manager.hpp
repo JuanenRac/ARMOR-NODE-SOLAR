@@ -91,6 +91,10 @@ struct ConsoleStatus {
 std::string start_console(std::size_t index, const std::string& command);
 ConsoleStatus console_status(std::size_t index);
 
+// The owner forgets the battery modules of a Pylontech port that do not answer (core/module_absence.hpp): they leave its list and its totals at once, and the settings saved for the port
+// are not touched. Run by the port's own task on its next turn. Returns "" when it was asked, or why not: no_port, not_pylontech.
+std::string forget_absent_modules(std::size_t index);
+
 // The probe of a port (core/port_probe.hpp), a diagnosis launched by hand: every speed, format and polarity the port can do with every READING question the node knows, and a record of
 // all of it. One at a time on the node, run by the port's own task: that port's readings wait, the others go on, and the port is set back as it was when it ends (a restart sets it back too,
 // nothing of it is stored in the settings). The record stays in the external memory until the next probe; its summary also survives a restart (not a power cut).

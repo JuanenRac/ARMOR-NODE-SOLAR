@@ -99,6 +99,8 @@ constexpr double kUnreadCellV = 0.1;
 struct Module {
   int number = 0;
   bool present = false;
+  bool absent = false;               // the module stopped answering for longer than the setting allows and was counted out of the stack (present is false then; see core/module_absence.hpp)
+  bool forgotten = false;            // ... and the owner told the node to forget it: it is not told any more
   double voltage_v = 0, current_a = 0, temperature_c = 0, temperature_low_c = 0, temperature_high_c = 0;
   double cell_low_v = 0, cell_high_v = 0;
   int soc_percent = -1;               // the "Coulomb" column
