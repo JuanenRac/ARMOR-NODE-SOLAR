@@ -28,7 +28,7 @@
 
 ---
 
-**Honesty check - what runs today:** The firmware builds in the ESP-IDF 5.5.5 container, its core (the settings, the exchange with each kind of equipment, the arithmetic of the emulated UART, the Bluetooth channel, the release and signature checks: 33,000+ checks in 50 test programs) is tested on a computer with stand-in equipment, the messages it makes are accepted by ARMOR-COMMON and the panel was exercised in a browser against a stand-in node. **It has never run on a board and no inverter or battery has been connected**: the Wi-Fi, the panel over TLS, the update, the hardware and emulated UARTs and the formats of the protocols (written from public documents and from memory) are untried. The ANT-BMS frames in its tests were captured by other people on their own units: this project has not read one itself.
+**Honesty check - what runs today:** The firmware builds in the ESP-IDF 5.5.5 container, its core (the settings, the exchange with each kind of equipment, the arithmetic of the emulated UART, the Bluetooth channel, the release and signature checks: 33,000+ checks in 50 test programs) is tested on a computer with stand-in equipment, the messages it makes are accepted by ARMOR-COMMON and the panel was exercised in a browser against a stand-in node. **On a real board it has been tried only for this: reading Pylontech batteries through its ports, Wi-Fi, MQTT and the web panel.** No inverter has been connected and nothing has been written to a battery; everything else, the inverter formats among it, is not confirmed on hardware. The ANT-BMS frames in its tests were captured by other people on their own units: this project has not read one itself.
 
 ---
 
@@ -43,7 +43,7 @@
 | Tests | 50 host programs and 15 Python checks (`ctest`) |
 | Equipment | Voltronic / MPP Solar inverters, Pylontech batteries, ANT-BMS; 10 serial ports |
 | Runs on | ESP32-S3-WROOM-1 N16R8 or Waveshare ESP32-S3-ETH; host tests on any computer |
-| On real hardware | None yet: no board built and no inverter or battery connected (host tests, the build and the panel in a browser only) |
+| On real hardware | Reading Pylontech batteries through its ports, Wi-Fi, MQTT and the web panel. Inverters and writes to batteries: not tried |
 | License | GPL-3.0-or-later |
 
 **Jump to:** [Overview](#-overview) · [Architecture](#-architecture) · [Security](#-security--safety) · [Interfaces](#-interfaces) · [Configuration](#-configuration) · [Quick start](#-quick-start) · [Testing](#-testing) · [Troubleshooting](#-troubleshooting) · [Structure](#-repository-structure) · [Related](#-related-projects)
@@ -58,18 +58,18 @@ Each line is one part of this repository and the light says how far it is today.
 |---|---|---|
 | Software | 🟢 | The firmware builds in the ESP-IDF 5.5.5 container for both boards (Wi-Fi and Ethernet). |
 | Tests | 🟢 | 33,000+ checks in 50 host programs pass (`ctest`): the settings, the exchange with each kind of equipment, the emulated UART, the Bluetooth channel and the release checks. |
-| Protocols and data | 🟡 | The Voltronic, Pylontech and ANT-BMS frames, checksums and readings are checked against the documented frames and recorded samples; none has talked to a real inverter or battery yet. |
-| Interface | 🟡 | The web panel is exercised in a browser against a mock of the node, not on a board. |
-| Hardware | 🔴 | No board built and no inverter or battery connected: nothing has run on real equipment yet. |
+| Protocols and data | 🟡 | The Voltronic, Pylontech and ANT-BMS frames, checksums and readings are checked against the documented frames and recorded samples; Pylontech batteries have been read on a board, a real inverter has not. |
+| Interface | 🟡 | The web panel has been used on a board, and is also exercised in a browser against a mock of the node. |
+| Hardware | 🟡 | Tried on a board: reading Pylontech batteries through its ports, Wi-Fi, MQTT and the web panel. Inverters and writes to batteries have not been tried. |
 | Security | 🟠 | The set-up code, the login with a limit on wrong passwords, the Bluetooth PIN and the signed updates are tested on the host; there has been no independent review. |
 | Updates | 🟠 | The hash and Ed25519 signature checks and the rollback logic pass on the host; an update over the air has never been run on a board. |
 | Writing to equipment | 🟠 | Writing to Pylontech batteries is off by default and has only been tested against a simulator. |
-| Integration | 🟠 | The messages of the node are validated against the shared schemas and conformance vectors of ARMOR-COMMON. Its MQTT client is played against a real Mosquitto in the tests; no board has sent them to a server yet. |
+| Integration | 🟡 | The messages of the node are validated against the shared schemas and conformance vectors of ARMOR-COMMON. Its MQTT client is played against a real Mosquitto in the tests, and MQTT has been tried on a board. |
 | Documentation | 🟢 | Eight languages, the firmware guide, the wiring notes and the changelog are up to date. |
 
 ## 🎯 Overview
 
-* **Two boards, one firmware:** an ESP32-S3-WROOM-1 N16R8 on Wi-Fi (the default) and the Waveshare ESP32-S3-ETH on its Ethernet cable (DHCP or a fixed address; its own Wi-Fi network is kept to reach it from a phone). The image is chosen when it is built (`tools/build_node.sh generic s3-wifi` or `generic s3-eth`); the pin table, the default pins of the ports and the way in follow the board, and an image is only for its own board. Both build and are host-tested; neither has run on a board.
+* **Two boards, one firmware:** an ESP32-S3-WROOM-1 N16R8 on Wi-Fi (the default) and the Waveshare ESP32-S3-ETH on its Ethernet cable (DHCP or a fixed address; its own Wi-Fi network is kept to reach it from a phone). The image is chosen when it is built (`tools/build_node.sh generic s3-wifi` or `generic s3-eth`); the pin table, the default pins of the ports and the way in follow the board, and an image is only for its own board. Both build and are host-tested; the Wi-Fi one has run on a board, the Ethernet one has not been tried.
 * **The firmware of the node** (ESP32-S3-WROOM-1 N16R8 on Wi-Fi, or the Waveshare ESP32-S3-ETH on its cable): ten serial ports, three hardware UARTs and seven emulated ones (up to 19200 baud), each independent and each reading an inverter, a battery or a raw monitor, so a node may read only inverters, only batteries or a mix.
 * **The node's web panel,** the radar nodes' too: set-up with a code shown on the USB console, login and users, Wi-Fi (station and access point), broker, update over the air with rollback, log, HTTPS, and the pages of the ports (with what each one hears, for protocols not decoded yet) and of the readings, in eight languages.
 * **Readings page of the panel:** the whole system added up, a section for each port and a card for each battery with its 15 or 16 cells as bars coloured by voltage, state of charge, current, temperatures, health and a soft blink on an alarm. The readings are asked for one port at a time, and the data of the ports is kept in the external memory, so that four stacks of batteries leave the internal memory free (checked on the host only).
@@ -87,7 +87,7 @@ Each line is one part of this repository and the light says how far it is today.
 * **The base board with multiplexers (the *mux* profile):** three hardware UARTs, each behind a 74HC4052, serve up to eight ports in groups of 4, 2 and 2 that take turns on their line, each port with its own speed and polarity, and one LED per port through a 74HC595; the cells of a tall Pylontech stack can be read in rotation. For an inverter in the standard dialect, the **second PV input** (`QPIGS2`) and the **units of a parallel system** (`QPGS`) are optional readings. None of it has run on a board.
 * **Signed over-the-air updates:** the node installs from GitHub only an image whose SHA-256 matches and that carries a valid Ed25519 signature of the maintainer (the public key is in the firmware, the private one never leaves the maintainer); a file uploaded by hand by an administrator in the panel is still accepted. The pages and messages of the panel are in eight languages.
 * **Bluetooth pairing with a PIN:** the six-digit PIN is derived from the set-up code, printed on the USB console and shown to an administrator in the panel; the phone has to enter it before it may write the node's settings.
-* **Not yet:** the ANT-BMS's Bluetooth link (the node uses the cable, the more stable of the two) and a run on a real board with real equipment.
+* **Not yet:** the ANT-BMS's Bluetooth link (the node uses the cable, the more stable of the two) and a run with a real inverter and writes to a real battery.
 * **Only the house may use the panel:** the panel answers the private network by default (or the networks its owner lists, such as a VPN), refuses a list that would lock out whoever saves it, counts wrong passwords for each person as well as each address, and works behind the server's proxy so that it can be reached from outside the house without publishing the node.
 * **Unknown is not none:** a REVO inverter has no warning query, so its message carries `warnings_known: false` and Studio shows the warnings as unknown instead of "none".
 * **Optional encrypted link to the broker (TLS):** off by default, so the node talks plain MQTT as before. A switch and a box for the certificate of the installation's own authority (PEM, at most 2 KB) in the Broker page make it connect with `mqtts://`, trust that authority only and check that the broker's certificate was made for the address it reached; anything that is not one PEM certificate is refused. Covered by host tests; the handshake has not been run on a board yet.
@@ -161,7 +161,7 @@ Captured on a test bench with made-up sample data and no real installation behin
 | Writing to an inverter or an ANT-BMS | The write commands of an inverter (a setting changes how the house is fed) and of an ANT-BMS (it can disconnect a battery under load) cannot even be built |
 | Absurd numbers shown as real | A value beyond what is possible is held at the limit of the contract and named in `clamped`, so the server shows it as not real; a REVO inverter has no warning query, so its message says `warnings_known: false` instead of claiming no warnings |
 
-No frame has been read from a real inverter or battery; the formats are written from public documents and from memory, and the ANT-BMS frames of the tests were captured by other people. Read [docs/BATTERY_MAINTENANCE.md](docs/BATTERY_MAINTENANCE.md) and [SECURITY.md](SECURITY.md).
+No frame has been read from a real inverter (Pylontech batteries have been read on a board); the formats are written from public documents and from memory, and the ANT-BMS frames of the tests were captured by other people. Read [docs/BATTERY_MAINTENANCE.md](docs/BATTERY_MAINTENANCE.md) and [SECURITY.md](SECURITY.md).
 
 ## 🔌 Interfaces
 
@@ -271,16 +271,16 @@ ARMOR-NODE-SOLAR/
 
 **Known limits today**
 
-* The Voltronic, Pylontech and ANT-BMS frames, checksums and readings are checked against the documented frames and recorded samples; none has talked to a real inverter or battery yet.
-* The web panel is exercised in a browser against a mock of the node, not on a board.
-* No board built and no inverter or battery connected: nothing has run on real equipment yet.
+* The Voltronic, Pylontech and ANT-BMS frames, checksums and readings are checked against the documented frames and recorded samples; Pylontech batteries have been read on a board, a real inverter has not.
+* The web panel has been used on a board, and is also exercised in a browser against a mock of the node.
+* Tried on a board: reading Pylontech batteries through its ports, Wi-Fi, MQTT and the web panel. Inverters and writes to batteries have not been tried.
 * The set-up code, the login with a limit on wrong passwords, the Bluetooth PIN and the signed updates are tested on the host; there has been no independent review.
 * The hash and Ed25519 signature checks and the rollback logic pass on the host; an update over the air has never been run on a board.
 * Writing to Pylontech batteries is off by default and has only been tested against a simulator.
 
 **Next**
 
-* Run the node on a real board with a real inverter and batteries, then the Bluetooth link of the ANT-BMS (the cable is used today), the update over the air and the writes to a battery.
+* Try the node with a real inverter, then the Bluetooth link of the ANT-BMS (the cable is used today), the update over the air and the writes to a battery.
 
 ## 🌍 Languages
 
