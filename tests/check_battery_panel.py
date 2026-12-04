@@ -3,7 +3,8 @@
 #   1. the page and the node's table of operations or limits differ (panel/maintenance.js and core/battery_ops.hpp);
 #   2. a refusal of the node has no sentence on the page, or a row of the page lacks one of the eight languages;
 #   3. a lock is missing in main/web_server.cpp: HTTPS, the administrator, the password asked again, the writes turned on, no restart or firmware change in the middle of an operation;
-#   4. the one-time token of an arm could reach the browser.
+#   4. the one-time token of an arm could reach the browser;
+#   5. an order of the broker is queued before its signature is checked.
 # Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 from __future__ import annotations
 
@@ -102,6 +103,12 @@ def problems_of(ops: str, page: str, texts: str, web: str, node: str) -> list[st
     state = body(node, "std::string panel_state(")
     if not 0 <= state.find("if (!enabled)") < state.find("panel_data()"):
         found.append("panel_state makes the panel's memory with the writes off")
+    arrived = body(node, "void on_message(")
+    checked, queued = arrived.find("command_sig::control_authorized("), arrived.find("post(")
+    if not 0 <= checked < queued:
+        found.append("an order of the broker must pass the signature before it is queued")
+    if "guard(g_lock)" in arrived:
+        found.append("the broker's task must not wait for g_lock: it is held while an answer is published")
     return found
 
 
