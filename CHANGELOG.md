@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The Readings page shows everything the node reads:** for a battery, its cell count, allowed currents, console speed, health count and the cells being balanced, with the MOSFET code and the batteries that stopped answering on the stack; for an inverter, a section with its serial number and firmware, DC bus, second panel input, parallel units, ratings and settings, options, factory values and the battery as it hears it. In the eight languages. Not tried on a board.
 - **Shared firmware base: large objects live in the heap** (the kept settings and the ring of the log), as in the touch panel, so a chip with external RAM keeps them there; a chip without it behaves as before.
 - **A battery order of the broker is checked for its signature as it arrives:** with the signature asked for, an unsigned or forged order is dropped before it takes a place in the queue of the battery task, so a flood of them cannot push the signed ones out. Nothing changes with the setting off. Checked by reading the sources; not tried on a board.
 
