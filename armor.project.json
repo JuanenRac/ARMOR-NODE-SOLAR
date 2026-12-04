@@ -15,10 +15,10 @@
   ],
   "deployment_target": "ESP32-S3 gateway nodes: N16R8 on Wi-Fi, or Waveshare ESP32-S3-ETH on Ethernet",
   "maturity": "functional",
-  "evidence": "simulator",
+  "evidence": "bench",
   "family": "Field Nodes",
   "parent": "ARMOR-COMMON",
   "native_version": "0.8.0.5",
   "build": "cmake -S tests -B build/host && cmake --build build/host && ctest --test-dir build/host",
-  "notes": "The firmware builds in the ESP-IDF container and its core, node state machine and Ethernet board layer are tested on a computer with stand-in equipment: 5,412 checks across thirteen host test programs, all passing. Both the polled and the pushed messages it makes are accepted by ARMOR-COMMON's shared contract checker. It has never run on a board and nothing has been connected to a real inverter or battery. The ANT-BMS decoder is tested with frames captured by other people on real units, not by this project."
+  "notes": "The firmware builds in the ESP-IDF container and its core, node state machine and Ethernet board layer are tested on a computer with stand-in equipment: 5,412 checks across thirteen host test programs, all passing. Both the polled and the pushed messages it makes are accepted by ARMOR-COMMON's shared contract checker. On a real board it has been tried for reading Pylontech batteries through its ports, Wi-Fi, MQTT and the web panel; inverters and writes to batteries have not been tried. The ANT-BMS decoder is tested with frames captured by other people on real units, not by this project."
 }
