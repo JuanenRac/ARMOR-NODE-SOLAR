@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The answer over the USB cable (Improv) states the chip of the image:** the device information is taken from the build target of the shared firmware base instead of a fixed `ESP32-S3`. Rules tested on a computer; not tried on a board.
+
 ## [0.8.0.5] - Wi-Fi access point choice and weak-signal watch, forgetting absent battery modules and unplugging an inverter safely
 
 - **Unplugging an inverter during a write no longer stops the USB task:** the unplug no longer waits for the write that was under way (which waits for this very task); the device is closed by the write when it ends.
