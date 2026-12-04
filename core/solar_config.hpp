@@ -302,8 +302,8 @@ struct Settings {
   bool ota_require_sig = false;
   // The orders of the server to the node itself (armor/control/...) are read only when signed with battery.command_key (off by default; with no valid key every order is refused).
   bool control_require_sig = false;
-  // After a firmware the node downloaded was refused (wrong project, wrong version, not newer, bad signature, no way to boot it) the slot it was written to is erased at its first sector, so the
-  // refused image cannot be started by a later fault. Off, as the node always was: the slot keeps what was written. The running slot is never touched.
+  // No longer used, and kept so that stored settings and what reads them stay as they are: an image that is refused, or whose writing was cut, is now always made unable to start
+  // (core/slot_trust.hpp).
   bool ota_invalidate_rejected = false;
   // The capture of the exchanges with the inverters and batteries for the bench (core/frame_capture.hpp): off, and 48 entries when it is turned on. It applies at once.
   bool capture_enabled = false;
