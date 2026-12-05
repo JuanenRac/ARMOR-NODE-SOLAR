@@ -22,8 +22,7 @@ class ReplyBook {
     std::string text;
     for (const char c : answer) {
       if (text.size() >= kMostText) break;
-      if (c == '
-' || (c >= 0x20 && c < 0x7F)) text += c;
+      if (c == '\n' || (c >= 0x20 && c < 0x7F)) text += c;
     }
     for (std::size_t i = 0; i < entries_.size(); ++i) {
       Entry& e = entries_[i];
