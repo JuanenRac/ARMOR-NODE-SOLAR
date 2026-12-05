@@ -1068,12 +1068,12 @@ inline std::string to_json(const Settings& s, bool secrets) {
     w.key("current_factor").number(port.current_factor).key("power_factor").number(port.power_factor).end_object();
   }
   w.end_array();
-  w.key("can").begin_object().field("enabled", s.can.enabled).field("name", s.can.name).field("tx", s.can.tx).field("rx", s.can.rx).field("silent", s.can.silent).field("bitrate", s.can.bitrate)
-      .field("listen_only", s.can.listen_only).field("keepalive", s.can.keepalive).field("poll_s", s.can.poll_s).end_object();
   w.field("profile", s.profile);
   w.key("mux").begin_array();
   for (const MuxGroup& group : s.mux) w.begin_object().field("tx", group.tx).field("rx", group.rx).field("s0", group.s0).field("s1", group.s1).field("channels", group.channels).end_object();
   w.end_array();
+  w.key("can").begin_object().field("enabled", s.can.enabled).field("name", s.can.name).field("tx", s.can.tx).field("rx", s.can.rx).field("silent", s.can.silent).field("bitrate", s.can.bitrate)
+      .field("listen_only", s.can.listen_only).field("keepalive", s.can.keepalive).field("poll_s", s.can.poll_s).end_object();
   w.key("leds").begin_object().field("data", s.leds.data).field("clock", s.leds.clock).field("latch", s.leds.latch).field("led9", s.leds.led9).field("led10", s.leds.led10).end_object();
   w.key("web").begin_object().field("mode", to_text(s.web)).field("admin_sources", s.admin_sources).end_object();
   w.key("ble").begin_object().field("mode", to_text(s.ble)).field("passkey_mode", to_text(s.ble_passkey));
