@@ -32,11 +32,13 @@ by this node, except as the compatibility page says.
 | `modbus-srne-mppt-table` | modbus, srne-mppt-table | 9600 | registers 0x0100-0x0109, from a register table; only when chosen | partial |
 | `vedirect-mppt`, `vedirect-monitor` | vedirect, mppt or monitor | 19200 | nothing: it listens | decoded (text mode) |
 | `pylontech-console` | pylontech | 115200 | `pwr`, `bat`, `info`, `stat` ... | decoded |
-| `pylontech-rs485` | pylontech, rs485 | 115200 (9600 with DIP 1 on) | 0x42, 0x92; only when chosen | partial: needs a capture |
+| `pylontech-rs485` | pylontech, rs485 | 115200 (9600 with DIP 1 on) | 0x42, 0x92, 0x44, 0x47, 0x51, 0x93; only when chosen | partial: needs a capture |
 | `ant-bms` | ant | 19200 | the status frame | decoded |
 | `daly-uart` | daly | 9600 | 0x90, 0x93-0x96, 0x98 | decoded |
 | `jbd` | jbd | 9600 | 0x03, 0x04 | decoded |
 | `jk-rs485` | jk | 115200 | read all data | decoded |
+| `modbus-growatt` | modbus, growatt | 9600 | input registers (function 04) 0-41, 91-93 | decoded; simulator only |
+| `seplos-rs485` | seplos | 9600 | 0x42 (telemetry), address 0 | decoded; simulator only |
 
 A value the equipment does not give is left out of the message where the contract allows it (temperatures, cell range); the fields an inverter message requires are zero for a
 charge controller, which has no AC side.
@@ -199,8 +201,21 @@ read and configure it); the node uses the cable, which is the more stable of the
 - Writing to a BMS or to an inverter (their settings, the MOSFET switches, the charge priorities) is not implemented and will not be until it has been studied with the real equipment and tried in isolation: a wrong value can disconnect a battery under load or change how an inverter feeds the house, and an ANT-BMS asks for a password to accept a write.
 - The ANT-BMS cycle count is an estimate and the MOSFET codes past 15 (new protocol) are as the esphome-ant-bms project lists them; a BMS that does not know its capacity reports none.
 
+## Further reading questions and the copy of the equipment
+
+- **Pylontech over RS485** (the further readings): `0x47` system parameters, `0x51` maker, name and software version and `0x93` serial number every 180 cycles, `0x44` alarms of the first battery at every cycle, laid out as the public RS485 low-voltage protocol V3.3 says. The limits of `0x92` go in the message as `bms_system`. A question not answered twice is not asked again. The driver refuses every command outside this list and `0x42`/`0x92`.
+- **Voltronic** (PI30): `QSID`, `QMN`, `QGMN`, `QVFW3` and `QBEQI` every half hour, kept as they come (they have no field in the message). Source: the maker's public protocol document for the MAX models; a unit may answer NAK.
+- **Copy of the equipment** (`GET /api/v1/equipment/copy`, administrator, a button on the Configuration page): the last reading of each port and the answers above, plus the identity and settings answers (`QID`, `QVFW`, `QPIRI`, `QFLAG`, `QDI`..., the console's `info`). It carries no setting of the node beyond the port's name, kind, variant and speed, so no password or key; it may hold serial numbers of the equipment. Nothing is restored from it.
+
+## Growatt and Seplos
+
+- **Growatt** (`modbus`, variant `growatt`): function 04 only, the first group of input registers of the maker's "Inverter Modbus RTU Protocol II" V1.39. That revision lists the group for TL3-X (MAX, MID, MAC), MAX 1500V, MAX-X LV, MIX, SPH and WIT TL3. TL-X / TL-XH (MIN) keep theirs from register 3000, SPA from 1000, and the SPF off-grid family is not in the document: none of them is read. State, both panel inputs, output power, grid voltage and frequency, PV energy in all and temperature; no fault list.
+- **Seplos** (protocol 2.0): the telemetry of the battery at address 0, in the layout of the Apache-2.0 project syssi/esphome-seplos-bms; no alarms.
+
+Both are verified with the simulator only: no such equipment has been connected.
+
 ## A battery on CAN
 
-Setting `can` (off by default): `tx`, `rx`, `silent`, `bitrate` (500000 by default; 125000, 250000, 1000000), `listen_only` (on by default), `keepalive` (off), `name`, `poll_s`. Decoded, standard identifiers, little-endian: `0x351` charge and discharge current limits; `0x355` state of charge and health; `0x356` voltage, current, temperature; `0x359` protections and warnings; `0x35E` maker's name. Every other identifier (and `0x35C`) is only listed raw. `GET /api/v1/can` answers the state, the raw list and the decoded battery. The node sends nothing except, if turned on, `0x305` (eight zero bytes, once a second). Source: the publicly circulated Pylontech low-voltage layout as decoded by the OpenDTU-OnBattery project; other revisions exist. Evidence: simulator (made-up frames); no battery has been read. The CAN battery is not part of the node's own summary and alerts, nor of the port LEDs.
+Setting `can` (off by default): `tx`, `rx`, `silent`, `bitrate` (500000 by default; 125000, 250000, 1000000), `listen_only` (on by default), `keepalive` (off), `name`, `poll_s`. Decoded, standard identifiers, little-endian: `0x351` charge and discharge current limits; `0x355` state of charge and health; `0x356` voltage, current, temperature; `0x359` protections and warnings; `0x35E` maker's name. Every other identifier (and `0x35C`) is only listed raw. `GET /api/v1/can` answers the state, the raw list and the decoded battery. The node sends nothing except, if turned on, `0x305` (eight zero bytes, once a second). Source: the publicly circulated Pylontech low-voltage layout as decoded by the OpenDTU-OnBattery project; other revisions exist. Evidence: simulator (made-up frames); no battery has been read. The CAN battery counts in the node's own summary and its alerts (state of charge and temperature limits; the layout gives no cell voltages), and `can.led` (1 to 10, 0 by default) shows it on the LED of a port that is switched off: a pulse for a reading, a fast blink when it falls silent, a slow blink during an alert. Simulator only; not tried on a board.
 
 With only the node and the battery on the bus, listen-only gives the battery no acknowledgement: if nothing is received, turn listen-only off (the node then acknowledges, and still sends no data frame).

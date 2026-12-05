@@ -127,6 +127,8 @@ class VedirectDriver final : public Driver {
     const long mode = fields_.mode ? fields_.mode_value : -1;
     out_.mode = mode == 2 ? 'B' : mode == 4 ? 'D' : mode == 5 || mode == 253 ? 'H' : 0;
     s.load_on = mode == 2 || mode == 5;
+    out_.reported_mode = mode == 5 ? "eco" : nullptr;   // VE_REG_MODE_ECO
+    if (fields_.ac_i) s.out_a = fields_.ac_i_da * 0.1;
     static const char* const kReasons[14] = {"battery_low", "battery_voltage_high", "battery_low_soc", "starter_voltage_low", "starter_voltage_high", "low_temperature", "over_temperature",
                                              "mid_voltage", "overload", "dc_ripple", "output_voltage_low", "output_voltage_high", "output_short", "bms_lockout"};
     out_.warnings.clear();

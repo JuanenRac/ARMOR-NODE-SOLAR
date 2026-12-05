@@ -340,6 +340,7 @@ const server = createServer(async (request, response) => {
   if (method === "GET" && route === "log") return json(response, 200, { next: logText.length, text: logText.slice(Number(url.searchParams.get("from") ?? 0)) });
   // the routes of the family that the panel calls and a stand-in must know too (tests/check_routes.py compares what the panel calls with this file and with the firmware)
   if (method === "GET" && route === "ble-pin") { if (!needAdmin()) return; return json(response, 200, { pin: "123456" }); }
+  if (method === "GET" && route === "equipment/copy") { if (!needAdmin()) return; return json(response, 200, { kind: "armor-solar-equipment-copy", schema: 1, node_id: "node", firmware: "0.0.0", ports: [], can: null }); }
   if (method === "GET" && route === "config/export") { if (!needAdmin()) return; return json(response, 200, { config }); }
   if (method === "GET" && route === "coredump/info") { if (!needAdmin()) return; return json(response, 200, { present: false }); }
   if (method === "POST" && route === "coredump/erase") { if (!needAdmin()) return; return json(response, 200, { ok: true }); }

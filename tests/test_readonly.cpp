@@ -1,0 +1,267 @@
+// ARMOR-NODE-SOLAR - the further reading questions (Pylontech RS485, Voltronic), the Seplos and Growatt readers, the copy of the equipment and the guard that none of them can write.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+//
+// The Seplos answer is the one published by syssi/esphome-seplos-bms (a capture of somebody else's battery); every other frame is built here from the layout the public documents
+// describe. No equipment has been connected.
+#include <cmath>
+#include <cstdio>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "../core/equipment_backup.hpp"
+#include "../core/poller.hpp"
+#include "../core/solar_system.hpp"
+
+static int failures = 0;
+#define CHECK(condition) do { if (!(condition)) { std::printf("FAIL line %d: %s\n", __LINE__, #condition); ++failures; } } while (0)
+
+using namespace armor;
+using namespace armor::solar;
+using Bytes = std::vector<std::uint8_t>;
+namespace p = armor::solar::pylontech;
+
+static bool near(double a, double b) { return std::fabs(a - b) < 1e-6; }
+static bool has(const std::string& text, const char* part) { return text.find(part) != std::string::npos; }
+static Bytes bytes(const std::string& text) { return Bytes(text.begin(), text.end()); }
+
+static drivers::Rx give(drivers::Driver& d, const Bytes& frame, Bytes& next) {
+  drivers::Rx last = drivers::Rx::kMore;
+  for (const std::uint8_t b : frame) {
+    const drivers::Rx r = d.feed(b, next);
+    if (r != drivers::Rx::kMore) last = r;
+  }
+  return last;
+}
+
+static std::string word(unsigned v) { return p::hex(v, 4); }
+static std::string byte_of(unsigned v) { return p::hex(v, 2); }
+static std::string text_bytes(const std::string& text, std::size_t width) {
+  std::string out;
+  for (std::size_t i = 0; i < width; ++i) out += byte_of(i < text.size() ? static_cast<unsigned char>(text[i]) : 0x20u);
+  return out;
+}
+static Bytes reply(unsigned address, const std::string& info) { return bytes(p::build_frame(0x20, address, 0x46, 0x00, info)); }
+
+// the answers of a stack of one module of two cells
+static std::string analog_info() {
+  return std::string("0001") + "02" + word(3300) + word(3310) + "01" + word(2981) + word(0xFFF6) + word(6600) + word(5000) + "02" + word(10000) + word(7);
+}
+static std::string management_info() { return std::string("02") + word(53200) + word(47000) + word(250) + word(0xFF06) + "C0"; }
+static std::string parameter_info() {
+  return std::string("00") + word(3650) + word(3000) + word(2900) + word(3231) + word(2731) + word(250) + word(54000) + word(45000) + word(44000) + word(3331) + word(2531) + word(0xFF06);
+}
+static std::string maker_info() { return text_bytes("US3000", 10) + "01" + "02" + text_bytes("Pylon", 20); }
+static std::string serial_info() { return std::string("02") + text_bytes("SIMSERIAL0000001", 16); }
+static std::string alarm_info() { return std::string("00") + "02" + "02" + "02" + "00" + "01" + "00" + "00" + "00" + "00" + "40" + "00" + "00" + "00" + "00"; }
+
+static unsigned cid2_of(const Bytes& request) {
+  p::Frame f;
+  return p::parse_frame(std::string(request.begin(), request.end()), f) ? f.cid2 : 0xFFFF;
+}
+
+// Runs one cycle against the stack; `silent`: a command that gets no answer. Returns the commands asked, in order.
+static std::vector<unsigned> cycle(drivers::PylontechRs485Driver& d, unsigned silent = 0) {
+  std::vector<unsigned> asked;
+  Bytes request = d.begin(), next;
+  for (int guard = 0; guard < 12; ++guard) {
+    const unsigned command = cid2_of(request);
+    asked.push_back(command);
+    drivers::Rx r;
+    if (command == silent) r = d.timeout(next);
+    else {
+      const std::string info = command == 0x42 ? analog_info() : command == 0x92 ? management_info() : command == 0x47 ? parameter_info() : command == 0x51 ? maker_info()
+                               : command == 0x93 ? serial_info() : alarm_info();
+      r = give(d, reply(2, info), next);
+    }
+    if (r != drivers::Rx::kNext) break;
+    request = next;
+  }
+  return asked;
+}
+
+static void test_rs485_further() {
+  drivers::PylontechRs485Driver plain;
+  CHECK((cycle(plain) == std::vector<unsigned>{0x42, 0x92}));
+  CHECK(plain.out().system.valid && near(plain.out().system.charge_voltage_v, 53.2) && near(plain.out().system.discharge_current_a, 25.0));
+
+  drivers::PylontechRs485Driver d;
+  d.set_extended(true);
+  CHECK((cycle(d) == std::vector<unsigned>{0x42, 0x92, 0x47, 0x51, 0x93, 0x44}));
+  const p::Module& m = d.out().modules.front();
+  CHECK(m.manufacturer == "Pylon" && m.model == "US3000" && m.soft_version == "1.2");
+  CHECK(m.temperature_state == "OT" && m.cell_voltage_state == "High" && m.voltage_state == "Normal" && m.protecting);
+  CHECK(d.replies().size() == 5);
+  CHECK(has(d.replies().json(), "SIMSERIAL0000001") && has(d.replies().json(), "cell_high_mv=3650") && has(d.replies().json(), "charge_enable=1"));
+  // what does not change is not asked again at every cycle
+  CHECK((cycle(d) == std::vector<unsigned>{0x42, 0x92, 0x44}));
+  // a question never answered is left alone after two tries, and the reading goes out all the same
+  drivers::PylontechRs485Driver deaf;
+  deaf.set_extended(true);
+  cycle(deaf, 0x44);
+  CHECK(!deaf.out().modules.empty());
+  cycle(deaf, 0x44);
+  CHECK((cycle(deaf, 0x44) == std::vector<unsigned>{0x42, 0x92}));
+}
+
+// The guard: whatever the stack answers, only reading commands are ever on the wire.
+static void test_rs485_never_writes() {
+  CHECK(!drivers::PylontechRs485Driver::read_only(0x94) && !drivers::PylontechRs485Driver::read_only(0x95) && !drivers::PylontechRs485Driver::read_only(0x99) && !drivers::PylontechRs485Driver::read_only(0x91));
+  const std::set<unsigned> allowed{0x42, 0x44, 0x47, 0x51, 0x92, 0x93};
+  drivers::PylontechRs485Driver d;
+  d.set_extended(true);
+  for (int i = 0; i < 400; ++i)
+    for (const unsigned command : cycle(d, i % 3 == 0 ? 0x47 : 0)) CHECK(allowed.count(command) == 1);
+}
+
+static void test_voltronic_further() {
+  Poller poller(config::Kind::kVoltronic, "n1", "inverter", 5, 0, "pi30");
+  poller.set_identity(true);
+  poller.set_extended(true);
+  const auto answer = [](const std::string& text) {
+    Bytes out(1, '(');
+    out.insert(out.end(), text.begin(), text.end());
+    const auto crc = voltronic::wire_crc(out.data(), out.size());
+    out.push_back(crc[0]);
+    out.push_back(crc[1]);
+    out.push_back('\r');
+    return out;
+  };
+  std::set<std::string> asked;
+  std::uint64_t now = 0;
+  for (int i = 0; i < 4000; ++i) {
+    now += 100;
+    const Bytes tx = poller.next_tx(now);
+    if (!tx.empty()) {
+      const std::string command(tx.begin(), tx.end() - 3);
+      asked.insert(command);
+      CHECK(!command.empty() && command[0] == 'Q');   // nothing that sets anything starts with Q
+      const std::string text = command == "QPIGS" ? "230.0 50.0 230.0 50.0 0100 0090 002 400 52.00 000 080 0030 0000 000.0 00.00 00000 00010000 00 00 00000 010"
+                               : command == "QMOD" ? "L" : command == "QPIWS" ? "00000000000000000000000000000000" : command == "QSID" ? "14SIM00000000000000000" : command == "QMN" ? "VMIII-3000"
+                               : command == "QGMN" ? "037" : command == "QVFW3" ? "VERFW:00004.20" : "NAK";
+      const Bytes back = answer(text);
+      poller.on_rx(back.data(), back.size(), now + 10);
+    }
+    std::string topic, payload;
+    poller.take_message(now, topic, payload);
+  }
+  for (const char* command : {"QSID", "QMN", "QGMN", "QVFW3", "QBEQI"}) CHECK(asked.count(command) == 1);
+  const std::string kept = poller.replies().json();
+  CHECK(has(kept, "\"QMN\"") && has(kept, "VMIII-3000") && has(kept, "VERFW:00004.20") && !has(kept, "QBEQI"));
+}
+
+static void test_seplos() {
+  drivers::SeplosDriver d;
+  const Bytes request = d.begin();
+  CHECK(cid2_of(request) == 0x42 && !d.inverter());
+  const std::string info =
+      "0001100CD70CE90CF40CD60CEF0CE50CE10CDC0CE90CF00CE80CEF0CEA0CDA0CDE0CD8060BA60BA00B970BA60BA50BA2FD5C14A0344E0A426803134650004603E8149F0000000000000000";
+  Bytes next;
+  CHECK(give(d, bytes(p::build_frame(0x20, 0x00, 0x46, 0x00, info)), next) == drivers::Rx::kDone);
+  const p::Module& m = d.out().modules.front();
+  CHECK(m.cells_v.size() == 16 && near(m.cells_v.front(), 3.287) && near(m.current_a, -6.76) && near(m.voltage_v, 52.80));
+  CHECK(near(m.capacity_ah, 133.90) && near(m.full_capacity_ah, 170.00) && m.soc_percent == 79 && m.cycles == 70 && m.health_percent == 100);
+  CHECK(m.temperatures_c.size() == 6 && near(m.temperatures_c[0], 25.1) && m.manufacturer == "Seplos");
+  d.begin();
+  CHECK(give(d, bytes(p::build_frame(0x20, 0x00, 0x46, 0x00, "0001")), next) == drivers::Rx::kBad);
+}
+
+static Bytes modbus_reply(const std::vector<unsigned>& registers) {
+  Bytes out{1, 0x04, static_cast<std::uint8_t>(registers.size() * 2)};
+  for (const unsigned r : registers) { out.push_back(static_cast<std::uint8_t>(r >> 8)); out.push_back(static_cast<std::uint8_t>(r)); }
+  const std::uint16_t crc = drivers::crc16_modbus(out.data(), out.size());
+  out.push_back(static_cast<std::uint8_t>(crc));
+  out.push_back(static_cast<std::uint8_t>(crc >> 8));
+  return out;
+}
+
+static void test_growatt() {
+  drivers::GrowattDriver d;
+  Bytes request = d.begin(), next;
+  CHECK(request.size() == 8 && request[1] == 0x04 && request[3] == 0 && request[5] == 42);
+  std::vector<unsigned> first(42, 0);
+  first[0] = 1; first[3] = 3501; first[4] = 42; first[6] = 14700; first[7] = 3000; first[8] = 20; first[10] = 6000;
+  first[36] = 19800; first[37] = 5001; first[38] = 2305; first[41] = 20000;
+  CHECK(give(d, modbus_reply(first), next) == drivers::Rx::kNext && next.size() == 8 && next[1] == 0x04 && next[3] == 91 && next[5] == 3);
+  CHECK(give(d, modbus_reply({0, 1234, 415}), next) == drivers::Rx::kDone);
+  const drivers::Out& o = d.out();
+  CHECK(o.mode == 'L' && near(o.status.pv_v, 350.1) && near(o.status.pv_a, 4.2) && near(o.status.pv_w, 1470) && o.has_pv2 && near(o.pv2.power_w, 600));
+  CHECK(near(o.status.out_w, 1980) && near(o.status.grid_hz, 50.01) && near(o.status.grid_v, 230.5) && near(o.status.out_va, 2000));
+  CHECK(o.has_energy && near(o.energy_total_wh, 123400) && near(o.status.heatsink_c, 41.5) && !o.warnings_known);
+  // a write function in an answer is nothing the driver takes, and a refusal ends the cycle
+  d.begin();
+  CHECK(give(d, Bytes{1, 0x84, 0x02, 0xC2, 0xC1}, next) == drivers::Rx::kBad);
+  // the guard: every request of many cycles reads input registers and nothing else
+  for (int i = 0; i < 50; ++i) {
+    request = d.begin();
+    CHECK(request[1] == 0x04);
+    if (give(d, modbus_reply(first), next) == drivers::Rx::kNext) CHECK(next[1] == 0x04);
+  }
+}
+
+static void test_reported_mode() {
+  CHECK(std::string(voltronic::reported_qmod("Y", false)) == "bypass" && std::string(voltronic::reported_qmod("C", false)) == "charging" && std::string(voltronic::reported_qmod("E", false)) == "eco");
+  CHECK(voltronic::reported_qmod("L", false) == nullptr && voltronic::reported_qmod("T", false) == nullptr && std::string(voltronic::reported_qmod("T", true)) == "battery_test");
+  CHECK(std::string(voltronic::pi18::reported_mod("02")) == "bypass" && std::string(voltronic::pi18::reported_mod("05")) == "hybrid" && voltronic::pi18::reported_mod("03") == nullptr);
+  CHECK(std::string(voltronic::pi17::reported_mod("06")) == "charging" && std::string(voltronic::pi17::reported_mod("02")) == "bypass");
+  voltronic::Status s;
+  InverterExtras extras;
+  const std::string plain = inverter_json("n1", "inverter", 1, 'L', s, {}, &extras);
+  CHECK(!has(plain, "reported_mode") && !has(plain, "out_a"));
+  extras.reported_mode = "bypass";
+  s.out_a = 8.6;
+  const std::string said = inverter_json("n1", "inverter", 1, 'L', s, {}, &extras);
+  CHECK(has(said, "\"mode\":\"line\"") && has(said, "\"reported_mode\":\"bypass\"") && has(said, "\"out_a\":8.6"));
+}
+
+static void test_copy_has_no_secrets() {
+  config::Settings s;
+  s.ap.password = "SECRET-ap"; s.sta.password = "SECRET-sta"; s.mqtt.password = "SECRET-mqtt"; s.battery.service_password = "SECRET-battery"; s.battery.command_key = "SECRET-key";
+  s.ports[0].enabled = true; s.ports[0].name = "stack";
+  backup::Port port;
+  port.number = 1; port.name = s.ports[0].name; port.kind = s.ports[0].kind; port.dialect = s.ports[0].dialect; port.baud = 2400; port.state = "reporting";
+  ReplyBook book;
+  book.put("QPIRI", "230.0 13.0\x01");
+  const std::string text = backup::head("n1", "1.0.0", 0) + backup::port(port, "", book.json()) + "," + backup::port(port, "{\"a\":1}", "") + backup::tail("");
+  CHECK(!has(text, "SECRET") && !has(text, "password"));
+  json::Value value;
+  CHECK(json::parse(text, value));
+  CHECK(has(text, "\"reading\":null") && has(text, "\"replies\":[]") && has(text, "\"can\":null") && !has(text, "created_ms"));
+}
+
+static void test_reply_book_is_bounded() {
+  ReplyBook book;
+  for (int i = 0; i < 100; ++i) book.put("q" + std::to_string(i), std::string(5000, 'x'));
+  CHECK(book.size() == ReplyBook::kMost && book.json().size() < ReplyBook::kMost * (ReplyBook::kMostText + 64));
+  const std::uint32_t version = book.version();
+  book.put("q1", std::string(5000, 'x'));
+  CHECK(book.version() == version);
+}
+
+static void test_can_battery_in_the_summary() {
+  SystemSummary summary;
+  config::SummarySettings settings;
+  settings.alerts = true;
+  summary.configure(settings);
+  p::Module m;
+  m.number = 1; m.present = true; m.soc_percent = 5; m.has_temperature = false;
+  summary.note_battery(SystemSummary::kCanSlot, "battery-can", {m}, 1000);
+  CHECK(summary.totals(1000).batteries == 1);
+  const std::vector<Alert> alerts = summary.evaluate(1000);
+  CHECK(alerts.size() == 1 && alerts[0].code == "soc_low" && alerts[0].port == SystemSummary::kCanSlot);
+}
+
+
+int main() {
+  test_rs485_further();
+  test_rs485_never_writes();
+  test_voltronic_further();
+  test_seplos();
+  test_growatt();
+  test_reported_mode();
+  test_copy_has_no_secrets();
+  test_reply_book_is_bounded();
+  test_can_battery_in_the_summary();
+  if (failures == 0) std::printf("readonly: all checks passed\n");
+  return failures == 0 ? 0 : 1;
+}

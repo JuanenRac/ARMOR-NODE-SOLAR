@@ -37,6 +37,7 @@ struct Alert {
 class SystemSummary {
  public:
   static constexpr std::size_t kMaxPorts = 16;
+  static constexpr std::size_t kCanSlot = 12;           // the battery on the CAN bus: a place after every port
   static constexpr std::uint64_t kStaleMs = 60000;      // a reading this old is not counted
   static constexpr std::size_t kMaxAlerts = 16;         // the contract's limit
   // The margins that clear an alert after it was raised.

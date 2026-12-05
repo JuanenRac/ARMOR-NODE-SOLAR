@@ -30,6 +30,8 @@ add_executable(test_console test_console.cpp)
 add_executable(test_usb test_usb.cpp)
 # a battery on the CAN bus, with made-up frames
 add_executable(test_can test_can.cpp)
+# the further reading questions, the Seplos and Growatt readers and the guard that none of them writes
+add_executable(test_readonly test_readonly.cpp)
 # something on the USB socket that cannot be enumerated: which lines count, when they are hidden, the pause and its settings
 add_executable(test_usb_guard test_usb_guard.cpp)
 add_executable(test_status_led test_status_led.cpp)
@@ -79,6 +81,7 @@ target_compile_definitions(test_image_board_alt PRIVATE ARMOR_BOARD_S3_ETH=1)
 enable_testing()
 add_test(NAME usb COMMAND test_usb)
 add_test(NAME can COMMAND test_can)
+add_test(NAME readonly COMMAND test_readonly)
 add_test(NAME usb_guard COMMAND test_usb_guard)
 add_test(NAME status_led COMMAND test_status_led)
 add_test(NAME restart_hold COMMAND test_restart_hold)

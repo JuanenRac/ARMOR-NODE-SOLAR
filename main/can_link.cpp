@@ -65,12 +65,17 @@ void send_keepalive() {
 void publish_reading(std::uint64_t now_ms) {
   solar::pylontech::Module module;
   std::string topic, payload;
+  bool heard = false, spoke_before = false;
   {
     std::lock_guard<std::mutex> guard(g_lock);
-    if (!g_battery.module(now_ms, module)) {
-      g_reading.clear();
-      return;
-    }
+    heard = g_battery.module(now_ms, module);
+    spoke_before = g_battery.frames() > 0;
+    if (!heard) g_reading.clear();
+  }
+  manager::note_can(g_settings.name, heard ? &module : nullptr, spoke_before);
+  if (!heard) return;
+  {
+    std::lock_guard<std::mutex> guard(g_lock);
     const std::uint64_t wall = mqtt_link::clock_is_set() ? mqtt_link::wall_clock_ms() : now_ms;
     payload = solar::battery_json(g_node, g_settings.name, wall, {module}, 1);
     g_reading = payload;

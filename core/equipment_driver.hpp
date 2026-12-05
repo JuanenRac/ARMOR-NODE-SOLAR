@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "pylontech.hpp"
+#include "reply_book.hpp"
 #include "voltronic.hpp"
 
 namespace armor::solar::drivers {
@@ -19,9 +20,15 @@ namespace armor::solar::drivers {
 struct Out {
   voltronic::Status status;
   char mode = 0;                       // the letters of voltronic::mode_name; 0: unknown
+  const char* reported_mode = nullptr; // the finer mode the equipment says (contract `reported_mode`), or nullptr
   std::vector<std::string> warnings;
   bool warnings_known = false;         // false: the equipment was not asked for them, or did not answer
   std::vector<pylontech::Module> modules;
+  bool has_pv2 = false;                // an inverter that tells its second panel input apart (status.pv_* is then the first)
+  voltronic::Pv2 pv2;
+  bool has_energy = false;             // the energy the panels have made in all, in Wh
+  double energy_total_wh = 0;
+  pylontech::SystemSheet system;       // the limits a battery asks of its charger (valid = false: not told)
 };
 
 enum class Rx {
@@ -45,10 +52,15 @@ class Driver {
   // Equipment of a family with several register maps: ask first which one it has, and read nothing from one that is not known here.
   virtual void set_layout_guard(bool) {}
   virtual bool layout_unsupported() const { return false; }
+  // Further questions that only read (who the equipment is, its limits and alarms): off until the poller turns them on.
+  virtual void set_extended(bool) {}
+  // What the equipment answered about itself, for the copy the owner can export.
+  const ReplyBook& replies() const { return replies_; }
 
  protected:
   Rx bad(const char* why) { error_ = why; return Rx::kBad; }
   Out out_;
+  ReplyBook replies_;
   const char* error_ = "";
   const char* command_ = "";
 };

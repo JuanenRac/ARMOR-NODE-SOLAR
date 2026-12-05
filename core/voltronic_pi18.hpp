@@ -131,6 +131,9 @@ inline bool parse_mod(const std::string& payload, char& mode) {
   return true;
 }
 
+// The finer mode of a MOD answer that parse_mod accepted, or nullptr: 02 is the bypass mode and 05 the hybrid mode in the PI18 document.
+inline const char* reported_mod(const std::string& payload) { return payload == "02" ? "bypass" : payload == "05" ? "hybrid" : nullptr; }
+
 // ---- FWS: the faults and warnings ----------------------------------------------------------------------------------------------------
 
 // A fault code (0: none), then one flag per warning: line fail, output circuit short, inverter over temperature, fan lock, battery voltage high, battery low, battery under,
@@ -236,6 +239,9 @@ inline bool parse_mod(const std::string& payload, char& mode) {
   mode = kLetters[payload[1] - '0'];
   return true;
 }
+
+// The PI17 documents: 02 bypass, 05 hybrid, 06 charge.
+inline const char* reported_mod(const std::string& payload) { return payload == "02" ? "bypass" : payload == "05" ? "hybrid" : payload == "06" ? "charging" : nullptr; }
 
 // WS: one 0/1 flag per warning, A to V.
 inline bool parse_ws(const std::string& payload, std::vector<std::string>& active) {

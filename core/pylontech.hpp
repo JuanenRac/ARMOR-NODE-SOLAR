@@ -1101,4 +1101,124 @@ inline bool read_management(std::string_view info, ManagementInfo& out) {
   return true;
 }
 
+
+// ---- the INFO of further reading commands, as the public "RS485 protocol, low voltage" V3.3 document lays them out. Verified with made-up and simulated frames only. ----
+struct SystemParameters {   // command 0x47
+  int cell_high_mv = 0, cell_low_mv = 0, cell_under_mv = 0;
+  int charge_high_dc = 0, charge_low_dc = 0, charge_current_da = 0;   // temperatures in tenths of a degree Celsius, currents as sent
+  int module_high_mv = 0, module_low_mv = 0, module_under_mv = 0;
+  int discharge_high_dc = 0, discharge_low_dc = 0, discharge_current_da = 0;
+};
+
+// INFO: an info flag, then twelve numbers of two bytes.
+inline bool read_parameters(std::string_view info, SystemParameters& out) {
+  if (info.size() < 50) return false;
+  detail::HexReader in(info);
+  in.take(2);
+  SystemParameters p;
+  p.cell_high_mv = static_cast<int>(in.take(4));
+  p.cell_low_mv = static_cast<int>(in.take(4));
+  p.cell_under_mv = in.signed16();
+  p.charge_high_dc = in.signed16() - 2731;
+  p.charge_low_dc = in.signed16() - 2731;
+  p.charge_current_da = in.signed16();
+  p.module_high_mv = static_cast<int>(in.take(4));
+  p.module_low_mv = static_cast<int>(in.take(4));
+  p.module_under_mv = static_cast<int>(in.take(4));
+  p.discharge_high_dc = in.signed16() - 2731;
+  p.discharge_low_dc = in.signed16() - 2731;
+  p.discharge_current_da = in.signed16();
+  if (!in.ok()) return false;
+  out = p;
+  return true;
+}
+
+inline std::string describe(const SystemParameters& p) {
+  const auto n = [](const char* name, int value) { return std::string(name) + "=" + std::to_string(value) + " "; };
+  return n("cell_high_mv", p.cell_high_mv) + n("cell_low_mv", p.cell_low_mv) + n("cell_under_mv", p.cell_under_mv) + n("charge_high_dc", p.charge_high_dc) +
+         n("charge_low_dc", p.charge_low_dc) + n("charge_current_da", p.charge_current_da) + n("module_high_mv", p.module_high_mv) + n("module_low_mv", p.module_low_mv) +
+         n("module_under_mv", p.module_under_mv) + n("discharge_high_dc", p.discharge_high_dc) + n("discharge_low_dc", p.discharge_low_dc) + n("discharge_current_da", p.discharge_current_da);
+}
+
+// Printable text of a fixed field sent as bytes, without the padding.
+inline std::string field_text(detail::HexReader& in, int bytes) {
+  std::string text;
+  for (int i = 0; i < bytes; ++i) {
+    const long b = in.take(2);
+    if (b >= 0x20 && b < 0x7F) text += static_cast<char>(b);
+  }
+  while (!text.empty() && text.back() == ' ') text.pop_back();
+  return text;
+}
+
+struct MakerInfo {   // command 0x51
+  std::string name, version, maker;
+};
+
+// INFO: the name of the battery (10 bytes), the software version (2), the maker's name (20).
+inline bool read_maker(std::string_view info, MakerInfo& out) {
+  if (info.size() < 64) return false;
+  detail::HexReader in(info);
+  MakerInfo m;
+  m.name = field_text(in, 10);
+  const long major = in.take(2), minor = in.take(2);
+  m.version = std::to_string(major) + "." + std::to_string(minor);
+  m.maker = field_text(in, 20);
+  if (!in.ok()) return false;
+  out = m;
+  return true;
+}
+
+// Command 0x93. INFO: the command value (the address asked), then the serial number (16 bytes).
+inline bool read_serial(std::string_view info, std::string& out) {
+  if (info.size() < 34) return false;
+  detail::HexReader in(info);
+  in.take(2);
+  const std::string serial = field_text(in, 16);
+  if (!in.ok() || serial.empty()) return false;
+  out = serial;
+  return true;
+}
+
+struct AlarmInfo {   // command 0x44
+  std::vector<int> cells, temperatures;   // 0 normal, 1 below the limit, 2 above it, 0xF0 another error
+  int charge_current = 0, module_voltage = 0, discharge_current = 0;
+  int status1 = 0, status2 = 0, status3 = 0, status4 = 0, status5 = 0;
+};
+
+// INFO: data flag, command value, then M and M bytes, N and N bytes, charge current, module voltage, discharge current and five status bytes.
+inline bool read_alarms(std::string_view info, AlarmInfo& out) {
+  detail::HexReader in(info);
+  in.take(2);
+  in.take(2);
+  AlarmInfo a;
+  const long cells = in.take(2);
+  if (!in.ok() || cells < 1 || cells > 32) return false;
+  for (long i = 0; i < cells; ++i) a.cells.push_back(static_cast<int>(in.take(2)));
+  const long temperatures = in.take(2);
+  if (!in.ok() || temperatures < 0 || temperatures > 16) return false;
+  for (long i = 0; i < temperatures; ++i) a.temperatures.push_back(static_cast<int>(in.take(2)));
+  a.charge_current = static_cast<int>(in.take(2));
+  a.module_voltage = static_cast<int>(in.take(2));
+  a.discharge_current = static_cast<int>(in.take(2));
+  a.status1 = static_cast<int>(in.take(2));
+  a.status2 = static_cast<int>(in.take(2));
+  a.status3 = static_cast<int>(in.take(2));
+  a.status4 = static_cast<int>(in.take(2));
+  a.status5 = static_cast<int>(in.take(2));
+  if (!in.ok()) return false;
+  out = a;
+  return true;
+}
+
+// The alarms in the words of the console, so that every client reads them the same way.
+inline void apply_alarms(const AlarmInfo& a, Module& m) {
+  const auto any = [](const std::vector<int>& list, int value) { for (const int v : list) if (v == value) return true; return false; };
+  m.voltage_state = (a.status1 & 0x01) ? "OV" : (a.status1 & 0x80) ? "UV" : a.module_voltage == 2 ? "High" : a.module_voltage == 1 ? "Low" : "Normal";
+  m.current_state = (a.status1 & 0x14) ? "OC" : (a.charge_current == 2 || a.discharge_current == 2) ? "High" : "Normal";
+  m.temperature_state = (a.status1 & 0x60) ? "OT" : any(a.temperatures, 2) ? "High" : any(a.temperatures, 1) ? "Low" : "Normal";
+  m.cell_voltage_state = (a.status1 & 0x02) ? "UV" : any(a.cells, 2) ? "High" : any(a.cells, 1) ? "Low" : "Normal";
+  m.protecting = a.status1 != 0;
+}
+
 }  // namespace armor::solar::pylontech

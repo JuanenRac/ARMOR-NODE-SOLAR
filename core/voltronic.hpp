@@ -179,6 +179,7 @@ struct Status {
   double pv_a = 0, pv_v = 0, battery_v_scc = 0, battery_discharge_a = 0;
   // The device status bits b7..b0: the last eight characters of the reply's status field, most significant first.
   bool ac_charging = false, scc_charging = false, charging = false, battery_steady = false, load_on = false, config_changed = false, scc_updated = false, sbu_priority = false;
+  double out_a = -1;               // the output current, only when the equipment says it (-1: not told); never worked out from power and voltage
   double pv_w = 0;                 // absent on old models of the standard dialect: then the charger's battery voltage times its PV current for the battery
   bool has_pv_w = false;
   std::vector<std::string> clamped;   // the names (as in the message) of the numbers that were absurd and were held at a limit by hold_limits
@@ -349,6 +350,14 @@ inline bool parse_qmod(const std::string& text, char& mode) {
   return true;
 }
 // PI00 and PI16 have two letters more: G grid (the line passes through: 'L') and T battery test ('B').
+inline bool parse_qmod_pi00(const std::string& text, char& mode);
+// The finer mode a QMOD letter says beyond `mode` (contract field `reported_mode`), or nullptr: Y bypass, C charging, E eco (the PIP-GK/MK document); T battery test (PI00 and PI16 only).
+inline const char* reported_qmod(const std::string& text, bool pi00) {
+  if (text == "Y") return "bypass";
+  if (text == "C") return "charging";
+  if (text == "E") return "eco";
+  return pi00 && text == "T" ? "battery_test" : nullptr;
+}
 inline bool parse_qmod_pi00(const std::string& text, char& mode) {
   if (parse_qmod(text, mode)) return true;
   if (text == "G") { mode = 'L'; return true; }

@@ -205,13 +205,15 @@ class Poller {
   }
   // The further readings, all of them questions that only read, off until the firmware turns them on: `pwrsys` of a Pylontech stack, the energy counters, flags, defaults,
   // current lists and battery of a Voltronic inverter (one of those questions per cycle), and register 184 of an SMG II (which says whether its other registers mean what we read).
-  void set_extended(bool wanted) { extended_wanted_ = wanted; if (driver_) driver_->set_layout_guard(wanted); }
+  void set_extended(bool wanted) { extended_wanted_ = wanted; if (driver_) { driver_->set_layout_guard(wanted); driver_->set_extended(wanted); } }
   static constexpr std::uint64_t kExtendedEveryMs = 5ULL * 60ULL * 1000ULL;      // counters and the battery as the inverter sees it
   static constexpr std::uint64_t kExtendedRarelyMs = 30ULL * 60ULL * 1000ULL;    // flags, defaults and the current lists; also how long a refused `pwrsys` is left alone
   static constexpr int kExtendedTries = 2;
   // Where the requests this poller sends (tx = true) and the bytes it hears are copied, for the capture of the traffic (core/frame_capture.hpp); empty = nowhere. Only the polling goes through here.
   using CaptureSink = std::function<void(bool tx, const std::uint8_t* data, std::size_t length)>;
   void set_capture(CaptureSink sink) { capture_ = std::move(sink); }
+  // What the equipment answered about itself (reading questions only), for the copy the owner can export.
+  const ReplyBook& replies() const { return driver_ ? driver_->replies() : book_; }
   // Whether the second PV input has answered (in the last cycle), and what it said.
   bool has_pv2() const { return has_pv2_; }
 
@@ -245,8 +247,8 @@ class Poller {
     if (topic.empty()) return false;
     voltronic::Status shown = status_;   // what the message says: the reading corrected by the port's factors, then held at the limits again
     calibration::apply(shown, calibration_);
-    if (driver_ && driver_->inverter()) { InverterExtras extras; extras.warnings_unknown = !driver_->out().warnings_known; if (const char* maker = protocol_maker(kind_)) { extras.manufacturer = maker; extras.manufacturer_deduced = true; } payload = inverter_json(node_id_, device_, wall_ms, mode_, shown, warnings_, &extras); }
-    else if (kind_ == config::Kind::kVoltronic) { InverterExtras extras; if (extended_wanted_) extras.extended = &more_; extras.warnings_unknown = dialect_ == Dialect::kRevo || dialect_ == Dialect::kPi41 || dialect_ == Dialect::kPi34 || !warnings_read_; extras.has_pv2 = has_pv2_; extras.pv2 = pv2_; calibration::apply(extras.pv2, calibration_); extras.units = units_; calibration::apply(extras.units, calibration_); extras.serial = serial_; extras.firmware = firmware_; extras.has_ratings = have_ratings_; extras.ratings = ratings_; extras.has_energy = have_energy_; extras.energy_total_wh = energy_wh_; payload = inverter_json(node_id_, device_, wall_ms, mode_, shown, warnings_, &extras); }
+    if (driver_ && driver_->inverter()) { InverterExtras extras; extras.reported_mode = reported_; extras.warnings_unknown = !driver_->out().warnings_known; extras.has_pv2 = has_pv2_; extras.pv2 = pv2_; calibration::apply(extras.pv2, calibration_); extras.has_energy = driver_->out().has_energy; extras.energy_total_wh = driver_->out().energy_total_wh; if (const char* maker = protocol_maker(kind_)) { extras.manufacturer = maker; extras.manufacturer_deduced = true; } payload = inverter_json(node_id_, device_, wall_ms, mode_, shown, warnings_, &extras); }
+    else if (kind_ == config::Kind::kVoltronic) { InverterExtras extras; extras.reported_mode = reported_; if (extended_wanted_) extras.extended = &more_; extras.warnings_unknown = dialect_ == Dialect::kRevo || dialect_ == Dialect::kPi41 || dialect_ == Dialect::kPi34 || !warnings_read_; extras.has_pv2 = has_pv2_; extras.pv2 = pv2_; calibration::apply(extras.pv2, calibration_); extras.units = units_; calibration::apply(extras.units, calibration_); extras.serial = serial_; extras.firmware = firmware_; extras.has_ratings = have_ratings_; extras.ratings = ratings_; extras.has_energy = have_energy_; extras.energy_total_wh = energy_wh_; payload = inverter_json(node_id_, device_, wall_ms, mode_, shown, warnings_, &extras); }
     else {   // a Pylontech stack or an ANT-BMS (one module)
       const int present = last_present(modules_);
       if (present > highest_seen_) highest_seen_ = present;
@@ -330,7 +332,7 @@ class Poller {
  private:
   enum class Step { kIdle, kQpigs, kQmod, kQpiws, kQpigs2, kQpgs, kQid, kQvfw, kQpiri, kQet, kGs, kPs, kMod, kFws, kPwr, kBat, kInfo, kStat, kEvent, kSoh, kSheet, kSystem, kExtended, kAnt, kDriver };
   // The extra questions of an inverter, in the order they are asked. Those from kQed to kQlm need the date QT gives.
-  enum class More { kQflag, kQdi, kQmchgcr, kQmuchgcr, kQbms, kQt, kQed, kQem, kQey, kQld, kQlm, kQly, kQlt, kCount };
+  enum class More { kQflag, kQdi, kQmchgcr, kQmuchgcr, kQbms, kQt, kQed, kQem, kQey, kQld, kQlm, kQly, kQlt, kQsid, kQmn, kQgmn, kQvfw3, kQbeqi, kCount };
   enum class Dialect { kPi30, kRevo, kPi18, kPi41, kPi34, kPi00, kPi17 };
   // What `info`, `stat`, `data event` and `soh` said of one module. at_ms: the last full round; tried_ms and misses: the tries while something is still missing.
   struct Extras { std::string model; double full_capacity_ah = -1; int cycles = -1, health_percent = -1; std::vector<std::pair<std::string_view, long long>> counters; pylontech::Event last_event; pylontech::DataPlate plate; std::string manufacturer; int cell_count = -1, console_baud = -1; std::string board_version, main_soft_version, soft_version; double max_charge_a = -1, max_discharge_a = -1; std::vector<int> soh_counts, soh_abnormal; std::uint64_t at_ms = 0, tried_ms = 0; int misses = 0; bool valid = false; };
@@ -341,7 +343,7 @@ class Poller {
   // The maker a protocol tells by itself: a protocol that only one maker's equipment speaks. The Voltronic dialects and the Modbus maps are sold under many names: nothing is said.
   static const char* protocol_maker(config::Kind kind) {
     return kind == config::Kind::kAnt ? "ANT" : kind == config::Kind::kDaly ? "Daly" : kind == config::Kind::kJbd ? "JBD" : kind == config::Kind::kJk ? "JK"
-           : kind == config::Kind::kVedirect ? "Victron Energy" : nullptr;
+           : kind == config::Kind::kVedirect ? "Victron Energy" : kind == config::Kind::kSeplos ? "Seplos" : nullptr;
   }
   static void fill_from_kept(pylontech::Module& m, const Extras& e) {
     if (m.model.empty()) m.model = e.model;
@@ -411,6 +413,7 @@ class Poller {
       deadline_ms_ = now_ms + kAntTimeoutMs;
     } else if (kind_ == config::Kind::kVoltronic) {
       mode_ = 0;
+      reported_ = nullptr;
       warnings_.clear();
       has_pv2_ = false;
       warnings_read_ = false;
@@ -584,6 +587,7 @@ class Poller {
     } else if (step_ == Step::kQmod) {
       if (!(dialect_ == Dialect::kPi00 ? voltronic::parse_qmod_pi00(text, mode_) : voltronic::parse_qmod(text, mode_))) { mode_missed("format", now_ms); return; }
       mode_ever_ = true;
+      reported_ = voltronic::reported_qmod(text, dialect_ == Dialect::kPi00);
       ++stats_.replies_ok;
       after_mode(now_ms);
     } else if (step_ == Step::kQpiws) {
@@ -631,8 +635,8 @@ class Poller {
   }
   void driver_done(std::uint64_t now_ms) {
     const drivers::Out& out = driver_->out();
-    if (driver_->inverter()) { status_ = out.status; mode_ = out.mode; warnings_ = out.warnings; has_pv2_ = false; }
-    else modules_ = out.modules;
+    if (driver_->inverter()) { status_ = out.status; mode_ = out.mode; reported_ = out.reported_mode; warnings_ = out.warnings; has_pv2_ = out.has_pv2; pv2_ = out.pv2; }
+    else { modules_ = out.modules; system_ = out.system; }
     stats_.last_error.clear();
     finish(now_ms);
   }
@@ -669,11 +673,11 @@ class Poller {
   // One extra question per cycle, the first one that is due: the cycle grows by one exchange at most. A question that gets no good answer twice in a row is not asked again.
   void next_extended(std::uint64_t now_ms) {
     if (!extended_wanted_ || dialect_ != Dialect::kPi30) { finish(now_ms); return; }
-    static constexpr const char* kNames[] = {"QFLAG", "QDI", "QMCHGCR", "QMUCHGCR", "QBMS", "QT", "QED", "QEM", "QEY", "QLD", "QLM", "QLY", "QLT"};
-    static constexpr std::size_t kDatePart[] = {0, 0, 0, 0, 0, 0, 8, 6, 4, 8, 6, 4, 0};   // how much of the date goes after the command
+    static constexpr const char* kNames[] = {"QFLAG", "QDI", "QMCHGCR", "QMUCHGCR", "QBMS", "QT", "QED", "QEM", "QEY", "QLD", "QLM", "QLY", "QLT", "QSID", "QMN", "QGMN", "QVFW3", "QBEQI"};
+    static constexpr std::size_t kDatePart[] = {0, 0, 0, 0, 0, 0, 8, 6, 4, 8, 6, 4, 0, 0, 0, 0, 0, 0};   // how much of the date goes after the command
     for (std::size_t i = 0; i < static_cast<std::size_t>(More::kCount); ++i) {
       Asked& a = asked_[i];
-      const std::uint64_t every = i <= static_cast<std::size_t>(More::kQmuchgcr) ? kExtendedRarelyMs : kExtendedEveryMs;
+      const std::uint64_t every = i <= static_cast<std::size_t>(More::kQmuchgcr) || i >= static_cast<std::size_t>(More::kQsid) ? kExtendedRarelyMs : kExtendedEveryMs;
       if (a.misses >= kExtendedTries || (a.at_ms != 0 && now_ms - a.at_ms < every)) continue;
       if (kDatePart[i] != 0 && more_.day.empty()) continue;
       more_at_ = i;
@@ -692,7 +696,8 @@ class Poller {
     bool good = crc_ok && text != "NAK";
     if (good) {
       const More which = static_cast<More>(more_at_);
-      if (which == More::kQflag) { good = voltronic::parse_qflag(text, more_.on, more_.off); if (good) more_.has_flags = true; }
+      if (which >= More::kQsid) good = !text.empty();   // who the unit is and how it equalizes: kept as it came, for the copy
+      else if (which == More::kQflag) { good = voltronic::parse_qflag(text, more_.on, more_.off); if (good) more_.has_flags = true; }
       else if (which == More::kQdi) { good = voltronic::parse_qdi(text, more_.defaults); if (good) more_.has_defaults = true; }
       else if (which == More::kQmchgcr) good = voltronic::parse_current_list(text, more_.charge_options);
       else if (which == More::kQmuchgcr) good = voltronic::parse_current_list(text, more_.ac_charge_options);
@@ -707,6 +712,7 @@ class Poller {
         }
       } else good = voltronic::parse_qet(text, more_.energy_wh[more_at_ - static_cast<std::size_t>(More::kQed)]);
     }
+    if (good) book_.put(asking(), text);
     if (good) { ++stats_.replies_ok; asked_[more_at_].misses = 0; asked_[more_at_].at_ms = now_ms == 0 ? 1 : now_ms; }
     else extended_missed(now_ms);
     finish(now_ms);
@@ -725,7 +731,7 @@ class Poller {
       else if (step_ == Step::kQpiri) { good = voltronic::parse_qpiri(text, ratings_); if (good) { have_ratings_ = true; ratings_at_ms_ = now_ms; qpiri_tries_ = 0; } }
       else if (step_ == Step::kQet) { good = voltronic::parse_qet(text, energy_wh_); if (good) { have_energy_ = true; energy_at_ms_ = now_ms; qet_tries_ = 0; } }
     }
-    if (good) ++stats_.replies_ok;
+    if (good) { ++stats_.replies_ok; book_.put(asking(), text); }
     else identity_missed();
     // a refresh that failed is tried again at the next due time, not at every cycle
     if (!good && step_ == Step::kQpiri && have_ratings_) ratings_at_ms_ = now_ms;
@@ -771,6 +777,7 @@ class Poller {
       send_query("MOD", now_ms);
     } else if (step_ == Step::kMod) {
       if (!voltronic::pi18::parse_mod(payload, mode_)) { fail("format", now_ms); return; }
+      reported_ = voltronic::pi18::reported_mod(payload);
       ++stats_.replies_ok;
       step_ = Step::kFws;
       send_query("FWS", now_ms);
@@ -801,6 +808,7 @@ class Poller {
       next(Step::kMod, "MOD");
     } else if (step_ == Step::kMod) {
       if (!voltronic::pi17::parse_mod(payload, mode_)) { fail("format", now_ms); return; }
+      reported_ = voltronic::pi17::reported_mod(payload);
       next(Step::kFws, "WS");
     } else if (step_ == Step::kFws) {
       if (!voltronic::pi17::parse_ws(payload, warnings_)) { fail("format", now_ms); return; }
@@ -969,6 +977,7 @@ class Poller {
       }
       after_bat(now_ms);
     } else if (step_ == Step::kInfo) {
+      book_.put("info " + std::to_string(modules_[module_at_].number), buffer_);
       if (pylontech::parse_info(buffer_, modules_[module_at_]) > 0) { ++stats_.replies_ok; absence_.answered(modules_[module_at_].number, now_ms); }
       pylontech::read_plate(buffer_, modules_[module_at_].plate);
       ask_stat(now_ms);
@@ -1201,11 +1210,13 @@ class Poller {
   std::uint64_t system_tried_ms_ = 0;
   int qid_tries_ = 0, qvfw_tries_ = 0, qpiri_tries_ = 0, qet_tries_ = 0;
   char mode_ = 0;
+  const char* reported_ = nullptr;                      // the finer mode of the last answer (contract `reported_mode`)
   std::vector<std::string> warnings_;
   bool warnings_read_ = false;                          // the warnings of this cycle are the inverter's own answer
   bool mode_ever_ = false, warnings_ever_ = false;
   int mode_misses_ = 0, warnings_misses_ = 0;
   std::unique_ptr<drivers::Driver> driver_;             // only for the protocols that have one
+  ReplyBook book_;                                      // what the equipment answered about itself (a driver keeps its own)
   std::vector<std::uint8_t> last_tx_;
   std::vector<pylontech::Module> modules_;
   std::array<Extras, 17> extras_;   // by module number (1 to 16): what `info` and `stat` said, kept between cycles

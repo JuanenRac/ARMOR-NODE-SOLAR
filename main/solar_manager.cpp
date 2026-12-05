@@ -69,6 +69,8 @@ struct Slot {
   // the owner asked to forget the battery modules that do not answer (core/module_absence.hpp): done by the port's task, which owns the poller
   std::atomic<bool> forget_requested{false};
   bool open = false;
+  std::string replies;                 // what the equipment answered about itself, as JSON (core/reply_book.hpp)
+  std::uint32_t replies_version = 0;
 };
 std::array<Slot, config::kSlotCount> g_slots;
 config::UsbHost g_usb;
@@ -95,6 +97,7 @@ solar::SystemSummary g_summary;
 std::string g_summary_node;
 std::atomic<bool> g_summary_wanted{false};
 std::atomic<std::uint64_t> g_summary_next_tick_ms{0};
+std::atomic<int> g_can_led{0};   // the port LED of the battery on CAN (1 to 10), 0: none
 
 void summary_note(const solar::Poller& poller, std::size_t port, std::uint64_t now_ms) {
   if (!g_summary_wanted.load()) return;
@@ -108,10 +111,14 @@ void summary_tick(std::uint64_t now_ms) {
   g_summary_next_tick_ms.store(now_ms + 1000);
   std::string payload, topic;
   std::array<bool, solar::PortLeds::kCount> lit{};
+  bool can_alert = false;
   {
     std::lock_guard<std::mutex> guard(g_summary_lock);
     const std::vector<solar::Alert> alerts = g_summary.evaluate(now_ms);
-    for (const solar::Alert& alert : alerts) if (alert.port < lit.size()) lit[alert.port] = true;
+    for (const solar::Alert& alert : alerts) {
+      if (alert.port < lit.size()) lit[alert.port] = true;
+      else if (alert.port == solar::SystemSummary::kCanSlot) { const int led = g_can_led.load(); if (led > 0) lit[static_cast<std::size_t>(led - 1)] = true; can_alert = true; }
+    }
     if (g_summary.due(now_ms)) {
       topic = solar::system_topic(g_summary_node);
       payload = g_summary.json(g_summary_node, mqtt_link::clock_is_set() ? mqtt_link::wall_clock_ms() : now_ms, now_ms, alerts);
@@ -120,7 +127,7 @@ void summary_tick(std::uint64_t now_ms) {
   }
   for (std::size_t port = 0; port < lit.size(); ++port) leds::alert(port, lit[port]);
   {
-    bool any = false;
+    bool any = can_alert;
     for (bool on : lit) any = any || on;
     statusled_hw::alert(any);
     statusled_hw::network(network::has_ip());
@@ -339,6 +346,7 @@ void fill(Slot& slot, const solar::Poller& poller, std::uint32_t overruns, std::
     s.overruns = overruns;
     s.framing_errors = framing_errors;
     if (whole) slot.reading = std::move(whole);
+    if (poller.replies().version() != slot.replies_version) { slot.replies_version = poller.replies().version(); slot.replies = poller.replies().json(); }
     if (whole || slave) slot.facts = facts;
     slot.ant_new_protocol = poller.ant_new_protocol();
     said = s;
@@ -706,6 +714,7 @@ void start(const config::Settings& settings, Publish publish) {
     g_summary_node = settings.node_id;
   }
   g_summary_wanted.store(settings.summary.publish || settings.summary.alerts);
+  g_can_led.store(settings.can.enabled ? settings.can.led : 0);
   set_capture(settings.capture_enabled, settings.capture_frames);
   if (config::profile_is_mux(settings.profile)) { start_mux(settings); return; }
   for (std::size_t i = 0; i < config::kSlotCount; ++i) {
@@ -871,6 +880,27 @@ bool cancel_battery_job(std::size_t index) {
   if (!slot.battery_job || slot.battery_job->committed.load()) return false;
   slot.battery_job->cancel = true;
   return true;
+}
+
+// The battery on CAN as one more battery of the summary and of its alerts, and on the port LED the owner gave it. Called by the CAN task at every publishing turn.
+void note_can(const std::string& device, const solar::pylontech::Module* module, bool fell_silent) {
+  const int led = g_can_led.load();
+  if (led > 0) {
+    if (module != nullptr) leds::good(static_cast<std::size_t>(led - 1));
+    else if (fell_silent) leds::bad(static_cast<std::size_t>(led - 1));
+  }
+  if (module != nullptr && g_summary_wanted.load()) {
+    std::lock_guard<std::mutex> guard(g_summary_lock);
+    g_summary.note_battery(solar::SystemSummary::kCanSlot, device, {*module}, uptime_ms());
+  }
+  summary_tick(uptime_ms());
+}
+
+std::string equipment_replies(std::size_t index) {
+  if (index >= config::kSlotCount) return "";
+  Slot& slot = g_slots[index];
+  std::lock_guard<std::mutex> guard(slot.lock);
+  return slot.replies;
 }
 
 void set_capture(bool enabled, int frames) {

@@ -61,7 +61,7 @@ bool start(const config::LedPins& pins, const config::Settings& settings) {
   g_pins = pins;
   {
     std::lock_guard<std::mutex> guard(g_lock);
-    for (std::size_t i = 0; i < solar::PortLeds::kCount; ++i) g_leds.set_enabled(i, i < config::kPortCount && settings.ports[i].enabled);
+    for (std::size_t i = 0; i < solar::PortLeds::kCount; ++i) g_leds.set_enabled(i, (i < config::kPortCount && settings.ports[i].enabled) || (settings.can.enabled && settings.can.led == static_cast<int>(i) + 1));
   }
   g_running = true;
   xTaskCreate(led_task, "port-leds", 3072, nullptr, 3, nullptr);

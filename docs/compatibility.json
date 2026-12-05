@@ -236,7 +236,7 @@
       "kind": "battery",
       "name": "Pylontech RS485 protocol",
       "port": "RS485, 115200 baud (9600 with DIP 1 on), 8N1",
-      "reads": "analogue values (0x42) and charge limits (0x92), only on a port set to the RS485 variant",
+      "reads": "analogue values (0x42), charge limits (0x92), alarms (0x44), system parameters (0x47), maker (0x51) and serial number (0x93), only on a port set to the RS485 variant",
       "level": "protocol",
       "evidence": "the public description of the frame and captures published by others; the meaning of INFO differs between protocol versions",
       "tests": [
@@ -443,6 +443,42 @@
       "evidence": "frames built from the document",
       "tests": [
         "tests/test_protocols.cpp"
+      ],
+      "bench": {
+        "status": "pending",
+        "model": "",
+        "firmware": "",
+        "answers": ""
+      }
+    },
+    {
+      "id": "growatt-modbus",
+      "kind": "inverter",
+      "name": "Growatt TL3-X, MAX, MIX, SPH and WIT TL3 (Protocol II V1.39)",
+      "port": "Modbus RTU, 9600 baud 8N1, address 1",
+      "reads": "input registers 0..41 and 91..93 (function 04)",
+      "level": "protocol",
+      "evidence": "the maker's public document; verified with the simulator only",
+      "tests": [
+        "tests/test_readonly.cpp"
+      ],
+      "bench": {
+        "status": "pending",
+        "model": "",
+        "firmware": "",
+        "answers": ""
+      }
+    },
+    {
+      "id": "seplos-rs485",
+      "kind": "battery",
+      "name": "Seplos BMS, protocol 2.0",
+      "port": "RS485 or RS232, 9600 baud 8N1",
+      "reads": "telemetry (0x42), address 0",
+      "level": "protocol",
+      "evidence": "an answer published by another open project; verified with the simulator only",
+      "tests": [
+        "tests/test_readonly.cpp"
       ],
       "bench": {
         "status": "pending",

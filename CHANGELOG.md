@@ -4,6 +4,16 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+Everything below is verified with the simulator only (host tests); nothing was tried with equipment or on a board.
+
+- **The finer mode and the output current** of an inverter are sent when it says them (`reported_mode`: bypass, charging, hybrid, eco, battery test; `out_a`). For display only. The server must be updated before a node that sends them.
+- **Further reading questions:** a Pylontech port in the RS485 variant also asks the alarms (`0x44`), system parameters (`0x47`), maker (`0x51`) and serial number (`0x93`) and sends the charge limits of `0x92` as `bms_system`; a Voltronic inverter is also asked `QSID`, `QMN`, `QGMN`, `QVFW3` and `QBEQI`. A guard test proves no writing command can go out.
+- **Copy of the equipment:** an administrator downloads the last readings and what each inverter or battery answered about itself. No password or key of the node is in it.
+- **A battery on CAN counts in the summary and the alerts** of the node, and a new setting `can.led` shows it on the LED of a switched-off port (none by default).
+- **Brand and model** list on each port of the web panel.
+- **Seplos batteries** (protocol 2.0, telemetry only) and **Growatt inverters** (TL3-X, MAX, MIX, SPH, WIT TL3; input registers of Protocol II V1.39, function 04 only).
+- The tooltip of "Download configuration" said passwords were not included; the file does include them, and the tooltip now says so.
+
 ## [0.8.0.7] - CAN-only battery reading and the two panel inputs of an inverter
 
 The CAN battery reading and the new inverter values are verified with the simulator only (host tests); nothing was tried with a battery, an inverter or a board.

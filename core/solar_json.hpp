@@ -31,6 +31,7 @@ inline std::string topic(const std::string& node_id, const std::string& device) 
 // An inverter's message. `mode` is the letter of QMOD (0 when unknown), `warnings` the names of QPIWS's active flags.
 // What an inverter may add to its message: a second PV input, and the units of a parallel system.
 struct InverterExtras {
+  const char* reported_mode = nullptr;   // the finer mode the inverter says, or nullptr
   bool has_pv2 = false;
   voltronic::Pv2 pv2;
   std::vector<voltronic::ParallelUnit> units;
@@ -112,6 +113,8 @@ inline std::string inverter_json(const std::string& node_id, const std::string& 
   json::Writer w;
   w.begin_object().field("kind", "inverter").field("node_id", node_id).field("device", device).key("timestamp_ms").integer(static_cast<long long>(timestamp_ms));
   w.field("mode", mode == 0 ? "unknown" : voltronic::mode_name(mode));
+  if (extras != nullptr && extras->reported_mode != nullptr) w.field("reported_mode", extras->reported_mode);
+  if (s.out_a >= 0 && s.out_a <= 2000) w.key("out_a").number(s.out_a, 1);
   w.key("grid_v").number(s.grid_v, 1).key("grid_hz").number(s.grid_hz, 1).key("out_v").number(s.out_v, 1).key("out_hz").number(s.out_hz, 1);
   w.key("out_va").number(s.out_va, 0).key("out_w").number(s.out_w, 0).key("load_percent").number(s.load_percent, 0);
   w.key("battery_v").number(s.battery_v, 2).key("battery_a").number(s.battery_a(), 1).key("battery_percent").number(s.battery_percent, 0);

@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "core/battery_ops.hpp"
+#include "core/pylontech.hpp"
 #include "core/battery_runner.hpp"
 #include "core/port_probe.hpp"
 #include "core/solar_config.hpp"
@@ -123,6 +124,11 @@ void set_capture(bool enabled, int frames);
 std::string capture_text();
 std::string capture_json();
 void capture_clear();
+
+// What the equipment of a port (0 to 10) answered about itself, as a JSON array ("" while nothing).
+std::string equipment_replies(std::size_t index);
+// The battery on CAN, for the summary, its alerts and its LED: `module` is nullptr while it says nothing; `fell_silent` then says it did speak before.
+void note_can(const std::string& device, const solar::pylontech::Module* module, bool fell_silent);
 
 // The last whole reading of a port (0 to 9) as the JSON the node publishes, or nullptr when it has none. It is shared, never copied: a stack of eight batteries is some 15 kB.
 std::shared_ptr<const std::string> reading(std::size_t index);

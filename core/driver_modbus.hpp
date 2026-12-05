@@ -134,6 +134,7 @@ class ModbusDriver final : public Driver {
         static constexpr char kModes[7] = {'P', 'S', 'L', 'B', 'L', 'L', 'F'};
         const double mode = u(201);
         out_.mode = mode < 7 ? kModes[static_cast<int>(mode)] : 0;
+        out_.reported_mode = mode == 4 ? "bypass" : mode == 5 ? "charging" : nullptr;
         o.grid_v = s(202) * 0.1; o.grid_hz = s(203) * 0.01;
         o.out_v = s(210) * 0.1; o.out_hz = s(212) * 0.01; o.out_w = s(213); o.out_va = s(214);
         o.battery_v = s(215) * 0.1;

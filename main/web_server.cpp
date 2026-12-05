@@ -52,6 +52,7 @@ extern "C" {
 #include "api_shared.hpp"
 #include "battery_maintenance.hpp"
 #include "can_link.hpp"
+#include "core/equipment_backup.hpp"
 #include "clock_sync.hpp"
 #include "network.hpp"
 #include "solar_manager.hpp"
@@ -541,6 +542,39 @@ esp_err_t get_readings(httpd_req_t* r) {
     if (sent == ESP_OK) sent = httpd_resp_send_chunk(r, one->data(), static_cast<ssize_t>(one->size()));
   }
   if (sent == ESP_OK) sent = httpd_resp_send_chunk(r, "]", 1);
+  if (sent == ESP_OK) sent = httpd_resp_send_chunk(r, nullptr, 0);
+  return sent;
+}
+
+// The copy of what the equipment said: for every port that is on, its last reading and its answers about itself. No setting of the node but the port's name, kind, variant and speed
+// goes in it (core/equipment_backup.hpp). Only an administrator: the answers may hold serial numbers.
+esp_err_t get_equipment_copy(httpd_req_t* r) {
+  Who who;
+  if (!require(r, who, true, false)) return ESP_OK;
+  const auto settings = settings_copy();
+  httpd_resp_set_type(r, "application/json");
+  httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+  httpd_resp_set_hdr(r, "Content-Disposition", "attachment; filename=\"armor-equipment-copy.json\"");
+  const std::string head = solar::backup::head(settings->node_id, esp_app_get_description()->version, mqtt_link::clock_is_set() ? static_cast<long long>(mqtt_link::wall_clock_ms()) : 0);
+  esp_err_t sent = httpd_resp_send_chunk(r, head.data(), static_cast<ssize_t>(head.size()));
+  bool first = true;
+  for (std::size_t i = 0; i < config::kSlotCount && sent == ESP_OK; ++i) {
+    const manager::PortStatus status = manager::status(i);
+    if (!status.enabled) continue;
+    const auto reading = manager::reading(i);
+    solar::backup::Port port;
+    port.number = status.number;
+    port.name = status.name;
+    port.kind = status.kind;
+    port.dialect = settings->ports[i].dialect;
+    port.baud = status.baud;
+    port.state = status.state;
+    const std::string one = (first ? "" : ",") + solar::backup::port(port, reading ? std::string_view(*reading) : std::string_view(), manager::equipment_replies(i));
+    first = false;
+    sent = httpd_resp_send_chunk(r, one.data(), static_cast<ssize_t>(one.size()));
+  }
+  const std::string tail = solar::backup::tail(settings->can.enabled ? canbus::status_json() : std::string());
+  if (sent == ESP_OK) sent = httpd_resp_send_chunk(r, tail.data(), static_cast<ssize_t>(tail.size()));
   if (sent == ESP_OK) sent = httpd_resp_send_chunk(r, nullptr, 0);
   return sent;
 }
@@ -1269,6 +1303,7 @@ esp_err_t api_handler(httpd_req_t* r) {
     if (route == "ports") return get_ports(r);
     if (route == "readings") return get_readings(r);
     if (route == "can") return get_can(r);
+    if (route == "equipment/copy") return get_equipment_copy(r);
     if (route == "ports/raw") return get_port_raw(r);
     if (route == "ports/ant-settings") return get_bms_settings(r);
     if (route == "ports/console") return get_console(r);

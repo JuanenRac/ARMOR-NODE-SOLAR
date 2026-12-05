@@ -121,7 +121,7 @@ struct Mqtt {
 };
 
 // What a port reads.
-enum class Kind { kVoltronic, kPylontech, kAnt, kRaw, kModbus, kDaly, kJbd, kJk, kVedirect };   // the protocols of each: core/solar_protocols.hpp
+enum class Kind { kVoltronic, kPylontech, kAnt, kRaw, kModbus, kDaly, kJbd, kJk, kVedirect, kSeplos };   // the protocols of each: core/solar_protocols.hpp
 struct KindInfo {
   Kind kind;
   const char* id;
@@ -140,6 +140,7 @@ constexpr KindInfo kKinds[] = {
     {Kind::kJbd, "jbd", 9600, 10, true, true},
     {Kind::kJk, "jk", 115200, 10, true, true},
     {Kind::kVedirect, "vedirect", 19200, 3, false, true},
+    {Kind::kSeplos, "seplos", 9600, 10, true, true},
 };
 inline bool kind_from_text(std::string_view text, Kind& out) {
   for (const KindInfo& info : kKinds) if (text == info.id) { out = info.kind; return true; }
@@ -181,6 +182,7 @@ struct CanBus {
   bool listen_only = true;            // the node does not even acknowledge a frame. With only the node and the battery on the bus it has to be off, or the battery repeats itself unheard
   bool keepalive = false;             // send 0x305 once a second (some batteries wait for it): the only frame the node can send; not possible while listening only
   int poll_s = 10;                    // seconds between two readings published
+  int led = 0;                        // the port LED (1 to 10) that shows this battery: a pulse for a reading, a blink when it falls silent or has an alert; 0: none
 };
 constexpr int kCanBitrates[] = {125000, 250000, 500000, 1000000};
 
@@ -381,7 +383,7 @@ inline bool valid_dialect(Kind kind, const std::string& dialect) {
     return false;
   };
   if (kind == Kind::kVoltronic) return among({"auto", "pi30", "pi00", "revo", "pi17", "pi18", "pi41", "pi34"});
-  if (kind == Kind::kModbus) return among({"auto", "smg2", "srne-hybrid", "srne-mppt", "srne-mppt-table"});
+  if (kind == Kind::kModbus) return among({"auto", "smg2", "srne-hybrid", "srne-mppt", "srne-mppt-table", "growatt"});
   if (kind == Kind::kVedirect) return among({"auto", "monitor", "mppt", "inverter", "monitor-hex"});
   return true;
 }
@@ -720,6 +722,7 @@ inline void read_settings(const json::Value& document, Settings& s, Problems& pr
     read_bool(*can, "listen_only", s.can.listen_only, "can.listen_only", problems);
     read_bool(*can, "keepalive", s.can.keepalive, "can.keepalive", problems);
     read_int(*can, "poll_s", s.can.poll_s, 2, 3600, "can.poll_s", problems);
+    read_int(*can, "led", s.can.led, 0, 10, "can.led", problems);
   }
   if (const json::Value* usb = document.get("usb_host"); usb != nullptr && usb->is_object()) {
     read_bool(*usb, "enabled", s.usb.enabled, "usb_host.enabled", problems);
@@ -1019,6 +1022,7 @@ inline Problems validate(const Settings& s) {
     if (!valid_device_name(s.can.name)) bad(problems, "can.name", s.can.name.empty() ? "required" : "invalid");
     else if (std::find(names.begin(), names.end(), s.can.name) != names.end()) bad(problems, "can.name", "conflict");
     if (s.can.keepalive && s.can.listen_only) bad(problems, "can.keepalive", "invalid");
+    if (s.can.led > 0 && s.ports[static_cast<std::size_t>(s.can.led - 1)].enabled) bad(problems, "can.led", "conflict");   // a LED shows one thing
   }
   return problems;
 }
@@ -1073,7 +1077,7 @@ inline std::string to_json(const Settings& s, bool secrets) {
   for (const MuxGroup& group : s.mux) w.begin_object().field("tx", group.tx).field("rx", group.rx).field("s0", group.s0).field("s1", group.s1).field("channels", group.channels).end_object();
   w.end_array();
   w.key("can").begin_object().field("enabled", s.can.enabled).field("name", s.can.name).field("tx", s.can.tx).field("rx", s.can.rx).field("silent", s.can.silent).field("bitrate", s.can.bitrate)
-      .field("listen_only", s.can.listen_only).field("keepalive", s.can.keepalive).field("poll_s", s.can.poll_s).end_object();
+      .field("listen_only", s.can.listen_only).field("keepalive", s.can.keepalive).field("poll_s", s.can.poll_s).field("led", s.can.led).end_object();
   w.key("leds").begin_object().field("data", s.leds.data).field("clock", s.leds.clock).field("latch", s.leds.latch).field("led9", s.leds.led9).field("led10", s.leds.led10).end_object();
   w.key("web").begin_object().field("mode", to_text(s.web)).field("admin_sources", s.admin_sources).end_object();
   w.key("ble").begin_object().field("mode", to_text(s.ble)).field("passkey_mode", to_text(s.ble_passkey));
