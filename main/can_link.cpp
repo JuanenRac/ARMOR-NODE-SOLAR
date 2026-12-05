@@ -63,7 +63,7 @@ void send_keepalive() {
 }
 
 void publish_reading(std::uint64_t now_ms) {
-  pylontech::Module module;
+  solar::pylontech::Module module;
   std::string topic, payload;
   {
     std::lock_guard<std::mutex> guard(g_lock);
