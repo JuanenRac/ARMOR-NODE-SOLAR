@@ -236,6 +236,12 @@ static void test_reply_book_is_bounded() {
   const std::uint32_t version = book.version();
   book.put("q1", std::string(5000, 'x'));
   CHECK(book.version() == version);
+  // an answer that changes its length leaves the ones kept after it as they were
+  book.put("q0", "short");
+  book.put("q0", "a longer answer than before");
+  const std::string kept = book.json();
+  CHECK(book.version() != version && kept.find("\"ask\":\"q0\",\"answer\":\"a longer answer than before\"") != std::string::npos);
+  CHECK(kept.find("\"ask\":\"q1\",\"answer\":\"xxx") != std::string::npos);
 }
 
 static void test_can_battery_in_the_summary() {
