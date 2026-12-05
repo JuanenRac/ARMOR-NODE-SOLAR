@@ -257,8 +257,101 @@ static void test_can_battery_in_the_summary() {
   CHECK(alerts.size() == 1 && alerts[0].code == "soc_low" && alerts[0].port == SystemSummary::kCanSlot);
 }
 
+// The answers that are refused, cut short or not for us: each is told apart and none gives a reading.
+static void test_refused_answers() {
+  Bytes next;
+  drivers::SeplosDriver seplos;
+  const Bytes asked = seplos.begin();
+  CHECK(give(seplos, asked, next) == drivers::Rx::kMore);   // its own request, heard back
+  CHECK(give(seplos, bytes("noise\r"), next) == drivers::Rx::kMore);
+  CHECK(give(seplos, bytes("~" + std::string(2000, '0')), next) == drivers::Rx::kMore);
+  CHECK(give(seplos, bytes("~zz\r"), next) == drivers::Rx::kBad);
+  CHECK(give(seplos, bytes(p::build_frame(0x20, 0x00, 0x47, 0x00, "00")), next) == drivers::Rx::kMore);
+  CHECK(give(seplos, bytes(p::build_frame(0x20, 0x01, 0x46, 0x00, "00")), next) == drivers::Rx::kMore);
+  CHECK(give(seplos, bytes(p::build_frame(0x20, 0x00, 0x46, 0x04, "")), next) == drivers::Rx::kBad);
+  CHECK(seplos.timeout(next) == drivers::Rx::kBad && std::string(seplos.error()) == "timeout");
+  p::Module m;
+  for (const char* info : {"000100", "000121", "00010111", "000101" "0CE4" "11", "000101" "0CE4" "00"}) CHECK(!drivers::SeplosDriver::decode(info, m));
+  // without temperatures, capacity, cycles and health
+  p::Module bare;
+  CHECK(drivers::SeplosDriver::decode("000101" "0CE4" "00" "0000" "14A0" "0000" "02" "0000" "01F4" "0000", bare));
+  CHECK(!bare.has_temperature && bare.soc_percent == 50);
+
+  p::SystemParameters parameters;
+  CHECK(!p::read_parameters("00", parameters) && !p::read_parameters(std::string(50, 'z'), parameters));
+  CHECK(p::read_parameters(parameter_info(), parameters) && has(p::describe(parameters), "module_high_mv=54000"));
+  p::MakerInfo maker;
+  CHECK(!p::read_maker("00", maker) && !p::read_maker(std::string(64, 'z'), maker));
+  std::string serial;
+  CHECK(!p::read_serial("00", serial) && !p::read_serial(std::string(34, 'z'), serial) && !p::read_serial("02" + text_bytes("", 16), serial));
+  p::AlarmInfo alarms;
+  for (const char* info : {"", "000200", "000221", "0002010011", "000201000100", "0002010000"}) CHECK(!p::read_alarms(info, alarms));
+
+  const auto words = [](int status, int level, int voltage, int current) {
+    p::AlarmInfo a;
+    a.status1 = status;
+    a.cells = {level};
+    a.temperatures = {level};
+    a.module_voltage = voltage;
+    a.charge_current = current;
+    p::Module out;
+    p::apply_alarms(a, out);
+    return std::string(out.voltage_state) + " " + std::string(out.current_state) + " " + std::string(out.temperature_state) + " " + std::string(out.cell_voltage_state);
+  };
+  CHECK(words(0, 0, 0, 0) == "Normal Normal Normal Normal");
+  CHECK(words(0, 1, 1, 0) == "Low Normal Low Low");
+  CHECK(words(0, 2, 2, 2) == "High High High High");
+  CHECK(words(0x01 | 0x04 | 0x20 | 0x02, 0, 0, 0) == "OV OC OT UV");
+  CHECK(words(0x80, 0, 0, 0) == "UV Normal Normal Normal");
+}
+
+static void test_growatt_refused_answers() {
+  drivers::GrowattDriver d;
+  Bytes next;
+  d.begin();
+  CHECK(give(d, Bytes{9, 9, 1, 0x03, 2}, next) == drivers::Rx::kMore);   // noise and another function
+  d.begin();
+  Bytes broken = modbus_reply(std::vector<unsigned>(42, 0));
+  broken.back() ^= 0xFF;
+  CHECK(give(d, broken, next) == drivers::Rx::kBad && std::string(d.error()) == "crc");
+  d.begin();
+  CHECK(d.timeout(next) == drivers::Rx::kBad);
+  for (const unsigned state : {0u, 3u, 7u}) {
+    d.begin();
+    std::vector<unsigned> first(42, 0);
+    first[0] = state;
+    CHECK(give(d, modbus_reply(first), next) == drivers::Rx::kNext);
+    CHECK(d.out().mode == (state == 0 ? 'S' : state == 3 ? 'F' : 0) && !d.out().has_pv2);
+    CHECK(d.timeout(next) == drivers::Rx::kDone && !d.out().has_energy);
+  }
+  d.begin();
+  CHECK(give(d, modbus_reply(std::vector<unsigned>(42, 0)), next) == drivers::Rx::kNext);
+  const std::uint16_t crc = drivers::crc16_modbus(Bytes{1, 0x84, 0x02}.data(), 3);
+  CHECK(give(d, Bytes{1, 0x84, 0x02, static_cast<std::uint8_t>(crc), static_cast<std::uint8_t>(crc >> 8)}, next) == drivers::Rx::kDone);
+}
+
+static void test_copy_and_modes_edges() {
+  CHECK(has(backup::head("n1", "1.0.0", 5), "\"created_ms\":5"));
+  CHECK(has(backup::tail("{\"a\":1}"), "\"can\":{\"a\":1}"));
+  CHECK(std::string(voltronic::reported_qmod("T", true)) == "battery_test" && voltronic::reported_qmod("X", true) == nullptr);
+  CHECK(voltronic::pi17::reported_mod("01") == nullptr && std::string(voltronic::pi17::reported_mod("05")) == "hybrid");
+  ReplyBook book;
+  CHECK(book.empty() && book.json() == "[]");
+  book.put("q", std::string("a\x01\x7f\nb"));
+  CHECK(has(book.json(), "a\\nb"));
+  config::Settings s;
+  s.can.enabled = true;
+  s.can.led = 1;
+  const std::size_t before = config::validate(s).size();
+  s.ports[0].enabled = true;
+  CHECK(config::validate(s).size() > before);
+}
+
 
 int main() {
+  test_refused_answers();
+  test_growatt_refused_answers();
+  test_copy_and_modes_edges();
   test_rs485_further();
   test_rs485_never_writes();
   test_voltronic_further();
