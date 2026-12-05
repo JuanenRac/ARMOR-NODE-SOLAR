@@ -21,7 +21,7 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 o successiva">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Linguaggio">
   <img src="https://img.shields.io/badge/Devices-Voltronic%20%C2%B7%20Pylontech-ffb020.svg" alt="Devices">
-  <img src="https://img.shields.io/badge/Tests-51%20host%20programs-2ea44f.svg" alt="Test">
+  <img src="https://img.shields.io/badge/Tests-53%20host%20programs-2ea44f.svg" alt="Test">
   <img src="https://img.shields.io/badge/Version-0.8.0.7-0f6cbd.svg" alt="Versione">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturità">
 </p>
@@ -40,7 +40,7 @@
 | Maturità | Funzionale |
 | Ruolo | Nodo di campo solare per ESP32-S3: inverter e batterie (famiglia: Field Nodes, padre: ARMOR-COMMON) |
 | Tecnologia | C++17, ESP-IDF 5.5.5, ESP32-S3 |
-| Test | 51 programmi host e 15 verifiche Python (`ctest`) |
+| Test | 53 programmi host e 15 verifiche Python (`ctest`) |
 | Apparecchiature | Inverter Voltronic / MPP Solar, batterie Pylontech, ANT-BMS; 10 porte seriali |
 | Gira su | ESP32-S3-WROOM-1 N16R8 o Waveshare ESP32-S3-ETH; test su host su qualsiasi computer |
 | Su hardware reale | Lettura di batterie Pylontech dalle sue porte, Wi-Fi, MQTT e pannello web. Inverter e scritture sulle batterie: non provati |
@@ -57,7 +57,7 @@ Ogni riga è una parte di questo repository e il semaforo dice a che punto è og
 | Area | Stato | Cosa significa qui |
 |---|---|---|
 | Software | 🟢 | Il firmware compila nel contenitore ESP-IDF 5.5.5 per entrambe le schede (Wi-Fi ed Ethernet). |
-| Test | 🟢 | Superano 33.000+ controlli in 51 programmi host (`ctest`): le impostazioni, lo scambio con ogni tipo di apparecchiatura, la UART emulata, il canale Bluetooth e i controlli di versione. |
+| Test | 🟢 | Superano 33.000+ controlli in 53 programmi host (`ctest`): le impostazioni, lo scambio con ogni tipo di apparecchiatura, la UART emulata, il canale Bluetooth e i controlli di versione. |
 | Protocolli e dati | 🟡 | I frame, i checksum e le letture di Voltronic, Pylontech e ANT-BMS sono verificati contro i frame documentati e campioni registrati; batterie Pylontech sono state lette su una scheda, un inverter reale non ancora. |
 | Interfaccia | 🟡 | Il pannello web è stato usato su una scheda ed è anche esercitato in un browser contro una simulazione del nodo. |
 | Hardware | 🟡 | Provato su una scheda: la lettura di batterie Pylontech dalle sue porte, il Wi-Fi, MQTT e il pannello web. Inverter e scritture sulle batterie non sono stati provati. |
@@ -75,6 +75,7 @@ Ogni riga è una parte di questo repository e il semaforo dice a che punto è og
 * **Pagina delle letture del pannello:** l'intero sistema sommato, una sezione per porta e una scheda per batteria con le sue 15 o 16 celle come barre colorate in base alla tensione, stato di carica, corrente, temperature, salute e un lampeggio morbido in caso di allarme. Le letture sono richieste porta per porta e i dati delle porte stanno nella memoria esterna, così quattro pacchi di batterie lasciano libera la memoria interna (verificato solo sull'host).
 * **Inverter Voltronic / MPP Solar** (Axpert, PIP, InfiniSolar e cloni), RS232 a 2400 baud: i frame e il loro CRC, e le letture `QPIGS` (rete, uscita, batteria, FV, bit di stato), `QMOD` (modo), `QPIWS` (avvisi e guasti per nome) e `QPIRI` (valori nominali). Si possono costruire solo comandi di lettura: un'impostazione cambia come viene alimentata la casa. Tre dialetti, scelti sulla porta o trovati da essa (*auto*): PI30, REVO (un altro `QPIGS`, risposte con checksum) e PI18 (`^P005GS`: InfiniSolar V, LV5048, SunGoldPower), sola lettura.
 * **Altri protocolli, un solo catalogo:** inverter e regolatori Modbus (EASun SMG II, SRNE), schede batteria DALY, JBD e JK, Victron VE.Direct e le varianti PI41 e PI34 della famiglia Voltronic, ognuno con il proprio tipo di porta ([protocolli](docs/PROTOCOLS.md)). Scritti dai documenti pubblici e provati solo su un computer. Un inverter che non risponde mai al modo o agli avvisi viene comunque letto, e la vista grezza di una porta mostra ciò che è stato inviato e l'ultimo errore. Una porta Modbus può anche leggere un regolatore di carica da una tabella di registri («SRNE MPPT (register table)», spenta per difetto; non provata su un regolatore).
+* **Batterie su Modbus RTU, Seplos e Growatt:** batterie PACE, DALY, JK e Seplos V3 (solo funzioni 03 e 04, registri da documenti pubblici), telemetria Seplos 2.0 e inverter Growatt (registri di ingresso). Il nodo li legge soltanto; nessuno di questi apparecchi è stato collegato (solo simulatore).
 * **Sondare una porta muta:** una diagnosi avviata dal pannello che prova velocità, formati e polarità con sole domande di lettura (mai un ordine di scrittura), conserva ogni byte inviato e ricevuto e distingue un'eco da una risposta e dal silenzio. Non provato su una scheda.
 * **Una porta illeggibile dice perché:** la pagina *Porte* indica se arrivano solo zeri, se torna la domanda del nodo, se i byte sono illeggibili (velocità, livello o polarità), se un altro apparecchio scrive testo leggibile o se non arriva mai una trama intera, con velocità, pin, polarità, numero di byte e gli ultimi; la console di una batteria Pylontech slave è indicata come tale, e un modulo che non risponde alla sua scheda è segnato nella pagina *Letture*. Provato su computer; non su una scheda.
 * **Una richiesta web che non finisce viene segnalata:** dopo 20 secondi sulla stessa richiesta il registro la nomina, con la memoria interna in quel momento, e il rapporto di salute la porta al server anche se il pannello non risponde; una richiesta di 5 secondi o più è un avviso. Provato su computer, non su una scheda.
@@ -206,7 +207,7 @@ cmake -S tests -B build/host && cmake --build build/host && ctest --test-dir bui
 python -I tools/armor_ci_validate.py
 ```
 
-51 programmi di test su host e 15 verifiche Python girano con `ctest`, compilati con `-Werror`.
+53 programmi di test su host e 15 verifiche Python girano con `ctest`, compilati con `-Werror`.
 
 Verifiche Python: i testi del pannello in otto lingue, i task, i percorsi di salvataggio, la sessione Bluetooth sotto il suo lock e i percorsi chiamati dal pannello (e, in alcuni nodi, i codici HTTP o i glifi dei caratteri)
 
