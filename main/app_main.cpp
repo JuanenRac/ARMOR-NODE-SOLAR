@@ -16,7 +16,6 @@
 #include <cstdio>
 #include <cstring>
 extern "C" {
-#include "can_link.hpp"
 #include "driver/gpio.h"
 #include "esp_app_desc.h"
 #include "esp_event.h"
@@ -36,6 +35,7 @@ extern "C" {
 #include "ble_provision.hpp"
 #include "github_update.hpp"
 #include "battery_maintenance.hpp"
+#include "can_link.hpp"
 #include "clock_sync.hpp"
 #include "gateway_rescue.hpp"
 #include "mqtt_link.hpp"
