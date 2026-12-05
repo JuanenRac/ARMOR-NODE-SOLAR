@@ -171,6 +171,19 @@ struct PortConfig {
   int absent_after_min = 30;      // Pylontech: a module that was there and does not answer for this many minutes is counted out of the stack and told as absent (0: never by itself); the owner can also forget it by hand
 };
 
+// A battery that talks only CAN, read through the chip's CAN controller and an external transceiver (core/can_battery.hpp). OFF unless the owner turns it on. The pins are the suggested
+// wiring of a TJA1057 (or the like) on the ESP32-S3-WIFI board; `silent` is the transceiver's S pin (-1: not wired).
+struct CanBus {
+  bool enabled = false;
+  std::string name = "battery-can";   // the device name in the topic
+  int tx = 12, rx = 13, silent = 14;
+  int bitrate = 500000;
+  bool listen_only = true;            // the node does not even acknowledge a frame. With only the node and the battery on the bus it has to be off, or the battery repeats itself unheard
+  bool keepalive = false;             // send 0x305 once a second (some batteries wait for it): the only frame the node can send; not possible while listening only
+  int poll_s = 10;                    // seconds between two readings published
+};
+constexpr int kCanBitrates[] = {125000, 250000, 500000, 1000000};
+
 // One group of the mux profile: a hardware UART (TX, RX) in front of which a 74HC4052 chooses the port with two select pins.
 struct MuxGroup {
   int tx = -1, rx = -1;
@@ -312,6 +325,7 @@ struct Settings {
   SummarySettings summary;
   CellLimits cell_limits;
   UsbHost usb;
+  CanBus can;
   StatusLed status_led;
 };
 
@@ -696,6 +710,17 @@ inline void read_settings(const json::Value& document, Settings& s, Problems& pr
     read_bool(*security, "control_require_sig", s.control_require_sig, "security.control_require_sig", problems);
     read_bool(*security, "ota_invalidate_rejected", s.ota_invalidate_rejected, "security.ota_invalidate_rejected", problems);
   }
+  if (const json::Value* can = document.get("can"); can != nullptr && can->is_object()) {
+    read_bool(*can, "enabled", s.can.enabled, "can.enabled", problems);
+    read_text(*can, "name", s.can.name, 32, "can.name", problems);
+    read_int(*can, "tx", s.can.tx, -1, board::kLastGpio, "can.tx", problems);
+    read_int(*can, "rx", s.can.rx, -1, board::kLastGpio, "can.rx", problems);
+    read_int(*can, "silent", s.can.silent, -1, board::kLastGpio, "can.silent", problems);
+    read_int(*can, "bitrate", s.can.bitrate, 125000, 1000000, "can.bitrate", problems);
+    read_bool(*can, "listen_only", s.can.listen_only, "can.listen_only", problems);
+    read_bool(*can, "keepalive", s.can.keepalive, "can.keepalive", problems);
+    read_int(*can, "poll_s", s.can.poll_s, 2, 3600, "can.poll_s", problems);
+  }
   if (const json::Value* usb = document.get("usb_host"); usb != nullptr && usb->is_object()) {
     read_bool(*usb, "enabled", s.usb.enabled, "usb_host.enabled", problems);
     read_text(*usb, "vid", s.usb.vid, 4, "usb_host.vid", problems);
@@ -985,6 +1010,16 @@ inline Problems validate(const Settings& s) {
     }
     if (port.poll_s != 0 && (port.poll_s < 2 || port.poll_s > 3600)) bad(problems, base + "poll_s", "range");
   }
+  if (s.can.enabled) {
+    // its pins are claimed like any other, so a port or a group that has one of them is told
+    if (s.can.tx < 0) bad(problems, "can.tx", "required"); else claim(s.can.tx, "can", "can.tx");
+    if (s.can.rx < 0) bad(problems, "can.rx", "required"); else claim(s.can.rx, "can", "can.rx");
+    if (s.can.silent >= 0) claim(s.can.silent, "can", "can.silent");
+    if (std::find(std::begin(kCanBitrates), std::end(kCanBitrates), s.can.bitrate) == std::end(kCanBitrates)) bad(problems, "can.bitrate", "range");
+    if (!valid_device_name(s.can.name)) bad(problems, "can.name", s.can.name.empty() ? "required" : "invalid");
+    else if (std::find(names.begin(), names.end(), s.can.name) != names.end()) bad(problems, "can.name", "conflict");
+    if (s.can.keepalive && s.can.listen_only) bad(problems, "can.keepalive", "invalid");
+  }
   return problems;
 }
 
@@ -1033,6 +1068,8 @@ inline std::string to_json(const Settings& s, bool secrets) {
     w.key("current_factor").number(port.current_factor).key("power_factor").number(port.power_factor).end_object();
   }
   w.end_array();
+  w.key("can").begin_object().field("enabled", s.can.enabled).field("name", s.can.name).field("tx", s.can.tx).field("rx", s.can.rx).field("silent", s.can.silent).field("bitrate", s.can.bitrate)
+      .field("listen_only", s.can.listen_only).field("keepalive", s.can.keepalive).field("poll_s", s.can.poll_s).end_object();
   w.field("profile", s.profile);
   w.key("mux").begin_array();
   for (const MuxGroup& group : s.mux) w.begin_object().field("tx", group.tx).field("rx", group.rx).field("s0", group.s0).field("s1", group.s1).field("channels", group.channels).end_object();

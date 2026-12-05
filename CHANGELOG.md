@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A battery that talks only CAN can be read by the node** (setting `can`, off by default), through an external transceiver on pins of the settings (suggested on the ESP32-S3-WIFI board: TXD 12, RXD 13, S 14). The frames of the Pylontech low-voltage layout (0x351, 0x355, 0x356, 0x359, 0x35C is only shown raw, 0x35E) become the ordinary battery message; the Ports page lists every identifier heard with its last bytes and period, to find out what an unknown battery says. Listen-only (default) sends nothing at all; the keepalive 0x305 is a separate setting and the only frame the node can send. Evidence: simulator (made-up frames in the host tests); no battery, no board.
+
 - **An inverter's two panel inputs and where the house is fed from:** with PI18 and PI17 the two inputs are now told apart (`pv_*` the first, `pv2_*` the second, `pv_w` still their sum) once the second one has shown anything. The Readings page shows each input with its voltage, current and power, the energy of the day when the unit counts it, whether the house is on the grid (bypass), on the sun, on the sun and the battery or on the battery, the configured output priority, and "--" for the AC figures of equipment with no AC side. Nothing is ever sent to an inverter to change it. Tested on a computer; no inverter.
 
 ## [0.8.0.6] - Sending firmware to a battery is blocked, a fuller Readings page and a firmware slot only with a proved image

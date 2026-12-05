@@ -302,6 +302,7 @@ const server = createServer(async (request, response) => {
     return json(response, 200, { port: probing.port, state, previous: "", step, total, combinations: Math.min(5, 1 + Math.floor(step / 37)), sent: Math.max(0, step - 5), rx_bytes: answered ? 7 : 0, framing_errors: 0, answers: answered ? 1 : 0, unknown: 0, echoes: 0, verdict: answered ? "answered" : "silent", baud: 2400, format: "8N1", inverted: false, query: "Voltronic QPIGS with CRC (PI30)", fast: false, elapsed_s: Math.floor((Date.now() - probing.at) / 1000), log_size: text.length, truncated: false, found: answered ? [{ query: "Voltronic QPI with CRC (PI30)", protocol: "Voltronic", baud: 2400, format: "8N1", inverted: false }] : [] });
   }
   if (method === "GET" && route === "ports/raw") return json(response, 200, { port: Number(url.searchParams.get("port")), text: rawText });
+  if (method === "GET" && route === "can") return json(response, 200, { state: "off", reading: null, frames_total: 0, not_listed: 0, ids: [] });
   if (method === "GET" && route === "capture") { if (!needAdmin()) return; return json(response, 200, { enabled: config.capture.enabled, capacity: config.capture.enabled ? config.capture.frames : 0, stored: 0, dropped: 0, refused: 0 }); }
   if (method === "GET" && route === "capture/frames") { if (!needAdmin()) return; response.writeHead(200, { "Content-Type": "text/plain" }); return response.end(""); }
   if (method === "POST" && route === "capture/clear") { if (!needAdmin()) return; return json(response, 200, { ok: true }); }

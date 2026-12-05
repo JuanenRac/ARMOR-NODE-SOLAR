@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <cstring>
 extern "C" {
+#include "can_link.hpp"
 #include "driver/gpio.h"
 #include "esp_app_desc.h"
 #include "esp_event.h"
@@ -160,6 +161,8 @@ extern "C" void app_main() {
   }
   // The ports run first: on the bench their statistics are the first thing to look at, with or without a network. A node in setup reads nothing yet.
   if (!setup) armor::manager::start(settings, [](const std::string& topic, const std::string& payload) { armor::mqtt_link::publish(topic, payload); });
+  // A battery that talks only CAN (off unless the settings turn it on).
+  if (!setup) armor::canbus::start(settings.can, settings.node_id, [](const std::string& topic, const std::string& payload) { armor::mqtt_link::publish(topic, payload); });
 
   const armor::netplan::Plan plan = armor::netplan::plan_network(settings, setup, armor::store::setup_code(), armor::store::mac_tail(), armor::store::mac_sum());
   // The weak-signal watch (wifi_watch, off by default) never cuts an operation on a battery, a firmware being written or a long upload to the panel.
