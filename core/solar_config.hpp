@@ -121,7 +121,7 @@ struct Mqtt {
 };
 
 // What a port reads.
-enum class Kind { kVoltronic, kPylontech, kAnt, kRaw, kModbus, kDaly, kJbd, kJk, kVedirect, kSeplos };   // the protocols of each: core/solar_protocols.hpp
+enum class Kind { kVoltronic, kPylontech, kAnt, kRaw, kModbus, kDaly, kJbd, kJk, kVedirect, kSeplos, kPace };   // the protocols of each: core/solar_protocols.hpp
 struct KindInfo {
   Kind kind;
   const char* id;
@@ -141,6 +141,7 @@ constexpr KindInfo kKinds[] = {
     {Kind::kJk, "jk", 115200, 10, true, true},
     {Kind::kVedirect, "vedirect", 19200, 3, false, true},
     {Kind::kSeplos, "seplos", 9600, 10, true, true},
+    {Kind::kPace, "pace", 9600, 10, true, true},
 };
 inline bool kind_from_text(std::string_view text, Kind& out) {
   for (const KindInfo& info : kKinds) if (text == info.id) { out = info.kind; return true; }
@@ -390,7 +391,8 @@ inline bool valid_dialect(Kind kind, const std::string& dialect) {
 
 inline int effective_baud(const PortConfig& port) {
   Kind kind;
-  return port.baud != 0 || !kind_from_text(port.kind, kind) ? port.baud : info_of(kind).default_baud;
+  if (port.baud != 0 || !kind_from_text(port.kind, kind)) return port.baud;
+  return kind == Kind::kSeplos && port.dialect == "v3" ? 19200 : info_of(kind).default_baud;   // Seplos V3 (Modbus) is faster than 2.0
 }
 inline int effective_poll_s(const PortConfig& port) {
   Kind kind;
