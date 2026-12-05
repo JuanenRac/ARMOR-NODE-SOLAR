@@ -139,3 +139,18 @@ Seven of the ten ports are serial lines made in software (a timer and the pins, 
 - **Cable:** the inverter usually has a square USB-B socket: OTG adapter with power input (USB-C plug, USB-A socket) and then the inverter's own USB-A to USB-B cable. A USB-C to USB-B cable alone carries no 5 V from a board that does not supply it.
 - **Not supported:** inverters or adapters whose USB is a serial chip (CH340, CP210x, FTDI, CDC) instead of HID; the panel shows their VID, PID and class (*Show raw data* of the port).
 - **The `s3-eth` board is left out:** it has a single socket, on the native USB, and no second way to flash it.
+
+## A battery on CAN, or on RS485, through an external module (ESP32-S3-WIFI board)
+
+Not built or tried on a board. Wiring proposed for a TJA1057 (CAN) and an SP485 / SP3485 (RS485):
+
+| Signal | GPIO |
+|---|---|
+| RS485 TX (DI), RX (RO), DE with /RE | 9, 10, 11 |
+| CAN TXD, RXD, S (silent) | 12, 13, 14 |
+
+* GPIO 9 to 14 are the default pins of the emulated ports 4 to 6: leave those ports off, or move them.
+* The RS485 module is an ordinary port with its **DE pin** set (Ports page). Use port 1, 2 or 3 (hardware UARTs; their pins can be any); an emulated port also drives DE but is slower.
+* **With the multiplexer board profile this RS485 port cannot be added:** the three hardware UARTs serve the three groups and a port there has no pins of its own, so no DE.
+* A TJA1057 needs 5 V; its RXD is a 5 V signal unless the part is the /3 version (VIO at 3.3 V): do not wire a 5 V RXD to the chip. An SP485 at 5 V needs a divider on RO; an SP3485 is a 3.3 V part.
+* Termination (120 ohm) and a common ground as the battery's manual says.

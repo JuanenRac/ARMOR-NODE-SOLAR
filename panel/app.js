@@ -522,6 +522,7 @@ function claimedGpios(exceptPath) {
   } else {
     S.cfg.ports.forEach((p, i) => { if (p.enabled) { const base = "ports." + i + "."; add(base + "rx", p.rx); add(base + "tx", p.tx); add(base + "de", p.de); } });
   }
+  if (S.cfg.can && S.cfg.can.enabled) { add("can.tx", S.cfg.can.tx); add("can.rx", S.cfg.can.rx); add("can.silent", S.cfg.can.silent); }
   return used;
 }
 function pinOptions(selected, includeNone, exceptPath) {
@@ -872,8 +873,27 @@ function usbCard() {
     el("p", { class: "hint" }, t("usbHint")), el("p", { class: "hint" }, t("usbRecover")));
 }
 
+// A battery that talks only CAN: its settings (off by default), what is heard of it and the raw frames, to find out what an unknown battery says.
+function canCard() {
+  const can = S.cfg.can;
+  if (!can) return null;
+  const pins = (path, selected, none) => ({ type: "select", number: true, options: pinOptions(selected, none, path) });
+  const live = S.can, m = live && live.reading, one = m && (m.stack || [])[0];
+  const heard = !live ? null : [el("p", {}, t("can_state_" + live.state) + " · " + t("canFrames", live.frames_total)),
+    m ? el("p", {}, [isNum(m.voltage_v) ? num(m.voltage_v, 2) + " V" : null, isNum(m.current_a) ? num(m.current_a, 1) + " A" : null, isNum(m.soc_percent) ? m.soc_percent + " %" : null,
+      isNum(m.temperature_max_c) ? num(m.temperature_max_c, 1) + " °C" : null, m.manufacturer || null, one && isNum(one.max_charge_a) ? t("sxx_charge_current") + " " + num(one.max_charge_a, 1) + " A" : null,
+      one && isNum(one.max_discharge_a) ? t("sxx_discharge_current") + " " + num(one.max_discharge_a, 1) + " A" : null, m.alarm ? t("rd_alarm") : null].filter(Boolean).join(" · ")) : el("p", { class: "muted" }, t("canNoBattery")),
+    live.ids.length ? el("pre", { class: "mono" }, live.ids.map(x => [x.id, "[" + x.length + "]", x.data, "x" + x.count, x.period_ms + " ms"].join("  ")).join("\n")) : null];
+  return card(t("canTitle"), el("p", { class: "muted" }, t("canIntro")), field("canEnabled", "can.enabled", { type: "checkbox", rerender: true }),
+    can.enabled ? [el("div", { class: "row" }, field("txPin", "can.tx", pins("can.tx", can.tx, false)), field("rxPin", "can.rx", pins("can.rx", can.rx, false)), field("canSilentPin", "can.silent", pins("can.silent", can.silent, true))),
+      el("div", { class: "row" }, field("deviceName", "can.name", { max: 32 }), field("canBitrate", "can.bitrate", { type: "select", number: true, options: [125000, 250000, 500000, 1000000].map(v => [v, v / 1000 + " kbit/s"]) }),
+        field("pollSeconds", "can.poll_s", { type: "number", min: 2, max: 3600 })),
+      field("canListenOnly", "can.listen_only", { type: "checkbox" }), el("p", { class: "hint" }, t("canListenHint")),
+      field("canKeepalive", "can.keepalive", { type: "checkbox" }), el("p", { class: "hint" }, t("canKeepaliveHint")), heard] : null);
+}
+
 function portsPage() {
-  return el("div", {}, note(t("portsWarn")), el("p", { class: "muted" }, t("portsIntro")), note(t("portsRestart"), "info"), captureCard(), limitsCard(), usbCard(), usbOn() ? el("div", { class: "grid wide" }, portCard(USB_PORT)) : null,
+  return el("div", {}, note(t("portsWarn")), el("p", { class: "muted" }, t("portsIntro")), note(t("portsRestart"), "info"), captureCard(), limitsCard(), usbCard(), canCard(), usbOn() ? el("div", { class: "grid wide" }, portCard(USB_PORT)) : null,
     el("div", { class: "grid wide" }, [boardCard()].concat(Array.from({ length: S.cfg.profile === "mux" ? Math.min(10, muxPortCount()) : 10 }, (_, i) => i).map(i => portCard(i)))));
 }
 
@@ -1435,6 +1455,11 @@ async function poll() {
   else if (S.page === "ports") {
     patchLive();
     await refreshRaw();
+    if (S.cfg.can && S.cfg.can.enabled) {
+      const heard = await api("GET", "can");
+      // the page holds forms: it is drawn again only when nothing is being typed
+      if (heard.ok) { S.can = heard.data; if (!document.activeElement || !["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) render(false); }
+    }
     // a probe started before this page was opened (or by somebody else) is picked up here
     const p = probeState();
     if (isAdmin() && (!p.asked || (p.status && p.status.state === "running"))) { p.asked = true; await refreshProbe(); }

@@ -51,6 +51,7 @@ extern "C" {
 #include "mqtt_link.hpp"
 #include "api_shared.hpp"
 #include "battery_maintenance.hpp"
+#include "can_link.hpp"
 #include "clock_sync.hpp"
 #include "network.hpp"
 #include "solar_manager.hpp"
@@ -542,6 +543,13 @@ esp_err_t get_readings(httpd_req_t* r) {
   if (sent == ESP_OK) sent = httpd_resp_send_chunk(r, "]", 1);
   if (sent == ESP_OK) sent = httpd_resp_send_chunk(r, nullptr, 0);
   return sent;
+}
+
+// The CAN link to a battery: how it goes, every identifier heard with its last bytes, and the battery decoded from them. Read only.
+esp_err_t get_can(httpd_req_t* r) {
+  Who who;
+  if (!require(r, who, false, false)) return ESP_OK;
+  return send_json(r, 200, canbus::status_json());
 }
 
 // Reading the settings of an ANT-BMS: POST starts it (READ ONLY: the node sends read requests and nothing else), GET says how it goes and, when it is over, gives what the BMS answered.
@@ -1260,6 +1268,7 @@ esp_err_t api_handler(httpd_req_t* r) {
     if (route == "config/export") return get_config_export(r);
     if (route == "ports") return get_ports(r);
     if (route == "readings") return get_readings(r);
+    if (route == "can") return get_can(r);
     if (route == "ports/raw") return get_port_raw(r);
     if (route == "ports/ant-settings") return get_bms_settings(r);
     if (route == "ports/console") return get_console(r);
