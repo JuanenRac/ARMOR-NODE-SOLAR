@@ -1064,7 +1064,6 @@ function inverterDetails(key, m) {
   const list = (label, items, unit) => (items && items.length ? [t(label), items.join(", ") + unit] : null);
   const bms = m.bms, yes = v => (v === undefined ? null : t(v ? "sxx_yes" : "sxx_no"));
   const identity = [m.serial ? [t("rv_serial"), m.serial] : null, m.firmware ? [t("firmware"), m.firmware] : null, said("solarBus", m.bus_v, "V"),
-    isNum(m.pv2_w) ? [t("rv_pv2"), watts(m.pv2_w) + " · " + num(m.pv2_v, 1) + " V · " + num(m.pv2_a, 1) + " A"] : null,
     isNum(m.total_out_w) ? [t("rv_systemTotal"), watts(m.total_out_w) + " · " + m.total_out_va + " VA · " + m.total_load_percent + " % · " + m.total_charging_a + " A"] : null,
     ...(m.units || []).map(u => [t("rv_unitN") + " " + (u.unit + 1), [u.serial, t("sm_" + u.mode), watts(u.out_w), u.load_percent + " %", num(u.battery_v, 1) + " V", u.fault_code && u.fault_code !== "00" ? "!" + u.fault_code : ""].filter(Boolean).join(" · ")])];
   const options = [m.options_on && m.options_on.length ? [t("rv_optionsOn"), m.options_on.map(o => t("sxx_opt_" + o)).join(", ")] : null,
@@ -1080,17 +1079,36 @@ function inverterDetails(key, m) {
     groups.map(([title, rows]) => el("div", {}, title ? el("h3", {}, t(title)) : null, kv(rows))));
 }
 
+// Where the house is fed from, worked out from what the inverter says (docs/CONTRACTS.md of ARMOR-COMMON, "Where the house is fed from"): shown only, nothing is ordered.
+const noAcSide = m => !m.grid_v && !m.grid_hz && !m.out_v && !m.out_hz;
+function supplyOf(m, old) {
+  if (old || !m.mode || m.mode === "unknown" || m.mode === "fault") return "unknown";
+  if (["standby", "power_on", "shutdown"].includes(m.mode) || m.load_on === false) return "off";
+  if (noAcSide(m)) return "unknown";
+  if (m.mode === "line") return "grid";
+  if (m.mode !== "battery" && m.mode !== "power_saving") return "unknown";
+  if (isNum(m.out_v) && m.out_v < 50) return "off";
+  if (!(m.pv_w > 20)) return "battery";
+  return m.battery_a < -1 ? "solar_battery" : "solar";
+}
+
 function inverterSection(port, m) {
   const fault = m.mode === "fault";
+  const supply = supplyOf(m, stale(port)), priority = (m.ratings || {}).output_priority, today = (m.energy || {}).pv_today_wh;
+  const two = isNum(m.pv2_v), noAc = noAcSide(m);
+  const input = (v, a) => num(v, 1) + " V · " + num(a, 1) + " A";
   const tile = (icon, label, value, detail, percent) => el("div", { class: "rv-tile" }, el("span", { class: "rv-icon", "aria-hidden": "true" }, icon), el("span", {}, label), el("strong", {}, value), el("small", {}, detail), percent === undefined ? null : meter(percent, percent >= 90 ? "bad" : percent >= 70 ? "warn" : "ok"));
   const warnings = (m.warnings || []).map(w => w.replace(/_/g, " "));
   const section = el("section", { class: "rv-section" + (stale(port) ? " old" : "") },
     el("header", { class: "rv-head" }, el("div", {}, el("h2", {}, m.device), el("p", { class: "muted" }, t("portN", port.port) + " · " + t("rd_inverter") + (port.detail ? " · " + port.detail.toUpperCase() : "") + (m.manufacturer ? " · " + makerText(m) : ""))),
       el("div", { class: "rv-pills" }, staleNote(port), psPill(port.state), el("span", { class: "pill " + (fault ? "bad" : m.mode === "battery" ? "warn" : "ok") }, t("sm_" + m.mode)))),
     el("div", { class: "rv-tiles" },
-      tile("☀", t("rd_pv"), watts(m.pv_w), num(m.pv_v, 1) + " V · " + num(m.pv_a, 1) + " A"),
-      tile("⚡", t("rd_grid"), num(m.grid_v, 0) + " V", num(m.grid_hz, 1) + " Hz"),
-      tile("⌂", t("rd_load"), watts(m.out_w), Math.round(m.out_va) + " VA · " + num(m.out_v, 0) + " V · " + num(m.out_hz, 1) + " Hz · " + Math.round(m.load_percent) + " %", m.load_percent),
+      tile("☀", t("rd_pv"), watts(m.pv_w), [two ? null : input(m.pv_v, m.pv_a), isNum(today) ? t("rd_pvToday") + " " + num(today / 1000, 1) + " kWh" : null].filter(Boolean).join(" · ")),
+      two ? tile("☀", t("rd_pv") + " 1", watts(Math.max(0, m.pv_w - m.pv2_w)), input(m.pv_v, m.pv_a)) : null,
+      two ? tile("☀", t("rd_pv") + " 2", watts(m.pv2_w), input(m.pv2_v, m.pv2_a)) : null,
+      tile("⚡", t("rd_grid"), noAc ? "--" : num(m.grid_v, 0) + " V", noAc ? "" : num(m.grid_hz, 1) + " Hz"),
+      tile("⌂", t("rd_load"), watts(m.out_w), noAc ? "--" : Math.round(m.out_va) + " VA · " + num(m.out_v, 0) + " V · " + num(m.out_hz, 1) + " Hz · " + Math.round(m.load_percent) + " %", m.load_percent),
+      tile("⇄", t("rd_supply"), supply === "unknown" ? "--" : t("sup_" + supply), t("rt_output_priority") + ": " + (priority ? t("rt_output_priority_" + priority) : "--")),
       tile("▮", t("rd_battery"), Math.round(m.battery_percent) + " %", num(m.battery_v, 2) + " V · " + num(m.battery_a, 1) + " A"),
       tile("°", t("rd_temp"), Math.round(m.heatsink_c) + " °C", "")),
     counterChips(m),

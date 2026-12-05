@@ -779,6 +779,7 @@ class Poller {
       warnings_read_ = true;
       ++stats_.replies_ok;
       stats_.last_error.clear();
+      split_inputs();
       finish(now_ms);
     }
   }
@@ -806,8 +807,24 @@ class Poller {
       warnings_read_ = true;
       ++stats_.replies_ok;
       stats_.last_error.clear();
+      split_inputs();
       finish(now_ms);
     }
+  }
+
+  // PI18 and PI17 say both panel inputs in one answer. Once the second one has shown anything, the reading tells them apart (pv_* the first, pv2_* the second; pv_w stays their sum in the
+  // message): a unit with a single input never shows it and keeps a single field. The protocol gives no current that is read here: it is the power over the voltage.
+  void split_inputs() {
+    if (status_.input_v[1] > 0 || status_.input_w[1] > 0) second_input_seen_ = true;
+    if (!second_input_seen_) return;
+    const auto amps = [](double watts, double volts) { return volts > 1.0 ? voltronic::hold(watts / volts, 0, 500) : 0.0; };
+    status_.pv_v = voltronic::hold(status_.input_v[0], 0, 1500);
+    status_.pv_w = voltronic::hold(status_.input_w[0], 0, 100000);
+    status_.pv_a = amps(status_.pv_w, status_.pv_v);
+    pv2_.voltage_v = voltronic::hold(status_.input_v[1], 0, 1500);
+    pv2_.power_w = voltronic::hold(status_.input_w[1], 0, 100000);
+    pv2_.current_a = amps(pv2_.power_w, pv2_.voltage_v);
+    has_pv2_ = true;
   }
 
   // ---- Pylontech console ----
@@ -1162,6 +1179,7 @@ class Poller {
   int misses_ = 0;
   voltronic::Status status_;
   bool pv2_wanted_ = false, pv2_absent_ = false, has_pv2_ = false;
+  bool second_input_seen_ = false;                       // PI18 / PI17: the second panel input has shown something
   int pv2_misses_ = 0;
   voltronic::Pv2 pv2_;
   calibration::Factors calibration_;   // set by the port's settings; see core/calibration.hpp

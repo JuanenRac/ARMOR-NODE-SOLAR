@@ -47,7 +47,7 @@ const sandbox = {
 };
 sandbox.addEventListener = () => {};
 vm.createContext(sandbox);
-vm.runInContext(read("text.js") + "\n" + read("app.js") + "\n" + read("maintenance.js") + "\nthis.T = { S, B, batterySection, inverterSection, batteryPage, bmRefresh, bmOrder, L, setLang: n => { lang = n; }, say: t };", sandbox);
+vm.runInContext(read("text.js") + "\n" + read("app.js") + "\n" + read("maintenance.js") + "\nthis.T = { S, B, supplyOf, batterySection, inverterSection, batteryPage, bmRefresh, bmOrder, L, setLang: n => { lang = n; }, say: t };", sandbox);
 const T = sandbox.T;
 const wait = () => new Promise(resolve => setImmediate(resolve));
 
@@ -118,6 +118,17 @@ for (let language = 0; language < 8; language += 1) {
   const bat = T.batterySection(port, stack).textContent;
   check(`battery details ${language}`, [say("rv_modulesSilent"), say("bmsMos"), say("rv_cellCount"), say("rv_baud"), "115200", "2:3", say("rv_balancingCells")].every(word => bat.includes(word)), bat);
 }
+
+// the two panel inputs, where the house is fed from (each rule of the contract) and an inverter with no AC side
+const ac = { device: "inv", mode: "battery", load_on: true, grid_v: 230, grid_hz: 50, out_v: 230, out_hz: 50, out_va: 500, out_w: 450, load_percent: 9, pv_w: 1500, pv_v: 300, pv_a: 3.3, pv2_v: 200, pv2_a: 2.5, pv2_w: 500, battery_a: 5, ratings: { output_priority: "sbu" }, energy: { pv_today_wh: 12300 }, warnings: [] };
+const supplies = [[{}, false, "solar"], [{ battery_a: -9 }, false, "solar_battery"], [{ pv_w: 0 }, false, "battery"], [{ mode: "line" }, false, "grid"], [{ load_on: false }, false, "off"], [{ mode: "standby" }, false, "off"],
+  [{ mode: "fault" }, false, "unknown"], [{}, true, "unknown"], [{ out_v: 10 }, false, "off"], [{ grid_v: 0, grid_hz: 0, out_v: 0, out_hz: 0 }, false, "unknown"]];
+for (const [change, old, want] of supplies) check(`supply ${JSON.stringify(change)} ${old}`, T.supplyOf({ ...ac, ...change }, old) === want, T.supplyOf({ ...ac, ...change }, old));
+T.setLang(0);
+const two = T.inverterSection(port, ac).textContent;
+check("both panel inputs, the day, the supply and the priority", [T.say("rd_pv") + " 1", T.say("rd_pv") + " 2", "200.0 V", "12.3 kWh", T.say("sup_solar"), T.say("rt_output_priority_sbu")].every(word => two.includes(word)), two);
+const none = T.inverterSection(port, { device: "mppt", mode: "unknown", warnings: [], pv_w: 100, pv_v: 90, pv_a: 1.1, grid_v: 0, grid_hz: 0, out_v: 0, out_hz: 0 }).textContent;
+check("no AC side is not zero volts", !none.includes(" 0 V") && !none.includes(T.say("rd_pv") + " 2"), none);
 
 // an order carries the password once; it is then forgotten
 T.setLang(0);

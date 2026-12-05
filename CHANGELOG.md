@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **An inverter's two panel inputs and where the house is fed from:** with PI18 and PI17 the two inputs are now told apart (`pv_*` the first, `pv2_*` the second, `pv_w` still their sum) once the second one has shown anything. The Readings page shows each input with its voltage, current and power, the energy of the day when the unit counts it, whether the house is on the grid (bypass), on the sun, on the sun and the battery or on the battery, the configured output priority, and "--" for the AC figures of equipment with no AC side. Nothing is ever sent to an inverter to change it. Tested on a computer; no inverter.
+
 ## [0.8.0.6] - Sending firmware to a battery is blocked, a fuller Readings page and a firmware slot only with a proved image
 
 - **Sending firmware to a battery is blocked:** the transfer did not match what the maker's tool does and could have left a battery in its bootloader. `firmware_update` is refused when armed or executed (panel, broker and server; answer `disabled`), the runner rejects any plan with an image or the word `updata` before the first byte, and the transfer code was removed. No setting turns it on. Loading and checking an image is preparation only. Tested on a computer; not tried on a board.

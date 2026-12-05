@@ -108,6 +108,7 @@ inline bool parse_gs(const std::string& payload, Status& out) {
   s.heatsink_c = v[13];
   const double pv1_w = v[16], pv2_w = v[17], pv1_v = v[18] / 10, pv2_v = v[19] / 10;
   s.pv_w = pv1_w + pv2_w; s.has_pv_w = true;
+  s.input_v[0] = pv1_v; s.input_v[1] = pv2_v; s.input_w[0] = pv1_w; s.input_w[1] = pv2_w;
   s.pv_v = pv1_w >= pv2_w ? pv1_v : pv2_v;                     // the input that works harder is the one shown
   s.pv_a = s.pv_v > 1.0 ? s.pv_w / s.pv_v : 0.0;              // the protocol gives no PV current: the power over the voltage
   s.load_on = v[23] == 1;
@@ -200,6 +201,7 @@ inline bool parse_gs(const std::string& payload, Status& out) {
   s.out_v = v[14] / 10; s.out_hz = v[17] / 100;
   s.heatsink_c = v.size() > 22 ? v[22] : v[21];
   s.pv_v = (v[1] > v[0] ? v[1] : v[0]) / 10;
+  s.input_v[0] = v[0] / 10; s.input_v[1] = v[1] / 10;
   hold_limits(s);
   out = s;
   return true;
@@ -213,6 +215,7 @@ inline bool parse_ps(const std::string& payload, Status& out) {
   const std::vector<std::string> f = pi18::split_commas(payload);
   Status s = out;
   s.pv_w = v[0] + v[1]; s.has_pv_w = true;
+  s.input_w[0] = v[0]; s.input_w[1] = v[1];
   s.pv_a = s.pv_v > 1.0 ? s.pv_w / s.pv_v : 0.0;
   s.out_w = f[10].empty() ? v[7] : v[10];
   s.out_va = f[14].empty() ? v[11] : v[14];
