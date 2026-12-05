@@ -182,6 +182,8 @@ struct Status {
   double pv_w = 0;                 // absent on old models of the standard dialect: then the charger's battery voltage times its PV current for the battery
   bool has_pv_w = false;
   std::vector<std::string> clamped;   // the names (as in the message) of the numbers that were absurd and were held at a limit by hold_limits
+  // The two panel inputs apart, for the dialects whose one answer carries both (PI18, PI17): pv_w is their sum and pv_v the one that works harder until the poller splits them.
+  double input_v[2] = {0, 0}, input_w[2] = {0, 0};
   // Battery current with sign: positive charging, negative discharging.
   double battery_a() const { return battery_charge_a - battery_discharge_a; }
 };

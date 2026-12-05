@@ -501,7 +501,7 @@ static void test_pi17() {
   Unit unit;
   unit.answers = {{ask17("GS"), pi17_reply(kPi17Gs)}, {ask17("PS"), pi17_reply(kPi17Ps)}, {ask17("MOD"), pi17_reply("03")}, {ask17("WS"), pi17_reply("0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0")}};
   unit.run(p, 20000);
-  CHECK(p.detail() == "pi17" && !unit.messages.empty() && has(unit.messages.front(), "\"pv_w\":1200") && has(unit.messages.front(), "\"mode\":\"battery\"") && has(unit.messages.front(), "battery_low") && !has(unit.messages.front(), "warnings_known"));
+  CHECK(p.detail() == "pi17" && !unit.messages.empty() && has(unit.messages.front(), "\"pv_w\":1200") && has(unit.messages.front(), "\"pv_v\":320.0") && has(unit.messages.front(), "\"pv2_v\":290.0") && has(unit.messages.front(), "\"pv2_w\":300") && has(unit.messages.front(), "\"mode\":\"battery\"") && has(unit.messages.front(), "battery_low") && !has(unit.messages.front(), "warnings_known"));
   Poller damaged(config::Kind::kVoltronic, "solar-1", "infini-3", 5, 0, "pi17");
   Unit bad;
   Bytes corrupt = pi17_reply(kPi17Gs);
