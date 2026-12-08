@@ -12,6 +12,7 @@ Everything below is verified with the simulator only (host tests); nothing was t
 - **A battery on CAN counts in the summary and the alerts** of the node, and a new setting `can.led` shows it on the LED of a switched-off port (none by default).
 - **Brand and model** list on each port of the web panel.
 - **Seplos batteries** (protocol 2.0, telemetry only) and **Growatt inverters** (TL3-X, MAX, MIX, SPH, WIT TL3; input registers of Protocol II V1.39, function 04 only).
+- **The generated reader of the messages is the current one from the shared base:** it knows the optional `reported_mode` and `out_a` of an inverter message.
 - The tooltip of "Download configuration" said passwords were not included; the file does include them, and the tooltip now says so.
 
 ## [0.8.0.7] - CAN-only battery reading and the two panel inputs of an inverter
