@@ -6,7 +6,7 @@
 //   - US2000C, US3000C and UP5000: the 8th and 9th characters of the serial number are E2 or C3 on the newer chip (the battery's Board is then NF4.E2); anything else is the older chip.
 //   - US5000: the 8th and 9th characters are C5 on the newer chip (Board NF4.E3).
 //   - US2000B, US2000 Plus (US2KBPL) and US3000A: the TM4C123BH6PZI7 (Texas Instruments), told from the model alone. The maker's table has no image rule for them: they are never updated.
-// The older chip of the US2000C/US3000C is an STM32F107 and the newer one (serial numbers marked C3) an N32G455VEL7; the clients show those names, not the words older and newer.
+// The older chip of the US2000C/US3000C is an STM32F107 and the newer one (serial numbers with E2 or C3, Board NF4.E2) an N32G455VEL7; the clients show those names, not the words older and newer.
 //   - The serial number and the Board that the battery reports must agree; when they do not, or the serial cannot be read, nothing is decided and nothing is sent.
 // An image carries its own identity: two bytes at offset 0x400 (the first is the minor version, the next the major version) and the name of the board it is for, 11 bytes at offset 0x418,
 // padded with zeros. The image that fits is chosen from the model, the Board and, for the US5000 with Board NF4.E3, the image version (below 2.0: E32000C_NF4; 2.0 and up: US2000C_NF4):
