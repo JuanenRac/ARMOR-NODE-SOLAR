@@ -50,7 +50,8 @@ constexpr int kStacks = 4;
 static int kModules = 8;   // measured with eight and with sixteen; the limits below are for eight and double with sixteen
 // The limits for ONE port with eight modules. What it keeps between two cycles (the poller and the last whole message), in all and in small blocks; the message; the most one cycle adds.
 constexpr long kKeptPerStack = 96 * 1024;
-constexpr long kSmallPerStack = 24 * 1024;
+// 28 KB: eight modules keep about 26.5 KB in small blocks once every reading of the console (info, stat, soh, the last event) is kept; 24 KB no longer left room.
+constexpr long kSmallPerStack = 28 * 1024;
 constexpr std::size_t kMessageBytes = 16 * 1024;
 constexpr long kCyclePeak = 112 * 1024;
 

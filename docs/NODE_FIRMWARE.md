@@ -318,7 +318,7 @@ The internal memory of the ESP32-S3 is small and is the only one drivers, interr
 * The last message of a port is kept once and shared; the web server sends the readings in pieces, port by port.
 * The panel's overview and `GET /api/v1/status` (`heap_internal_free`, `heap_internal_min`, `heap_internal_largest`, `tasks`) show what is left. The log warns under 40 kB and the panel refuses new connections under 16 kB.
 
-`tests/test_memory.cpp` reads four stacks of eight batteries on a computer and fails when what a port keeps grows past its limit. The figures of a real board are still to be taken.
+`tests/test_memory.cpp` reads four stacks of eight batteries on a computer and fails when what a port keeps grows past its limit. The limit of small blocks (up to 4096 bytes, the ones the board puts in internal memory) is 28 KB per port of eight modules: a stack keeps about 26.5 KB of them since every reading of the console is kept, and the earlier 24 KB no longer left room. The figures of a real board are still to be taken.
 
 ## Recovery of a silent panel (off by default)
 

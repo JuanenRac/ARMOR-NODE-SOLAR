@@ -632,7 +632,8 @@ inline bool build_plan(const Request& request, Plan& plan, std::string& why) {
     case Op::kFirmwareUpdate: {
       if (profile == nullptr || !profile->firmware) return bad(refusal::kUnsupportedModel);
       if (!valid_serial(serial)) return bad(refusal::kSerialUnreadable);
-      if (chip_of(id) == Chip::kUnknown) return bad(refusal::kChipUnknown);
+      // only the two chips the maker's table has images for; the TM4C123 models have none
+      if (const Chip chip = chip_of(id); chip != Chip::kOlder && chip != Chip::kNewer) return bad(refusal::kChipUnknown);
       const long size = static_cast<long>(p.number_or("image_size", 0));
       const double crc = p.number_or("image_crc32", -1);
       const std::string ver = p.string_or("image_version", "");

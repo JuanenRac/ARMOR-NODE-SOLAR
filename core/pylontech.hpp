@@ -82,7 +82,7 @@ struct Event {
 // What names a module, from one answer of its console's `info`: the serial number (PRIVATE data), the Board, the chip those two and the model tell (battery_info.hpp's rules, the same that
 // decide which firmware image fits), the specification and the versions as printed. Kept together: a serial number is never put beside the Board of another answer.
 struct DataPlate {
-  const char* chip = nullptr;   // "older", "newer" or "unknown"; nullptr while `info` has not been read (the rest is then empty too)
+  const char* chip = nullptr;   // "older", "newer", "tm4c123" or "unknown"; nullptr while `info` has not been read (the rest is then empty too)
   std::string serial, board, specification, boot_version, comm_version, release_date;
 };
 
@@ -412,7 +412,7 @@ inline bool read_plate(const std::string& text, DataPlate& plate) {
   if (!id.valid) return false;
   DataPlate read;
   const battery::Chip chip = battery::chip_of(id);
-  read.chip = chip == battery::Chip::kOlder ? "older" : chip == battery::Chip::kNewer ? "newer" : "unknown";
+  read.chip = chip == battery::Chip::kOlder ? "older" : chip == battery::Chip::kNewer ? "newer" : chip == battery::Chip::kTm4c123 ? "tm4c123" : "unknown";
   read.serial = detail::carried(id.serial, 24, true);
   read.board = detail::carried(id.board, 16, true, true);
   read.specification = detail::carried(id.specification, 24);

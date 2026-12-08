@@ -100,7 +100,9 @@ static void test_identity_and_chip() {
   us5.serial = "PPTBH00000000001";
   CHECK(chip_of(us5) == Chip::kOlder);
   Identity other = older; other.model = "US2KBPL";
-  CHECK(chip_of(other) == Chip::kUnknown);
+  CHECK(chip_of(other) == Chip::kTm4c123);                 // a US2000B / US2000 Plus: the TM4C123, by its model
+  other.model = "UP2500";
+  CHECK(chip_of(other) == Chip::kUnknown);                 // a model with no rule
   CHECK(!valid_serial("short") && !valid_serial("has space 12345") && !valid_serial(std::string(30, 'A')) && valid_serial("H000000C30000001") && valid_serial("ABC-12345_xyz"));
 }
 
@@ -648,7 +650,16 @@ static void test_update_rules_from_the_real_logs() {
   // a US2000 Plus has no rule in the maker's table: blocked whatever its image says
   Identity plus;
   plus.valid = true; plus.model = "US2KBPL"; plus.serial = "PPTBH00000000001"; plus.soft_version = "V2.3";
-  CHECK(chip_of(plus) == Chip::kUnknown && check_image(bench::make_image("US2KBPL", 3, 4), plus).code == "unsupported_model");
+  CHECK(chip_of(plus) == Chip::kTm4c123 && check_image(bench::make_image("US2KBPL", 3, 4), plus).code == "unsupported_model");
+  // the TM4C123 is told from the model alone (US2000B, US2000 Plus, US3000A), whatever the case or the separators, and even without a serial number
+  for (const char* name : {"US2KBPL", "US2000B", "US2000B-Plus", "us2000 plus", "US3000A"}) {
+    Identity tm;
+    tm.valid = true; tm.model = name;
+    CHECK(chip_of(tm) == Chip::kTm4c123);
+  }
+  Identity not_tm;
+  not_tm.valid = true; not_tm.model = "US3000"; not_tm.serial = "PPTBH00000000001";
+  CHECK(chip_of(not_tm) == Chip::kUnknown);                                // the plain US3000 is not in the list: nothing is guessed
   Request r = request(Op::kFirmwareUpdate, "{\"image_size\":200000,\"image_crc32\":1,\"image_version\":\"3.4\"}", plus);
   Plan plan;
   std::string why;

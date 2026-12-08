@@ -96,6 +96,9 @@ the old checksum mode (nothing has been sent yet), one that never asks, one that
 * The node reads the battery's model, its **Board** (`NF4.E2` or `NF4.E3` on the batteries with the newer chip, nothing on the older) and its serial number. For the US2000C, US3000C and UP5000,
   characters 8 and 9 of the serial number are `E2` or `C3` on the newer chip; for the US5000 they are `C5`. The two must tell the same story; when they do not, the chip is unknown and nothing is sent.
   The Board `ST1` counts as the older chip on the US2000C only, as in the maker's table.
+* The panel, Studio, the phone apps and the screen show the name of the chip, not the words of the message: `older` is the STM32F107 (Board `ST1` or none), `newer` the
+  N32G455VEL7 (Board `NF4.E2`, serial number with `E2` or `C3`) and `tm4c123` the TM4C123BH6PZI7 of the US2000B, US2000 Plus and US3000A, told from the model alone (those
+  models are never updated: the firmware operation refuses any chip but the two the maker's table has images for).
 * The US2000 Plus (`US2KBPL`), the US3000A and the other models with no rule in the maker's table are refused (`unsupported_model`), whatever their image says.
 * The image carries the name of the board it is for (11 bytes at offset `0x418`) and its version (minor at `0x400`, major at `0x401`). The right image is `US2000C` for the older chip of the first
   three models, `US2000C_NF4` for the newer, `US5000` for the older US5000 and, for the newer US5000, `E32000C_NF4` below version 2.0 and `US2000C_NF4` from 2.0.

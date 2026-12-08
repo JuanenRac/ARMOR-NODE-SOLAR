@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 Everything below is verified with the simulator only (host tests); nothing was tried with equipment or on a board.
 
+- **The chip of a Pylontech module by its name:** the panel shows STM32F107, N32G455VEL7 (serial E2/C3) or TM4C123BH6PZI7 instead of old/new, in the eight languages. The node tells the TM4C123 of the US2000B, US2000 Plus (US2KBPL) and US3000A from the model alone and reports it as `chip: "tm4c123"` (the server must know that value first); a firmware update still refuses any chip but the two the maker has images for. The shared reader of the contract is taken from the common base.
+- The host memory test allows 28 KB of small blocks per port of eight modules (it was 24 KB): a stack keeps about 26.5 KB of them now that every reading of the console is kept. The limits of the whole stack, the message and the peak of a cycle are unchanged.
 - **The finer mode and the output current** of an inverter are sent when it says them (`reported_mode`: bypass, charging, hybrid, eco, battery test; `out_a`). For display only. The server must be updated before a node that sends them.
 - **Further reading questions:** a Pylontech port in the RS485 variant also asks the alarms (`0x44`), system parameters (`0x47`), maker (`0x51`) and serial number (`0x93`) and sends the charge limits of `0x92` as `bms_system`; a Voltronic inverter is also asked `QSID`, `QMN`, `QGMN`, `QVFW3` and `QBEQI`. A guard test proves no writing command can go out.
 - **Copy of the equipment:** an administrator downloads the last readings and what each inverter or battery answered about itself. No password or key of the node is in it.
