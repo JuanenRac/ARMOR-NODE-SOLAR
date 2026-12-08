@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Every temperature of a Pylontech module, labelled:** the Tempr column of `bat N` is read and the cells that share a sensor are told as groups (`1-5`, `6-10`, `11-15`), beside the electronics (Tempr of `pwr`) and the transistors (MosTempr), each with the battery's own state word; Tlow and Thigh of the module and the charge every cell counts are published too.
+- **The hardware of a Pylontech module from its model and serial number:** the shared rules of ARMOR-COMMON (generated `core/pylontech_hardware.hpp`) tell the year, plant, revision, likely board, exact chip and cells in series, and what is wrong with the mix of a stack; UP2500, Pelio and Force are known makers now. The first US2000 and US3000 carry the TM4C123; a US5000 whose serial number has C2 is the STM32F107VCT6 (seen on a real board) and its other markers are no longer taken for a chip. Over RS485 the serial number of `0x93` reaches the module with its chip.
+- **What an inverter measures and no invented zeros:** PI00/PI16 publish the grid power with its sign, the grid and output currents and the three panel inputs apart; PI17 the real panel currents, the grid and output currents, the grid power and the battery power; a Growatt the current and power it feeds into the grid. The panel current worked out from power and voltage is marked `calculated`, and the numbers an equipment does not have (a Growatt's battery, a charge controller's AC side, what a PI00/PI16 marks with dashes) are named in `not_reported` instead of being shown as 0.
+- **A battery on CAN tells its voltages, its number of modules and its requests** (0x351 charge and discharge voltages, 0x359 modules, 0x35C charge and discharge allowed and charge now) in `bms_system`.
+- **The shared base and its reader of the contract** with the new optional fields; the message of eight modules may reach 20 KB in the memory test (about 17.3 KB now).
+
 Everything below is verified with the simulator only (host tests); nothing was tried with equipment or on a board.
 
 - **The chip of a Pylontech module by its name:** the panel shows STM32F107, N32G455VEL7 (serial E2/C3) or TM4C123BH6PZI7 instead of old/new, in the eight languages. The node tells the TM4C123 of the US2000B, US2000 Plus (US2KBPL) and US3000A from the model alone and reports it as `chip: "tm4c123"` (the server must know that value first); a firmware update still refuses any chip but the two the maker has images for. The shared reader of the contract is taken from the common base.

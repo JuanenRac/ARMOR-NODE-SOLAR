@@ -4,8 +4,8 @@
 // The identity comes from `info`: "Device name", "Board" (present only on the batteries with the newer chip: NF4.E2 or NF4.E3), "Soft  version", "Barcode" (the serial number), "Specification"
 // ("48V/74AH"). Which chip a battery has decides which firmware image it may receive, and the wrong image destroys it. The rules, from the maker's own update tool and notes:
 //   - US2000C, US3000C and UP5000: the 8th and 9th characters of the serial number are E2 or C3 on the newer chip (the battery's Board is then NF4.E2); anything else is the older chip.
-//   - US5000: the 8th and 9th characters are C5 on the newer chip (Board NF4.E3).
-//   - US2000B, US2000 Plus (US2KBPL) and US3000A: the TM4C123BH6PZI7 (Texas Instruments), told from the model alone. The maker's table has no image rule for them: they are never updated.
+//   - US5000: C2 in the 8th and 9th characters is the STM32F107VCT6 (seen on a real board, MMCB_U150_V10R03); any other marker is not confirmed and the chip is not told.
+//   - US2000, US2000B, US2000 Plus (US2KBPL), US3000 and US3000A: the TM4C123BH6PZI7 (Texas Instruments), told from the model alone. The maker's table has no image rule for them: they are never updated.
 // The older chip of the US2000C/US3000C is an STM32F107 and the newer one (serial numbers with E2 or C3, Board NF4.E2) an N32G455VEL7; the clients show those names, not the words older and newer.
 //   - The serial number and the Board that the battery reports must agree; when they do not, or the serial cannot be read, nothing is decided and nothing is sent.
 // An image carries its own identity: two bytes at offset 0x400 (the first is the minor version, the next the major version) and the name of the board it is for, 11 bytes at offset 0x418,
@@ -131,7 +131,7 @@ inline bool tm4c123_model(std::string_view model) {
     if (c >= 'a' && c <= 'z') name += static_cast<char>(c - 'a' + 'A');
     else if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) name += c;
   }
-  return name == "US2KBPL" || name == "US2000B" || name == "US2000BPLUS" || name == "US2000PLUS" || name == "US3000A";
+  return name == "US2KBPL" || name == "US2000B" || name == "US2000BPLUS" || name == "US2000PLUS" || name == "US3000A" || name == "US2000" || name == "US3000";
 }
 
 // The chip of a battery from its model, its Board and its serial number. kUnknown whenever the three do not tell one story. The TM4C123 models are told by the model alone.
@@ -148,9 +148,9 @@ inline Chip chip_of(const Identity& id) {
     return Chip::kUnknown;
   }
   if (id.model == "US5000") {
-    const bool marker_new = marker == "C5";
-    if (id.board == "NF4.E3") return marker_new ? Chip::kNewer : Chip::kUnknown;
-    if (id.board.empty()) return marker_new ? Chip::kUnknown : Chip::kOlder;
+    // Seen on a real board: a US5000 whose serial number has C2 there carries the STM32F107VCT6 (board MMCB_U150_V10R03). Every other marker (C5, E2, E3, C3, D) is not confirmed yet:
+    // the chip is not told, so no image is chosen for it.
+    if (marker == "C2" && id.board != "NF4.E3" && id.board != "NF4.E2") return Chip::kOlder;
     return Chip::kUnknown;
   }
   return Chip::kUnknown;

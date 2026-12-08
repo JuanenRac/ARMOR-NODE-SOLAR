@@ -93,6 +93,32 @@ struct CellFlag {
   std::string word;
 };
 
+// One temperature sensor of a module with what it measures (the contract's temperature_sensors): "bms" (the electronics), "cells" (a group of cells, label "1-5"), "mos",
+// "ambient" or "probe"; state is the battery's own word for that sensor when it tells one.
+// A short text kept inside the object (no block of its own: a stack of sixteen modules keeps a few of these per module and the small blocks of memory are counted).
+template <std::size_t N>
+struct ShortText {
+  char text[N] = {};
+  ShortText& operator=(std::string_view from) {
+    const std::size_t n = from.size() < N - 1 ? from.size() : N - 1;
+    for (std::size_t i = 0; i < n; ++i) text[i] = from[i];
+    text[n] = 0;
+    return *this;
+  }
+  std::size_t size() const { std::size_t n = 0; while (n < N && text[n] != 0) ++n; return n; }
+  bool empty() const { return text[0] == 0; }
+  std::string_view view() const { return std::string_view(text, size()); }
+  operator std::string_view() const { return view(); }
+  bool operator==(std::string_view other) const { return view() == other; }
+};
+
+struct TempSensor {
+  const char* kind = "cells";
+  ShortText<8> label;     // "11-15" at most for 32 cells ("31-32")
+  float c = 0;
+  ShortText<17> state;    // the battery's word, sixteen characters at most
+};
+
 // A cell the monitoring chip does not read comes out as 0 V.
 constexpr double kUnreadCellV = 0.1;
 
@@ -135,6 +161,13 @@ struct Module {
   bool has_temperature = true;        // false: the equipment has no temperature sensor to read (its temperatures are then not published)
   std::vector<CellFlag> cell_flags;   // the states of the cells that are not normal
   std::vector<int> cells_unread;      // the cells (from 0) that read 0 V two turns in a row: a reading fault of the battery, not a voltage
+  bool has_temperature_range = false; // temperature_low_c / temperature_high_c are the module's own (Tlow / Thigh of the console's pwr), not worked out here
+  bool console_temperatures = false;  // the temperatures came from the console (pwr: the electronics; bat: the groups of cells; MosTempr: the transistors)
+  bool has_mos_temperature = false;
+  double mos_temperature_c = 0;
+  std::vector<TempSensor> cell_groups;        // the console's `bat` Tempr column, one entry per group of cells that share a sensor
+  std::vector<TempSensor> temperature_sensors; // what another battery management system says each of its sensors is (a driver fills it); empty when it does not say
+  std::vector<std::uint8_t> cells_coulomb;    // the charge every cell counts, in percent (the console's `bat` Coulomb column); empty when not read
 };
 
 namespace detail {
@@ -213,7 +246,7 @@ inline void keep_plausible(Module& m) {
 // Who made a battery that did not say it, when its model leaves no doubt: the families of Pylontech, with the word their own consoles print.
 inline void deduce_maker(Module& m) {
   if (!m.present || !m.manufacturer.empty()) return;
-  for (const char* family : {"US2000", "US3000", "US5000", "UP5000", "US2KBPL"})
+  for (const char* family : {"US2000", "US3000", "US5000", "UP5000", "UP2500", "US2KBPL", "UF5000", "PELIO", "FORCE"})
     if (m.model.rfind(family, 0) == 0) { m.manufacturer = "Pylon"; m.manufacturer_deduced = true; return; }
 }
 
@@ -263,7 +296,13 @@ inline std::size_t parse_pwr(const std::string& text, std::vector<Module>& modul
     }
     const auto mos = cell.find("MosTempr");
     long mos_mc = 0;
-    if (mos != cell.end() && detail::integer(mos->second, mos_mc)) m.temperatures_c = {m.temperature_c, mos_mc / 1000.0};   // the cells' sensor and the MOSFETs'
+    if (mos != cell.end() && detail::integer(mos->second, mos_mc)) {
+      m.temperatures_c = {m.temperature_c, mos_mc / 1000.0};   // the cells' sensor and the MOSFETs'
+      m.has_mos_temperature = true;
+      m.mos_temperature_c = mos_mc / 1000.0;
+    }
+    m.has_temperature_range = true;
+    m.console_temperatures = true;
     keep_plausible(m);
     modules.push_back(m);
   };
@@ -351,8 +390,19 @@ inline std::uint32_t unread_mask(const std::vector<double>& cells) {
 // (m°C), the four states and the charge (a percentage; the newer firmwares then give the charge in mAH and a Y or N for the cell being balanced). Returns how many cells were
 // read; a row that is not one is skipped, and a cell voltage out of 0 to 10 V refuses the whole table. `remaining_ah` gets the module's charge in ampere-hours when the rows have it (-1
 // otherwise): the LOWEST of its cells, which are in series (a real US2000 reports exactly that one in `pwr` and `getpwr`), and `balancing` how many cells are being balanced.
-inline std::size_t parse_bat(const std::string& text, std::vector<double>& cells, double* remaining_ah = nullptr, int* balancing = nullptr, std::vector<int>* balancing_cells = nullptr) {
+// What else a `bat` table tells of each cell: its temperature (the Tempr column, in degrees; a sensor is shared by a group of cells), the word of its Temp. State column and the
+// charge it counts (Coulomb, in percent). Each list is empty when the table does not have that column for every cell.
+struct BatExtras {
+  std::vector<double> temperatures_c;
+  std::vector<std::string> temperature_states;
+  std::vector<std::uint8_t> coulomb;
+};
+
+inline std::size_t parse_bat(const std::string& text, std::vector<double>& cells, double* remaining_ah = nullptr, int* balancing = nullptr, std::vector<int>* balancing_cells = nullptr,
+                             BatExtras* extras = nullptr) {
   cells.clear();
+  if (extras != nullptr) *extras = BatExtras{};
+  bool temperatures_whole = true, coulomb_whole = true;
   if (remaining_ah != nullptr) *remaining_ah = -1;
   if (balancing != nullptr) *balancing = 0;
   if (balancing_cells != nullptr) balancing_cells->clear();
@@ -367,6 +417,18 @@ inline std::size_t parse_bat(const std::string& text, std::vector<double>& cells
     if (millivolts < 0 || millivolts > 10000) { bad = true; return; }
     if (static_cast<std::size_t>(index) != cells.size()) { bad = true; return; }   // the cells come in order, from 0
     cells.push_back(millivolts / 1000.0);
+    if (extras != nullptr) {
+      long millidegrees = 0;
+      if (t.size() >= 8 && detail::integer(t[3], millidegrees) && millidegrees >= -50000 && millidegrees <= 200000) {
+        extras->temperatures_c.push_back(millidegrees / 1000.0);
+        extras->temperature_states.push_back(t[7]);
+      } else {
+        temperatures_whole = false;
+      }
+      long percent = 0;
+      if (t.size() >= 9 && !t[8].empty() && t[8].back() == '%' && detail::integer(t[8].substr(0, t[8].size() - 1), percent) && percent >= 0 && percent <= 100) extras->coulomb.push_back(static_cast<std::uint8_t>(percent));
+      else coulomb_whole = false;
+    }
     long milliamp_hours = 0;
     if (remaining_ah != nullptr && t.size() >= 11 && detail::integer(t[9], milliamp_hours) && milliamp_hours >= 0 && t[10] == "mAH" && (*remaining_ah < 0 || milliamp_hours / 1000.0 < *remaining_ah)) *remaining_ah = milliamp_hours / 1000.0;
     if (t.size() >= 12 && (t[11] == "Y" || t[11] == "N")) {
@@ -380,11 +442,66 @@ inline std::size_t parse_bat(const std::string& text, std::vector<double>& cells
   for (char c : text) { if (c == '\n') { handle(line); line.clear(); } else line += c; }
   handle(line);
   if (bad) cells.clear();
+  if (extras != nullptr && (bad || !temperatures_whole || extras->temperatures_c.size() != cells.size())) { extras->temperatures_c.clear(); extras->temperature_states.clear(); }
+  if (extras != nullptr && (bad || !coulomb_whole || extras->coulomb.size() != cells.size())) extras->coulomb.clear();
   if (!said) {
     if (balancing != nullptr) *balancing = -1;   // unknown, not zero
     if (balancing_cells != nullptr) balancing_cells->clear();
   }
   return cells.size();
+}
+
+// The groups of cells that share a temperature sensor, from the Tempr column of a `bat` table: the cells with the same reading next to each other are one group (a US2000C prints
+// one sensor for cells 1-5, one for 6-10 and one for 11-15). When the readings change from cell to cell more than six times the table is not that, and the cells are put in groups of
+// five with the highest reading of each (a sensor is never made up). The label counts cells from 1; the state is the word of the group that is not Normal, if any.
+inline std::vector<TempSensor> cell_temperature_groups(const std::vector<double>& temperatures, const std::vector<std::string>& states) {
+  std::vector<TempSensor> groups;
+  if (temperatures.empty()) return groups;
+  const auto label = [](std::size_t first, std::size_t last) { return std::to_string(first + 1) + (last > first ? "-" + std::to_string(last + 1) : std::string()); };
+  const auto word_of = [&](std::size_t first, std::size_t last) {
+    std::string word;
+    for (std::size_t i = first; i <= last && i < states.size(); ++i) if (!states[i].empty() && states[i] != "Normal" && states[i].size() <= 16) { word = states[i]; break; }
+    if (word.empty() && first < states.size() && states[first].size() <= 16) word = states[first];
+    return word;
+  };
+  std::size_t start = 0;
+  for (std::size_t i = 1; i <= temperatures.size(); ++i) {
+    if (i == temperatures.size() || temperatures[i] != temperatures[start]) {
+      TempSensor g;
+      g.label = label(start, i - 1);
+      g.c = temperatures[start];
+      g.state = word_of(start, i - 1);
+      groups.push_back(g);
+      start = i;
+    }
+  }
+  if (groups.size() <= 6) return groups;
+  groups.clear();
+  for (std::size_t first = 0; first < temperatures.size(); first += 5) {
+    const std::size_t last = std::min(first + 4, temperatures.size() - 1);
+    TempSensor g;
+    g.label = label(first, last);
+    g.c = *std::max_element(temperatures.begin() + static_cast<std::ptrdiff_t>(first), temperatures.begin() + static_cast<std::ptrdiff_t>(last) + 1);
+    g.state = word_of(first, last);
+    groups.push_back(g);
+  }
+  if (groups.size() > 6) groups.resize(6);
+  return groups;
+}
+
+// Every temperature sensor of a module with what it measures, for the message: from the console, the electronics (pwr's Tempr), each group of cells (bat) and the transistors
+// (MosTempr); from another battery management system, what its driver said. At most eight, the contract's limit.
+inline std::vector<TempSensor> sensors_of(const Module& m) {
+  std::vector<TempSensor> out;
+  if (m.console_temperatures) {
+    if (m.has_temperature) { TempSensor b; b.kind = "bms"; b.c = m.temperature_c; b.state = m.temperature_state; out.push_back(b); }
+    for (const TempSensor& g : m.cell_groups) out.push_back(g);
+    if (m.has_mos_temperature) { TempSensor t; t.kind = "mos"; t.c = m.mos_temperature_c; t.state = m.mosfet_temperature_state; out.push_back(t); }
+  } else {
+    out = m.temperature_sensors;
+  }
+  if (out.size() > 8) out.resize(8);
+  return out;
 }
 
 // A battery whose firmware tells no charge in ampere-hours (a `bat` table with only percentages, an `info` with no "Remain capacity") still says its state of charge and its capacity:
@@ -622,6 +739,7 @@ struct SystemSheet {
   int modules_total = -1, modules_present = -1, modules_sleep = -1, soc_percent = -1, health_percent = -1;
   double remaining_ah = -1, full_capacity_ah = -1;
   double charge_voltage_v = -1, discharge_voltage_v = -1, charge_current_a = -1, discharge_current_a = -1;   // the limits of the whole stack, both currents as positive amperes
+  int charge_allowed = -1, discharge_allowed = -1, force_charge = -1;   // the requests of a battery on CAN (0x35C): 1 yes, 0 no, -1 not told
 };
 
 // False (and `out` untouched) unless the answer carries its title and a state of charge: a refusal, a cut answer or another table is not taken.

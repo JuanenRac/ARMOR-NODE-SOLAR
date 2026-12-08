@@ -12,6 +12,7 @@
 
 #include "json.hpp"
 #include "pylontech.hpp"
+#include "pylontech_hardware.hpp"
 #include "voltronic.hpp"
 
 namespace armor::solar {
@@ -119,7 +120,12 @@ inline std::string inverter_json(const std::string& node_id, const std::string& 
   w.key("out_va").number(s.out_va, 0).key("out_w").number(s.out_w, 0).key("load_percent").number(s.load_percent, 0);
   w.key("battery_v").number(s.battery_v, 2).key("battery_a").number(s.battery_a(), 1).key("battery_percent").number(s.battery_percent, 0);
   if (s.bus_v > 0 && s.bus_v <= 1500) w.key("bus_v").number(s.bus_v, 1);   // when the dialect says it
-  w.key("pv_v").number(s.pv_v, 1).key("pv_a").number(s.pv_a, 1).key("pv_w").number(pv2 ? s.pv_w + extras->pv2.power_w : s.pv_w, 0).key("heatsink_c").number(s.heatsink_c, 0);
+  if (s.three_inputs) {   // PI00/PI16: three inputs apart in one answer; pv_w is their sum, pv_* the first
+    const auto amps = [](double watts, double volts) { return volts > 1.0 ? voltronic::hold(watts / volts, 0, 500) : 0.0; };
+    w.key("pv_v").number(voltronic::hold(s.input_v[0], 0, 1500), 1).key("pv_a").number(amps(s.input_w[0], s.input_v[0]), 1).key("pv_w").number(s.pv_w, 0).key("heatsink_c").number(s.heatsink_c, 0);
+  } else {
+    w.key("pv_v").number(s.pv_v, 1).key("pv_a").number(s.pv_a, 1).key("pv_w").number(pv2 ? s.pv_w + extras->pv2.power_w : s.pv_w, 0).key("heatsink_c").number(s.heatsink_c, 0);
+  }
   w.field("ac_charging", s.ac_charging).field("pv_charging", s.scc_charging).field("load_on", s.load_on);
   w.key("warnings").begin_array();
   for (const std::string& name : warnings) w.string(name);
@@ -130,7 +136,27 @@ inline std::string inverter_json(const std::string& node_id, const std::string& 
     for (const std::string& name : s.clamped) w.string(name);
     w.end_array();
   }
-  if (pv2) w.key("pv2_v").number(extras->pv2.voltage_v, 1).key("pv2_a").number(extras->pv2.current_a, 1).key("pv2_w").number(extras->pv2.power_w, 0);
+  if (s.three_inputs) {
+    const auto amps = [](double watts, double volts) { return volts > 1.0 ? voltronic::hold(watts / volts, 0, 500) : 0.0; };
+    for (int i = 1; i < 3; ++i) {
+      if (i == 2 && s.input_v[2] <= 0 && s.input_w[2] <= 0) break;   // a unit with two inputs has no third one to tell
+      const std::string n = i == 1 ? "pv2_" : "pv3_";
+      w.key(n + "v").number(voltronic::hold(s.input_v[i], 0, 1500), 1).key(n + "a").number(amps(s.input_w[i], s.input_v[i]), 1).key(n + "w").number(voltronic::hold(s.input_w[i], 0, 100000), 0);
+    }
+  } else if (pv2) {
+    w.key("pv2_v").number(extras->pv2.voltage_v, 1).key("pv2_a").number(extras->pv2.current_a, 1).key("pv2_w").number(extras->pv2.power_w, 0);
+  }
+  // what the equipment measures of the grid and of its battery, only when it says it (never worked out here)
+  write_within(w, "grid_a", s.grid_a, 0, 2000, 1);
+  if (s.has_grid_w) write_within(w, "grid_w", s.grid_w, -1000000, 1000000, 0);
+  if (s.has_battery_w) write_within(w, "battery_w", s.battery_w, -1000000, 1000000, 0);
+  if (s.pv_a_calculated) w.field("pv_a_source", "calculated");
+  if (!s.not_reported.empty()) {
+    w.key("not_reported").begin_array();
+    int named = 0;
+    for (const char* name : s.not_reported) if (named++ < 16) w.string(name);
+    w.end_array();
+  }
   if (extras != nullptr && !extras->units.empty()) {
     const voltronic::ParallelUnit& first = extras->units.front();   // the totals are those of the whole system, whichever unit says them
     w.key("total_out_w").number(first.total_out_w, 0).key("total_out_va").number(first.total_out_va, 0).key("total_load_percent").number(first.total_load_percent, 0)
@@ -206,6 +232,57 @@ inline void write_flags(json::Writer& w, const pylontech::Module& m) {
   }
 }
 
+// What the shared rules of ARMOR-COMMON tell of a module's hardware from its model and serial number (core/pylontech_hardware.hpp, generated). Only for a model the rules know.
+inline void write_hardware(json::Writer& w, const pylontech::Module& m) {
+  const hardware::Hardware h = hardware::identify(m.model, m.plate.serial);
+  if (!h.known) return;
+  w.key("hardware").begin_object().field("source", "deduced_serial");
+  if (h.year != 0) w.field("year", h.year);
+  if (h.plant != 0) w.field("plant", std::string(1, h.plant));
+  if (!h.revision.empty()) w.field("revision", h.revision);
+  if (!h.board.empty() && h.board.size() <= 32) w.field("board", h.board);
+  if (h.cells_series > 0) w.field("cells_series", h.cells_series);
+  if (!h.family.empty()) w.field("family", h.family);
+  if (h.part.size() >= 4 && h.part.size() <= 20) w.field("part", h.part);
+  w.end_object();
+}
+
+// Every temperature sensor of a module with what it measures, its own lowest and highest temperature, and the charge of every cell.
+inline void write_temperatures(json::Writer& w, const pylontech::Module& m) {
+  if (m.has_temperature_range && m.has_temperature) {
+    write_within(w, "temperature_low_c", m.temperature_low_c, -50, 200, 1);
+    write_within(w, "temperature_high_c", m.temperature_high_c, -50, 200, 1);
+  }
+  const std::vector<pylontech::TempSensor> sensors = pylontech::sensors_of(m);
+  int written = 0;
+  for (const pylontech::TempSensor& t : sensors) {
+    if (!(t.c >= -50 && t.c <= 200)) continue;
+    if (written++ == 0) w.key("temperature_sensors").begin_array();
+    w.begin_object().field("kind", t.kind);
+    if (!t.label.empty() && t.label.size() <= 12) w.field("label", t.label.view());
+    w.key("c").number(t.c, 1);
+    if (!t.state.empty() && t.state.size() <= 16) w.field("state", t.state.view());
+    w.end_object();
+  }
+  if (written > 0) w.end_array();
+  if (!m.cells_coulomb.empty() && m.cells_coulomb.size() <= 32) {
+    w.key("cells_coulomb_percent").begin_array();
+    for (const std::uint8_t percent : m.cells_coulomb) w.integer(percent > 100 ? 100 : percent);
+    w.end_array();
+  }
+}
+
+// What the shared rules say is wrong with the mix of the modules that are there (the first one is the master).
+inline void write_mix(json::Writer& w, const std::vector<pylontech::Module>& modules) {
+  std::vector<hardware::Hardware> found;
+  for (const pylontech::Module& m : modules) if (m.present) found.push_back(hardware::identify(m.model, m.plate.serial));
+  const std::vector<std::string> notes = hardware::mix_notes(found);
+  if (notes.empty()) return;
+  w.key("mix_notes").begin_array();
+  for (const std::string& note : notes) w.string(note);
+  w.end_array();
+}
+
 // A battery stack's message from the console's table. The console lists sixteen places whatever is connected: the empty ones after the last battery are not sent. An empty place
 // between two batteries is, and so is one up to `keep_up_to` (a battery seen before that is not there now).
 inline void write_system(json::Writer& w, const pylontech::SystemSheet& s) {
@@ -221,6 +298,9 @@ inline void write_system(json::Writer& w, const pylontech::SystemSheet& s) {
   if (s.discharge_voltage_v >= 0) w.key("discharge_voltage_v").number(s.discharge_voltage_v, 2);
   if (s.charge_current_a >= 0) w.key("charge_current_a").number(s.charge_current_a, 1);
   if (s.discharge_current_a >= 0) w.key("discharge_current_a").number(s.discharge_current_a, 1);
+  if (s.charge_allowed >= 0) w.field("charge_allowed", s.charge_allowed == 1);
+  if (s.discharge_allowed >= 0) w.field("discharge_allowed", s.discharge_allowed == 1);
+  if (s.force_charge >= 0) w.field("force_charge", s.force_charge == 1);
   w.end_object();
 }
 
@@ -253,6 +333,7 @@ inline std::string battery_json(const std::string& node_id, const std::string& d
     if (s.charge_mos >= 0) { w.field("protecting", s.protecting); w.field("charge_mos", s.charge_mos); }
     if (s.discharge_mos >= 0) w.field("discharge_mos", s.discharge_mos);
     if (system != nullptr && system->valid) write_system(w, *system);
+    write_mix(w, modules);
   }
   int absent = 0;   // modules that stopped answering and were counted out (core/module_absence.hpp): told, unless the owner forgot them
   for (const pylontech::Module& m : modules) if (m.absent && !m.forgotten && !m.present) ++absent;
@@ -324,6 +405,8 @@ inline std::string battery_json(const std::string& node_id, const std::string& d
       write_flags(w, m);
       if (!m.left_out.empty()) { w.key("left_out").begin_array(); for (const char* name : m.left_out) w.string(name); w.end_array(); }
       if (!m.temperatures_c.empty()) { w.key("temperatures_c").begin_array(); for (double v : m.temperatures_c) w.number(v, 1); w.end_array(); }
+      write_temperatures(w, m);
+      write_hardware(w, m);
     }
     w.end_object();
   }

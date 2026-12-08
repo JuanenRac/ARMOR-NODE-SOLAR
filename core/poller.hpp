@@ -828,10 +828,10 @@ class Poller {
     const auto amps = [](double watts, double volts) { return volts > 1.0 ? voltronic::hold(watts / volts, 0, 500) : 0.0; };
     status_.pv_v = voltronic::hold(status_.input_v[0], 0, 1500);
     status_.pv_w = voltronic::hold(status_.input_w[0], 0, 100000);
-    status_.pv_a = amps(status_.pv_w, status_.pv_v);
+    status_.pv_a = status_.input_a[0] >= 0 ? voltronic::hold(status_.input_a[0], 0, 500) : amps(status_.pv_w, status_.pv_v);   // PI17 says the real current
     pv2_.voltage_v = voltronic::hold(status_.input_v[1], 0, 1500);
     pv2_.power_w = voltronic::hold(status_.input_w[1], 0, 100000);
-    pv2_.current_a = amps(pv2_.power_w, pv2_.voltage_v);
+    pv2_.current_a = status_.input_a[1] >= 0 ? voltronic::hold(status_.input_a[1], 0, 500) : amps(pv2_.power_w, pv2_.voltage_v);
     has_pv2_ = true;
   }
 
@@ -859,6 +859,8 @@ class Poller {
       if (cache.remaining_ah >= 0) modules_[module_at_].capacity_ah = cache.remaining_ah;
       modules_[module_at_].balancing = cache.balancing;
       modules_[module_at_].cells_balancing = cache.balancing_cells;
+      modules_[module_at_].cell_groups = cache.groups;
+      modules_[module_at_].cells_coulomb = cache.coulomb;
       after_bat(now_ms);
       return;
     }
@@ -936,7 +938,8 @@ class Poller {
       double remaining_ah = -1;
       int balancing = 0;
       std::vector<int> balancing_cells;
-      const bool read = pylontech::parse_bat(buffer_, cells, &remaining_ah, &balancing, &balancing_cells) > 0;
+      pylontech::BatExtras bat_extras;
+      const bool read = pylontech::parse_bat(buffer_, cells, &remaining_ah, &balancing, &balancing_cells, &bat_extras) > 0;
       std::vector<pylontech::CellFlag> flags;
       pylontech::parse_cell_flags(buffer_, flags);
       // A cell that reads 0 V for the first time may be bytes lost on the line: that table waits. Read as 0 V again, it is the battery that does not read the cell, and it is told.
@@ -958,6 +961,8 @@ class Poller {
         if (kept.remaining_ah >= 0) modules_[module_at_].capacity_ah = kept.remaining_ah;
         modules_[module_at_].balancing = kept.balancing;
         modules_[module_at_].cells_balancing = kept.balancing_cells;
+        modules_[module_at_].cell_groups = kept.groups;
+        modules_[module_at_].cells_coulomb = kept.coulomb;
       } else if (read) {
         if (lit) absence_.answered(modules_[module_at_].number, now_ms);
         pylontech::attach_cells(modules_, modules_[module_at_].number, cells);
@@ -973,6 +978,8 @@ class Poller {
         cache.remaining_ah = remaining_ah;
         cache.balancing = balancing;
         cache.balancing_cells = balancing_cells;
+        modules_[module_at_].cell_groups = cache.groups = pylontech::cell_temperature_groups(bat_extras.temperatures_c, bat_extras.temperature_states);
+        modules_[module_at_].cells_coulomb = cache.coulomb = bat_extras.coulomb;
         ++stats_.replies_ok;
       }
       after_bat(now_ms);
@@ -1119,6 +1126,8 @@ class Poller {
       if (cache.remaining_ah >= 0) modules_[module_at_].capacity_ah = cache.remaining_ah;
       modules_[module_at_].balancing = cache.balancing;
       modules_[module_at_].cells_balancing = cache.balancing_cells;
+      modules_[module_at_].cell_groups = cache.groups;
+      modules_[module_at_].cells_coulomb = cache.coulomb;
       after_bat(now_ms);
       return;
     }
@@ -1173,7 +1182,8 @@ class Poller {
   std::uint32_t cells_wanted_ = 0;    // bit n: this cycle asks the cells of module n
   // zeros: the cells that read 0 V in the last table of the module, published or not (see rx_pylontech)
   bool sheet_asked_ = false;   // the sheet of the module in turn has been asked (or given up on)
-  struct CellsCache { std::vector<double> cells; double remaining_ah = -1; int balancing = -1; std::vector<int> balancing_cells; std::vector<pylontech::CellFlag> flags; std::vector<int> unread; std::uint32_t zeros = 0; };
+  struct CellsCache { std::vector<double> cells; double remaining_ah = -1; int balancing = -1; std::vector<int> balancing_cells; std::vector<pylontech::CellFlag> flags; std::vector<int> unread; std::uint32_t zeros = 0;
+                      std::vector<pylontech::TempSensor> groups; std::vector<std::uint8_t> coulomb; };
   std::array<CellsCache, 17> cells_cache_;   // by module number: the cells and remaining charge of the module's last turn
   Step step_ = Step::kIdle;
   std::uint64_t deadline_ms_ = 0, next_cycle_ms_ = 0, cycle_started_ms_ = 0, last_rx_ms_ = 0, last_reading_ms_ = 0;

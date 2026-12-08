@@ -111,6 +111,7 @@ inline bool parse_gs(const std::string& payload, Status& out) {
   s.input_v[0] = pv1_v; s.input_v[1] = pv2_v; s.input_w[0] = pv1_w; s.input_w[1] = pv2_w;
   s.pv_v = pv1_w >= pv2_w ? pv1_v : pv2_v;                     // the input that works harder is the one shown
   s.pv_a = s.pv_v > 1.0 ? s.pv_w / s.pv_v : 0.0;              // the protocol gives no PV current: the power over the voltage
+  s.pv_a_calculated = true;
   s.load_on = v[23] == 1;
   s.scc_charging = v[21] == 2 || v[22] == 2;
   s.charging = v[24] == 1;
@@ -205,6 +206,24 @@ inline bool parse_gs(const std::string& payload, Status& out) {
   s.heatsink_c = v.size() > 22 ? v[22] : v[21];
   s.pv_v = (v[1] > v[0] ? v[1] : v[0]) / 10;
   s.input_v[0] = v[0] / 10; s.input_v[1] = v[1] / 10;
+  // the panel currents (x0.1 A), the grid currents R S T (fields 11 to 13) and the output currents R S T (18 to 20), x0.1 A, as the document lists them; a phase that is empty is
+  // not there. Tried with the simulator only.
+  if (!f[2].empty()) s.input_a[0] = v[2] / 10;
+  if (!f[3].empty()) s.input_a[1] = v[3] / 10;
+  const auto phases = [&](std::size_t first) {
+    double sum = 0;
+    bool any = false;
+    for (std::size_t i = first; i < first + 3 && i < f.size(); ++i) if (!f[i].empty()) { sum += v[i] / 10; any = true; }
+    return any ? sum : -1.0;
+  };
+  s.grid_a = phases(11);
+  s.out_a = phases(18);
+  if (s.input_a[0] >= 0) {   // with the real current of the panels, nothing is worked out
+    s.pv_a = (v[1] > v[0] && s.input_a[1] >= 0) ? s.input_a[1] : s.input_a[0];
+    s.pv_a_calculated = false;
+  } else {
+    s.pv_a_calculated = true;
+  }
   hold_limits(s);
   out = s;
   return true;
@@ -219,7 +238,15 @@ inline bool parse_ps(const std::string& payload, Status& out) {
   Status s = out;
   s.pv_w = v[0] + v[1]; s.has_pv_w = true;
   s.input_w[0] = v[0]; s.input_w[1] = v[1];
-  s.pv_a = s.pv_v > 1.0 ? s.pv_w / s.pv_v : 0.0;
+  if (s.input_a[0] < 0) s.pv_a = s.pv_v > 1.0 ? s.pv_w / s.pv_v : 0.0;
+  // the grid's active power, R S T and total (fields 3 to 6; the total when it is there): its sign is the line direction (field 21: 1 taking from the grid, 2 feeding it)
+  if (!f[6].empty() || !f[3].empty()) {
+    const double grid = f[6].empty() ? v[3] : v[6];
+    s.has_grid_w = true;
+    s.grid_w = (v.size() > 21 && v[21] == 2) ? -grid : grid;
+  }
+  // the battery power when it is said (field 2), with the battery direction (field 19: 1 charging, 2 discharging)
+  if (f.size() > 2 && !f[2].empty()) { s.has_battery_w = true; s.battery_w = (v[19] == 2) ? -v[2] : v[2]; }
   s.out_w = f[10].empty() ? v[7] : v[10];
   s.out_va = f[14].empty() ? v[11] : v[14];
   s.load_percent = v[15];

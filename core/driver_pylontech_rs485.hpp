@@ -103,6 +103,7 @@ class PylontechRs485Driver final : public Driver {
       std::string serial;
       if (!pylontech::read_serial(frame.info, serial)) return false;
       replies_.put("RS485 0x93", serial);
+      serial_ = serial;   // the module's serial number (private: the message is never retained), and with it and the model, its chip
     } else {
       pylontech::AlarmInfo alarms;
       if (!pylontech::read_alarms(frame.info, alarms)) return false;
@@ -118,6 +119,15 @@ class PylontechRs485Driver final : public Driver {
     if (master.manufacturer.empty() && !maker_.maker.empty()) master.manufacturer = maker_.maker;
     if (master.model.empty() && !maker_.name.empty()) master.model = maker_.name;
     if (master.soft_version.empty() && !maker_.version.empty()) master.soft_version = maker_.version;
+    if (!serial_.empty() && master.plate.chip == nullptr) {
+      battery::Identity id;
+      id.valid = !master.model.empty();
+      id.model = master.model;
+      id.serial = serial_;
+      const battery::Chip chip = battery::chip_of(id);
+      master.plate.chip = chip == battery::Chip::kOlder ? "older" : chip == battery::Chip::kNewer ? "newer" : chip == battery::Chip::kTm4c123 ? "tm4c123" : "unknown";
+      master.plate.serial = pylontech::detail::carried(serial_, 24, true);
+    }
     pylontech::keep_plausible(master);
   }
 
@@ -183,6 +193,7 @@ class PylontechRs485Driver final : public Driver {
   std::uint32_t cycle_ = 0;
   int misses_[5] = {};
   pylontech::MakerInfo maker_;
+  std::string serial_;   // the serial number the battery answered to 0x93, "" until then
 };
 
 }  // namespace armor::solar::drivers

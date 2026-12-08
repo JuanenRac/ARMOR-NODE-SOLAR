@@ -4,7 +4,7 @@
 // TL3-X types (MAX, MID, MAC), MAX 1500V and MAX-X LV, the storage types MIX and SPH, and WIT TL3. The TL-X / TL-XH (MIN) types keep their input registers from 3000 on and
 // SPA from 1000 on: they are NOT read by this driver, and neither is the off-grid SPF family, which that document does not describe.
 // Registers used: 0 state (0 waiting, 1 normal, 3 fault); 1-2 PV power (0.1 W); 3, 4, 5-6 PV1 voltage (0.1 V), current (0.1 A), power (0.1 W); 7, 8, 9-10 the same for PV2;
-// 35-36 output power (0.1 W); 37 grid frequency (0.01 Hz); 38 grid voltage (0.1 V); 39 output current (0.1 A); 40-41 output apparent power (0.1 VA); 91-92 PV energy in all (0.1 kWh); 93 temperature
+// 35-36 output power (0.1 W); 37 grid frequency (0.01 Hz); 38 grid voltage (0.1 V); 39 Iac1, the current fed into the grid (0.1 A); 40-41 output apparent power (0.1 VA); 91-92 PV energy in all (0.1 kWh); 93 temperature
 // (0.1 C). 32-bit values are high word first. No fault list is read, so none is told. No Growatt inverter has been connected: verified with the simulator only.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #pragma once
@@ -88,8 +88,12 @@ class GrowattDriver final : public Driver {
     s.out_w = detail::bounded(dword(35) * 0.1, 0, 100000);
     s.grid_hz = detail::bounded(word(37) * 0.01, 0, 100);
     s.grid_v = detail::bounded(word(38) * 0.1, 0, 500);
-    s.out_a = detail::bounded(word(39) * 0.1, 0, 2000);   // Iac1, the grid output current
+    s.grid_a = detail::bounded(word(39) * 0.1, 0, 2000);   // Iac1: the current the inverter feeds into the grid (it is the grid current, not that of an output of its own)
     s.out_va = detail::bounded(dword(40) * 0.1, 0, 100000);
+    s.has_grid_w = true;
+    s.grid_w = -s.out_w;   // what it gives, it feeds into the grid: negative in the message
+    // these registers say nothing of a battery, of an output voltage or frequency of its own or of a load: those numbers go as 0 and are named, never shown as measured
+    s.not_reported = {"battery_v", "battery_a", "battery_percent", "out_v", "out_hz", "load_percent"};
   }
 
   std::uint8_t address_;

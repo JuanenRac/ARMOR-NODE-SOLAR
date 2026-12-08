@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR - a low-voltage battery that talks only CAN, read by the node itself: the frames a battery sends towards an inverter in the Pylontech layout, and the raw view of
 // everything heard, to find out what an unknown battery says. Standard (11-bit) identifiers, usually 500 kbit/s, numbers little-endian.
-//   0x351 charge voltage (u16, 0.1 V), charge current limit (s16, 0.1 A), discharge current limit (s16, 0.1 A)
+//   0x351 charge voltage (u16, 0.1 V), charge current limit (s16, 0.1 A), discharge current limit (s16, 0.1 A), discharge voltage (u16, 0.1 V, when the frame has eight bytes)
 //   0x355 state of charge (u16, %), state of health (u16, %)
 //   0x356 voltage (s16, 0.01 V), current (s16, 0.1 A, positive charging), temperature (s16, 0.1 C)
 //   0x359 byte 0 protections: bit 1 over voltage, 2 under voltage, 3 over temperature, 4 under temperature, 7 discharge over current; byte 1: bit 0 charge over current, 3 system error;
@@ -52,12 +52,17 @@ class Battery {
     const auto s16 = [&u16](int at) { return static_cast<int>(static_cast<std::int16_t>(u16(at))); };
     if (f.id == kLimits && f.length >= 6) {
       max_charge_a_ = s16(2) * 0.1; max_discharge_a_ = s16(4) * 0.1; limits_at_ = now_ms + 1;
+      charge_v_ = u16(0) * 0.1;
+      discharge_v_ = f.length >= 8 ? u16(6) * 0.1 : -1;
+    } else if (f.id == kRequests && f.length >= 1) {
+      requests_ = f.data[0]; requests_at_ = now_ms + 1;
     } else if (f.id == kCharge && f.length >= 2) {
       soc_ = static_cast<int>(u16(0)); soh_ = f.length >= 4 ? static_cast<int>(u16(2)) : -1; charge_at_ = now_ms + 1;
     } else if (f.id == kMeasures && f.length >= 6) {
       voltage_ = s16(0) * 0.01; current_ = s16(2) * 0.1; temperature_ = s16(4) * 0.1; measures_at_ = now_ms + 1;
     } else if (f.id == kAlarms && f.length >= 4) {
       for (int i = 0; i < 4; ++i) alarms_[i] = f.data[i];
+      modules_ = f.length >= 5 ? f.data[4] : -1;
       alarms_at_ = now_ms + 1;
     } else if (f.id == kMaker && f.length > 0) {
       std::string name;
@@ -100,6 +105,27 @@ class Battery {
       m.protecting = protect1 != 0 || protect2 != 0;
     }
     return true;
+  }
+
+  // What the battery says of the whole stack: its charge and discharge voltages and currents (0x351), how many modules (0x359) and its requests (0x35C). False when none of it
+  // was heard lately.
+  bool system(std::uint64_t now_ms, pylontech::SystemSheet& out) const {
+    out = pylontech::SystemSheet();
+    if (fresh(limits_at_, now_ms)) {
+      if (charge_v_ > 0 && charge_v_ <= 1000) out.charge_voltage_v = charge_v_;
+      if (discharge_v_ > 0 && discharge_v_ <= 1000) out.discharge_voltage_v = discharge_v_;
+      if (max_charge_a_ >= 0 && max_charge_a_ <= 16000) out.charge_current_a = max_charge_a_;
+      if (max_discharge_a_ >= 0 && max_discharge_a_ <= 16000) out.discharge_current_a = max_discharge_a_;
+      out.valid = true;
+    }
+    if (fresh(alarms_at_, now_ms) && modules_ >= 1 && modules_ <= 64) { out.modules_total = modules_; out.valid = true; }
+    if (fresh(requests_at_, now_ms)) {
+      out.charge_allowed = (requests_ & 0x80) ? 1 : 0;
+      out.discharge_allowed = (requests_ & 0x40) ? 1 : 0;
+      out.force_charge = (requests_ & 0x30) ? 1 : 0;
+      out.valid = true;
+    }
+    return out.valid;
   }
 
   std::uint32_t frames() const { return frames_; }
@@ -149,9 +175,10 @@ class Battery {
   std::size_t used_ = 0;
   std::uint32_t frames_ = 0, not_listed_ = 0;
   std::uint64_t last_ms_ = 0;
-  std::uint64_t limits_at_ = 0, charge_at_ = 0, measures_at_ = 0, alarms_at_ = 0;
-  double max_charge_a_ = -1, max_discharge_a_ = -1, voltage_ = 0, current_ = 0, temperature_ = 0;
-  int soc_ = -1, soh_ = -1;
+  std::uint64_t limits_at_ = 0, charge_at_ = 0, measures_at_ = 0, alarms_at_ = 0, requests_at_ = 0;
+  double max_charge_a_ = -1, max_discharge_a_ = -1, voltage_ = 0, current_ = 0, temperature_ = 0, charge_v_ = -1, discharge_v_ = -1;
+  int soc_ = -1, soh_ = -1, modules_ = -1;
+  std::uint8_t requests_ = 0;
   std::array<std::uint8_t, 4> alarms_{};
   std::string maker_;
 };

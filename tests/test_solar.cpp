@@ -416,7 +416,8 @@ static void test_pylontech_data_plate() {
   CHECK(chip_told("US3000C", "", older) == "older" && chip_told("US2000C", "ST1", older) == "older");
   // the serial number and the Board do not tell one story, or one of them is missing: it cannot be told
   CHECK(chip_told("US3000C", "NF4.E2", older) == "unknown" && chip_told("US3000C", "", newer) == "unknown" && chip_told("US3000C", "XYZ", older) == "unknown");
-  CHECK(chip_told("US3000C", "NF4.E2", "") == "unknown" && chip_told("US3000C", "", "SHORT") == "unknown" && chip_told("US2000", "", older) == "unknown");
+  CHECK(chip_told("US3000C", "NF4.E2", "") == "unknown" && chip_told("US3000C", "", "SHORT") == "unknown" && chip_told("US5000C", "", older) == "unknown");
+  CHECK(chip_told("US2000", "", older) == "tm4c123" && chip_told("US3000", "", "") == "tm4c123");   // the first US2000 and US3000 carry the TM4C123, told by the model alone
   pylontech::DataPlate blank;
   CHECK(pylontech::read_plate(plate_text("US3000C", "", "                "), blank) && blank.serial.empty() && blank.board.empty() && std::string(blank.chip) == "unknown");
   pylontech::DataPlate odd;
@@ -1377,7 +1378,10 @@ static void test_rs485_port() {
   CHECK(armor::config::valid_dialect(armor::config::Kind::kModbus, "srne-mppt-table"));
 }
 
+#include "solar_view_tests.inc"
+
 int main() {
+  test_solar_view();
   test_rs485_port();
   test_pylontech_rs485_info();
   test_modbus_table();

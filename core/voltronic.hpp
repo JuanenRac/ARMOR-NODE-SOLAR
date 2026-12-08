@@ -184,7 +184,16 @@ struct Status {
   bool has_pv_w = false;
   std::vector<std::string> clamped;   // the names (as in the message) of the numbers that were absurd and were held at a limit by hold_limits
   // The two panel inputs apart, for the dialects whose one answer carries both (PI18, PI17): pv_w is their sum and pv_v the one that works harder until the poller splits them.
-  double input_v[2] = {0, 0}, input_w[2] = {0, 0};
+  double input_v[3] = {0, 0, 0}, input_w[3] = {0, 0, 0};
+  double input_a[2] = {-1, -1};    // the panel currents of the two inputs, only when the protocol says them (PI17); -1: not told
+  bool three_inputs = false;       // PI00/PI16: the answer carries three panel inputs apart (input_v/input_w 0..2), published as pv_*, pv2_* and pv3_*
+  bool pv_a_calculated = false;    // pv_a is the power over the voltage because the protocol has no panel current (the message says so)
+  double grid_a = -1;              // the grid current, only when the equipment says it (-1: not told)
+  bool has_grid_w = false;         // the grid power, only when the equipment says it: positive while taking from the grid
+  double grid_w = 0;
+  bool has_battery_w = false;      // the battery power the equipment says (positive while charging)
+  double battery_w = 0;
+  std::vector<const char*> not_reported;   // the required numbers of the message this equipment does not have (a grid-tie inverter has no battery): sent as 0 and named
   // Battery current with sign: positive charging, negative discharging.
   double battery_a() const { return battery_charge_a - battery_discharge_a; }
 };
@@ -226,6 +235,7 @@ inline bool parse_qpigs(const std::string& text, Status& out) {
   if (f.size() >= 20 && detail::number(f[19], s.pv_w)) s.has_pv_w = true;
   else s.pv_w = (s.battery_v_scc > 0 ? s.battery_v_scc : s.battery_v) * pv_battery_a;
   s.pv_a = s.pv_v > 1.0 ? s.pv_w / s.pv_v : 0.0;   // the current of the panels: the power over their voltage
+  s.pv_a_calculated = true;
   hold_limits(s);
   out = s;
   return true;
@@ -247,6 +257,7 @@ inline bool parse_qpigs_revo(const std::string& text, Status& out) {
   s.battery_steady = bits & 0x08; s.charging = bits & 0x04; s.scc_charging = bits & 0x02; s.ac_charging = bits & 0x01;
   s.has_pv_w = true;
   s.pv_a = s.pv_v > 1.0 ? s.pv_w / s.pv_v : 0.0;
+  s.pv_a_calculated = true;
   hold_limits(s);
   out = s;
   return true;
@@ -281,6 +292,9 @@ inline bool parse_qpigs_pi34(const std::string& text, Status& out) {
   s.has_pv_w = true;
   s.pv_a = s.pv_v > 1.0 ? s.pv_w / s.pv_v : 0.0;
   s.scc_charging = bits & 0x40; s.charging = s.scc_charging; s.config_changed = bits & 0x80;
+  s.pv_a_calculated = true;
+  // a charge controller has no AC side and does not say its state of charge or its load: those numbers go as 0 and are named, never shown as measured
+  s.not_reported = {"grid_v", "grid_hz", "out_v", "out_hz", "out_va", "out_w", "load_percent", "battery_percent"};
   hold_limits(s);
   out = s;
   return true;
@@ -304,14 +318,28 @@ inline bool parse_qpigs_pi00(const std::string& text, Status& out, bool* pi16 = 
     if (bits[i] != '0' && bits[i] != '1' && bits[i] != '2' && bits[i] != '-') return false;
     if (bits[i] == '-') dashes = true;
   }
-  double v[22] = {};
+  double v[23] = {};
+  bool none[23] = {};
   for (std::size_t i = 0; i + 1 < f.size(); ++i) {
-    if (f[i].find_first_not_of("-.") == std::string::npos) { dashes = true; continue; }   // "---.-": this model has no such value
+    if (f[i].find_first_not_of("-.") == std::string::npos) { dashes = true; none[i] = true; continue; }   // "---.-": this model has no such value
     if (!detail::number(f[i], v[i])) return false;
   }
+  // The grid power and the grid current start with a sign digit (0 positive, 1 negative) before the number: read apart, so that the sign is not taken for a digit.
+  const auto signed_field = [&](std::size_t i, double& value) {
+    const std::string& text = f[i];
+    if (none[i] || text.size() < 2 || (text[0] != '0' && text[0] != '1')) return false;
+    double magnitude = 0;
+    if (!detail::number(text.substr(1), magnitude)) return false;
+    value = text[0] == '1' ? -magnitude : magnitude;
+    return true;
+  };
   Status s;
   s.grid_v = v[0]; s.grid_hz = v[2]; s.out_v = v[4]; s.out_w = v[5]; s.out_hz = v[6];
   s.out_va = v[4] * v[7];                                // the document gives the current, not the apparent power
+  if (!none[7]) s.out_a = v[7];
+  double grid_power = 0, grid_current = 0;
+  if (signed_field(1, grid_power)) { s.has_grid_w = true; s.grid_w = grid_power; }   // positive while the inverter takes from the grid, as the document's sign digit says
+  if (signed_field(3, grid_current)) s.grid_a = grid_current < 0 ? -grid_current : grid_current;
   s.load_percent = v[8]; s.bus_v = v[9]; s.battery_v = v[11]; s.battery_percent = v[13];
   const std::size_t pv = 14 + extra;
   std::size_t busiest = 0;
@@ -319,7 +347,17 @@ inline bool parse_qpigs_pi00(const std::string& text, Status& out, bool* pi16 = 
   s.pv_w = v[pv] + v[pv + 1] + v[pv + 2]; s.has_pv_w = true;
   s.pv_v = v[pv + 3 + busiest];                          // the input that works harder is the one shown
   s.pv_a = s.pv_v > 1.0 ? s.pv_w / s.pv_v : 0.0;
+  s.pv_a_calculated = true;
+  for (std::size_t i = 0; i < 3; ++i) { s.input_w[i] = v[pv + i]; s.input_v[i] = v[pv + 3 + i]; }
+  s.three_inputs = (v[pv + 1] > 0 || v[pv + 4] > 0 || v[pv + 2] > 0 || v[pv + 5] > 0);   // a unit with one input keeps a single field
   s.heatsink_c = v[pv + 6];
+  // what this model marks with dashes is not reported: it goes as 0 and is named
+  struct Named { std::size_t at; const char* name; };
+  const Named named[] = {{0, "grid_v"}, {2, "grid_hz"}, {4, "out_v"}, {5, "out_w"}, {6, "out_hz"}, {8, "load_percent"}, {11, "battery_v"}, {13, "battery_percent"}, {pv + 6, "heatsink_c"}};
+  for (const Named& n : named) if (none[n.at]) s.not_reported.push_back(n.name);
+  if (none[4] || none[7]) s.not_reported.push_back("out_va");
+  if (none[pv] && none[pv + 1] && none[pv + 2]) { s.not_reported.push_back("pv_w"); s.not_reported.push_back("pv_a"); }
+  if (none[pv + 3] && none[pv + 4] && none[pv + 5]) s.not_reported.push_back("pv_v");
   // b3 load on; b2 b1: 00 nothing, 01 charging, 10 discharging; b0: 0 DC to AC, 1 AC to DC
   const bool charging = bits[5] == '0' && bits[6] == '1';
   s.load_on = bits[4] == '1';

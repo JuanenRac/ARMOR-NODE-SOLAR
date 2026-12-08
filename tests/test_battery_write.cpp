@@ -94,11 +94,15 @@ static void test_identity_and_chip() {
   Identity strange = older; strange.board = "XYZ";
   CHECK(chip_of(strange) == Chip::kUnknown);
   Identity us5; us5.valid = true; us5.model = "US5000"; us5.serial = "PPTBH00C50000001"; us5.board = "NF4.E3";
-  CHECK(chip_of(us5) == Chip::kNewer);
+  CHECK(chip_of(us5) == Chip::kUnknown);                   // C5 is not confirmed on a real board: not told
   us5.board = "";
   CHECK(chip_of(us5) == Chip::kUnknown);
   us5.serial = "PPTBH00000000001";
-  CHECK(chip_of(us5) == Chip::kOlder);
+  CHECK(chip_of(us5) == Chip::kUnknown);                   // no marker that a real board confirmed
+  us5.serial = "P22TESTC20000001";
+  CHECK(chip_of(us5) == Chip::kOlder);                     // C2: the STM32F107VCT6 seen on the owner's US5000
+  us5.board = "NF4.E3";
+  CHECK(chip_of(us5) == Chip::kUnknown);
   Identity other = older; other.model = "US2KBPL";
   CHECK(chip_of(other) == Chip::kTm4c123);                 // a US2000B / US2000 Plus: the TM4C123, by its model
   other.model = "UP2500";
@@ -109,7 +113,7 @@ static void test_identity_and_chip() {
 static void test_image_checks() {
   Identity older; older.valid = true; older.model = "US3000C"; older.serial = "PPTBH00000000001";
   Identity newer; newer.valid = true; newer.model = "US3000C"; newer.serial = "H000000C30000001"; newer.board = "NF4.E2";
-  Identity us5old; us5old.valid = true; us5old.model = "US5000"; us5old.serial = "PPTBH00000000001";
+  Identity us5old; us5old.valid = true; us5old.model = "US5000"; us5old.serial = "P22TESTC20000001";
   Identity us5new; us5new.valid = true; us5new.model = "US5000"; us5new.serial = "PPTBH00C50000001"; us5new.board = "NF4.E3";
   const auto img = [](const char* board, int major, int minor) { return bench::make_image(board, major, minor); };
   CHECK(check_image(img("US2000C", 2, 4), older).ok);
@@ -117,8 +121,7 @@ static void test_image_checks() {
   CHECK(check_image(img("US2000C_NF4", 2, 4), newer).ok);
   CHECK(!check_image(img("US2000C", 2, 4), newer).ok);             // the image of the older chip on a newer one: refused
   CHECK(check_image(img("US5000", 1, 4), us5old).ok && !check_image(img("US2000C", 1, 4), us5old).ok);
-  CHECK(check_image(img("E32000C_NF4", 1, 7), us5new).ok && !check_image(img("E32000C_NF4", 2, 0), us5new).ok);   // below 2.0 one board, 2.0 and up the other
-  CHECK(check_image(img("US2000C_NF4", 2, 0), us5new).ok && !check_image(img("US2000C_NF4", 1, 9), us5new).ok);
+  CHECK(check_image(img("E32000C_NF4", 1, 7), us5new).code == "chip_unknown" && check_image(img("US2000C_NF4", 2, 0), us5new).code == "chip_unknown");   // C5 not confirmed: no image
   CHECK(check_image(img("US2000C_NF4", 2, 4), newer).major == 2 && check_image(img("US2000C_NF4", 2, 4), newer).minor == 4);
   Identity unknown = older; unknown.board = "NF4.E2";             // serial and board disagree
   CHECK(check_image(img("US2000C", 2, 4), unknown).code == "chip_unknown");
@@ -651,15 +654,17 @@ static void test_update_rules_from_the_real_logs() {
   Identity plus;
   plus.valid = true; plus.model = "US2KBPL"; plus.serial = "PPTBH00000000001"; plus.soft_version = "V2.3";
   CHECK(chip_of(plus) == Chip::kTm4c123 && check_image(bench::make_image("US2KBPL", 3, 4), plus).code == "unsupported_model");
-  // the TM4C123 is told from the model alone (US2000B, US2000 Plus, US3000A), whatever the case or the separators, and even without a serial number
-  for (const char* name : {"US2KBPL", "US2000B", "US2000B-Plus", "us2000 plus", "US3000A"}) {
+  // the TM4C123 is told from the model alone (US2000, US2000B, US2000 Plus, US3000, US3000A), whatever the case or the separators, and even without a serial number
+  for (const char* name : {"US2KBPL", "US2000B", "US2000B-Plus", "us2000 plus", "US3000A", "US2000", "US3000", "us-3000"}) {
     Identity tm;
     tm.valid = true; tm.model = name;
     CHECK(chip_of(tm) == Chip::kTm4c123);
   }
   Identity not_tm;
-  not_tm.valid = true; not_tm.model = "US3000"; not_tm.serial = "PPTBH00000000001";
-  CHECK(chip_of(not_tm) == Chip::kUnknown);                                // the plain US3000 is not in the list: nothing is guessed
+  not_tm.valid = true; not_tm.model = "US3000C"; not_tm.serial = "PPTBH00000000001";
+  CHECK(chip_of(not_tm) != Chip::kTm4c123);                                // a C unit is never taken for the first generation
+  not_tm.model = "US5000";
+  CHECK(chip_of(not_tm) != Chip::kTm4c123);
   Request r = request(Op::kFirmwareUpdate, "{\"image_size\":200000,\"image_crc32\":1,\"image_version\":\"3.4\"}", plus);
   Plan plan;
   std::string why;
