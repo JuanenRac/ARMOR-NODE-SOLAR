@@ -843,7 +843,8 @@ function portCard(index) {
       batteryPort(cfg) ? chemistryBlock(index) : null,
       cfg.kind === "voltronic" || cfg.kind === "modbus" || (cfg.kind === "vedirect" && cfg.dialect !== "monitor" && cfg.dialect !== "monitor-hex") ? [el("div", { class: "row" },
         field("calCurrentLabel", base + "current_factor", { type: "number", min: 0.5, max: 2, step: 0.01 }),
-        field("calPowerLabel", base + "power_factor", { type: "number", min: 0.5, max: 2, step: 0.01 })), el("p", { class: "hint" }, t("calHint"))] : null,
+        field("calPowerLabel", base + "power_factor", { type: "number", min: 0.5, max: 2, step: 0.01 })), el("p", { class: "hint" }, t("calHint")),
+        el("div", { class: "row" }, field("gridIdleLabel", base + "grid_idle_w", { type: "number", min: 0, max: 1000, hint: t("gridIdleHint") }))] : null,
       isUsb ? null : mux ? [field("invertLabel", base + "invert", { type: "checkbox" }), el("p", { class: "hint" }, t("invertHint"))]
         : [el("div", { class: "row" }, field("rxPin", base + "rx", { type: "select", number: true, options: pinOptions(cfg.rx, false, base + "rx") }),
           field("txPin", base + "tx", { type: "select", number: true, options: pinOptions(cfg.tx, true, base + "tx") }),
@@ -1174,6 +1175,13 @@ function supplyOf(m, old) {
   return m.battery_a < -1 ? "solar_battery" : "solar";
 }
 
+// Which way the power flows at the grid, as the node tells it (grid_direction, sent only with grid_w): nothing when the inverter does not report its grid power.
+const GRID_DIRECTIONS = ["import", "export", "idle"];
+function gridFlow(m) {
+  if (!GRID_DIRECTIONS.includes(m.grid_direction)) return null;
+  return t("gd_" + m.grid_direction) + (isNum(m.grid_w) && m.grid_direction !== "idle" ? " " + watts(Math.abs(m.grid_w)) : "");
+}
+
 function inverterSection(port, m) {
   const fault = m.mode === "fault";
   const supply = supplyOf(m, stale(port)), priority = (m.ratings || {}).output_priority, today = (m.energy || {}).pv_today_wh;
@@ -1188,7 +1196,7 @@ function inverterSection(port, m) {
       tile("☀", t("rd_pv"), watts(m.pv_w), [two ? null : input(m.pv_v, m.pv_a), isNum(today) ? t("rd_pvToday") + " " + num(today / 1000, 1) + " kWh" : null].filter(Boolean).join(" · ")),
       two ? tile("☀", t("rd_pv") + " 1", watts(Math.max(0, m.pv_w - m.pv2_w)), input(m.pv_v, m.pv_a)) : null,
       two ? tile("☀", t("rd_pv") + " 2", watts(m.pv2_w), input(m.pv2_v, m.pv2_a)) : null,
-      tile("⚡", t("rd_grid"), noAc ? "--" : num(m.grid_v, 0) + " V", noAc ? "" : num(m.grid_hz, 1) + " Hz"),
+      tile("⚡", t("rd_grid"), noAc ? "--" : num(m.grid_v, 0) + " V", [noAc ? null : num(m.grid_hz, 1) + " Hz", gridFlow(m)].filter(Boolean).join(" · ")),
       tile("⌂", t("rd_load"), watts(m.out_w), noAc ? "--" : Math.round(m.out_va) + " VA · " + num(m.out_v, 0) + " V · " + num(m.out_hz, 1) + " Hz · " + Math.round(m.load_percent) + " %", m.load_percent),
       tile("⇄", t("rd_supply"), supply === "unknown" ? "--" : t("sup_" + supply), t("rt_output_priority") + ": " + (priority ? t("rt_output_priority_" + priority) : "--")),
       tile("▮", t("rd_battery"), Math.round(m.battery_percent) + " %", num(m.battery_v, 2) + " V · " + num(m.battery_a, 1) + " A"),

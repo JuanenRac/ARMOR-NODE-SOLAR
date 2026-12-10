@@ -242,6 +242,7 @@ struct PortConfig {
   // Inverter: correction of the readings against an external meter, applied once on the node (core/calibration.hpp). 1.0 changes nothing; 0.5 to 2.0, two decimals.
   double current_factor = 1.0;    // multiplies the battery and PV currents
   double power_factor = 1.0;      // multiplies the output and PV power
+  int grid_idle_w = 30;           // inverter: a grid power within this many watts either way is told as idle, not as taking or feeding (grid_direction of the message); 0 to 1000
   int absent_after_min = 30;      // Pylontech: a module that was there and does not answer for this many minutes is counted out of the stack and told as absent (0: never by itself); the owner can also forget it by hand
   // A battery: the chemistry of its cells, the nominal voltage of the pack (0: not said; 12, 24 or 48) and its cells in series (0: those of that chemistry and voltage), and the limits
   // that mark it as faulty in the panel and raise the node's alerts for it. Lithium iron phosphate unless the owner says otherwise, so a port set before keeps what it had.
@@ -748,6 +749,7 @@ inline void read_settings(const json::Value& document, Settings& s, Problems& pr
       read_int(item, "parallel", port.parallel, 0, 10, base + "parallel", problems);
       read_factor(item, "current_factor", port.current_factor, base + "current_factor", problems);
       read_factor(item, "power_factor", port.power_factor, base + "power_factor", problems);
+      read_int(item, "grid_idle_w", port.grid_idle_w, 0, 1000, base + "grid_idle_w", problems);
       const std::string chemistry_before = port.chemistry;
       read_text(item, "chemistry", port.chemistry, 8, base + "chemistry", problems);
       read_int(item, "nominal_v", port.nominal_v, 0, 48, base + "nominal_v", problems);
@@ -1122,6 +1124,7 @@ inline Problems validate(const Settings& s) {
     if (port.absent_after_min < 0 || port.absent_after_min > 1440) bad(problems, base + "absent_after_min", "range");
     if (!solar::calibration::valid_factor(port.current_factor)) bad(problems, base + "current_factor", "range");
     if (!solar::calibration::valid_factor(port.power_factor)) bad(problems, base + "power_factor", "range");
+    if (port.grid_idle_w < 0 || port.grid_idle_w > 1000) bad(problems, base + "grid_idle_w", "range");
     if ((port.current_factor != 1.0 || port.power_factor != 1.0) && port.kind != "voltronic" && port.kind != "modbus" && port.kind != "vedirect") bad(problems, port.current_factor != 1.0 ? base + "current_factor" : base + "power_factor", "invalid");   // only the kinds that make an inverter message
     if ((port.pv2 || port.parallel != 0) && (port.kind != "voltronic" || (port.dialect != "auto" && port.dialect != "pi30"))) bad(problems, port.pv2 ? base + "pv2" : base + "parallel", "invalid");   // only the standard dialect has QPIGS2 and QPGS
     Kind kind = Kind::kVoltronic;
@@ -1198,7 +1201,7 @@ inline std::string to_json(const Settings& s, bool secrets) {
     w.begin_object().field("enabled", port.enabled).field("kind", port.kind).field("name", port.name).field("baud", port.baud).field("rx", port.rx).field("tx", port.tx)
         .field("de", port.de).field("poll_s", port.poll_s).field("modules", port.modules).field("dialect", port.dialect).field("invert", port.invert)
         .field("cells_per_cycle", port.cells_per_cycle).field("absent_after_min", port.absent_after_min).field("pv2", port.pv2).field("parallel", port.parallel);
-    w.key("current_factor").number(port.current_factor).key("power_factor").number(port.power_factor);
+    w.key("current_factor").number(port.current_factor).key("power_factor").number(port.power_factor).field("grid_idle_w", port.grid_idle_w);
     w.field("chemistry", port.chemistry).field("nominal_v", port.nominal_v).field("cells", port.cells).key("cell_limits");
     detail::write_limits(w, port.limits);
     w.field("addresses", port.addresses).field("rs485_profile", port.rs485_profile).field("wake_1200", port.wake_1200).end_object();

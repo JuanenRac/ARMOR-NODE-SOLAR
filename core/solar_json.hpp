@@ -45,7 +45,20 @@ struct InverterExtras {
   std::string manufacturer;            // who made it, "" when not known
   bool manufacturer_deduced = false;
   const voltronic::Extended* extended = nullptr;   // the energy counters, the flags, the defaults, the current lists and what the unit says of its battery
+  int grid_idle_w = 30;                // the port's `grid_idle_w`: a grid power within this many watts either way is told as idle (grid_direction)
 };
+
+// The default of the port setting `grid_idle_w` (core/solar_config.hpp): a few tens of watts, so the meter's own noise around zero is not told as taking or feeding.
+constexpr int kGridIdleDefaultW = 30;
+
+// Which way the power flows at the grid, from the grid power the inverter reports (positive while taking from the grid): "idle" within `idle_w` watts either way (a negative
+// threshold counts as 0), "import" above it, "export" below minus it.
+inline const char* grid_direction(double grid_w, int idle_w) {
+  const double band = idle_w > 0 ? static_cast<double>(idle_w) : 0.0;
+  if (grid_w > band) return "import";
+  if (grid_w < -band) return "export";
+  return "idle";
+}
 
 // The maker and how it is known; nothing at all when it is not known.
 inline void write_maker(json::Writer& w, const std::string& maker, bool deduced) {
@@ -148,7 +161,10 @@ inline std::string inverter_json(const std::string& node_id, const std::string& 
   }
   // what the equipment measures of the grid and of its battery, only when it says it (never worked out here)
   write_within(w, "grid_a", s.grid_a, 0, 2000, 1);
-  if (s.has_grid_w) write_within(w, "grid_w", s.grid_w, -1000000, 1000000, 0);
+  if (s.has_grid_w && pylontech::within(s.grid_w, -1000000, 1000000)) {   // the direction goes only with the power it is told from
+    w.key("grid_w").number(s.grid_w, 0);
+    w.field("grid_direction", grid_direction(s.grid_w, extras != nullptr ? extras->grid_idle_w : kGridIdleDefaultW));
+  }
   if (s.has_battery_w) write_within(w, "battery_w", s.battery_w, -1000000, 1000000, 0);
   if (s.pv_a_calculated) w.field("pv_a_source", "calculated");
   if (!s.not_reported.empty()) {

@@ -253,8 +253,8 @@ class Poller {
     if (topic.empty()) return false;
     voltronic::Status shown = status_;   // what the message says: the reading corrected by the port's factors, then held at the limits again
     calibration::apply(shown, calibration_);
-    if (driver_ && driver_->inverter()) { InverterExtras extras; extras.reported_mode = reported_; extras.warnings_unknown = !driver_->out().warnings_known; extras.has_pv2 = has_pv2_; extras.pv2 = pv2_; calibration::apply(extras.pv2, calibration_); extras.has_energy = driver_->out().has_energy; extras.energy_total_wh = driver_->out().energy_total_wh; if (const char* maker = protocol_maker(kind_)) { extras.manufacturer = maker; extras.manufacturer_deduced = true; } payload = inverter_json(node_id_, device_, wall_ms, mode_, shown, warnings_, &extras); }
-    else if (kind_ == config::Kind::kVoltronic) { InverterExtras extras; extras.reported_mode = reported_; if (extended_wanted_) extras.extended = &more_; extras.warnings_unknown = dialect_ == Dialect::kRevo || dialect_ == Dialect::kPi41 || dialect_ == Dialect::kPi34 || !warnings_read_; extras.has_pv2 = has_pv2_; extras.pv2 = pv2_; calibration::apply(extras.pv2, calibration_); extras.units = units_; calibration::apply(extras.units, calibration_); extras.serial = serial_; extras.firmware = firmware_; extras.has_ratings = have_ratings_; extras.ratings = ratings_; extras.has_energy = have_energy_; extras.energy_total_wh = energy_wh_; payload = inverter_json(node_id_, device_, wall_ms, mode_, shown, warnings_, &extras); }
+    if (driver_ && driver_->inverter()) { InverterExtras extras; extras.reported_mode = reported_; extras.warnings_unknown = !driver_->out().warnings_known; extras.has_pv2 = has_pv2_; extras.pv2 = pv2_; calibration::apply(extras.pv2, calibration_); extras.has_energy = driver_->out().has_energy; extras.grid_idle_w = grid_idle_w_; extras.energy_total_wh = driver_->out().energy_total_wh; if (const char* maker = protocol_maker(kind_)) { extras.manufacturer = maker; extras.manufacturer_deduced = true; } payload = inverter_json(node_id_, device_, wall_ms, mode_, shown, warnings_, &extras); }
+    else if (kind_ == config::Kind::kVoltronic) { InverterExtras extras; extras.reported_mode = reported_; if (extended_wanted_) extras.extended = &more_; extras.warnings_unknown = dialect_ == Dialect::kRevo || dialect_ == Dialect::kPi41 || dialect_ == Dialect::kPi34 || !warnings_read_; extras.has_pv2 = has_pv2_; extras.pv2 = pv2_; calibration::apply(extras.pv2, calibration_); extras.units = units_; calibration::apply(extras.units, calibration_); extras.serial = serial_; extras.firmware = firmware_; extras.has_ratings = have_ratings_; extras.ratings = ratings_; extras.has_energy = have_energy_; extras.grid_idle_w = grid_idle_w_; extras.energy_total_wh = energy_wh_; payload = inverter_json(node_id_, device_, wall_ms, mode_, shown, warnings_, &extras); }
     else {   // a Pylontech stack or an ANT-BMS (one module)
       const int present = last_present(modules_);
       if (present > highest_seen_) highest_seen_ = present;
@@ -302,6 +302,8 @@ class Poller {
 
   // A battery module that is listed but stops answering for this many minutes is counted out of the stack and told as absent (0: never by itself); see core/module_absence.hpp.
   void set_absent_after(int minutes) { absence_.set_after_minutes(minutes); }
+  // An inverter: the grid power (in watts, either way) within which the message tells the grid as idle rather than taking or feeding (grid_direction). Held to 0 to 1000.
+  void set_grid_idle_w(int watts) { grid_idle_w_ = watts < 0 ? 0 : watts > 1000 ? 1000 : watts; }
   // The node port (1 to 10) whose Pylontech console these modules answer on: each module of the message says it (console_port), so a screen can order one without asking. 0: not
   // told (a port that is not a console, or a battery read some other way).
   void set_console_port(int port) { console_port_ = port >= 1 && port <= 10 ? port : 0; }
@@ -1255,6 +1257,7 @@ class Poller {
   int ant_misses_ = 0;
   bool ready_ = false;
   int console_port_ = 0;
+  int grid_idle_w_ = kGridIdleDefaultW;
   bool wake_ = true;                  // the next `pwr` is preceded by a bare Enter (at the start and after a silence)
   PortStats stats_;
   RawLog raw_;

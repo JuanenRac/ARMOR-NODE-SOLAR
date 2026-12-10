@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "../core/armor_wire.hpp"
 #include "../core/solar_json.hpp"
 #include "../core/solar_config.hpp"
 #include "../core/modbus_table.hpp"
@@ -726,6 +727,71 @@ static void test_pylontech_alarm_levels() {
   CHECK(pylontech::cells_match_row(modules[0], {3.348, 1.497}));
 }
 
+// Which way the power flows at the grid: told from grid_w with the port's idle threshold, only together with grid_w, and always a value the contract accepts.
+static void test_grid_direction() {
+  CHECK(std::string(grid_direction(2300, 30)) == "import" && std::string(grid_direction(-950, 30)) == "export");
+  CHECK(std::string(grid_direction(30, 30)) == "idle" && std::string(grid_direction(-30, 30)) == "idle" && std::string(grid_direction(0, 30)) == "idle");
+  CHECK(std::string(grid_direction(30.5, 30)) == "import" && std::string(grid_direction(-30.5, 30)) == "export");
+  CHECK(std::string(grid_direction(0, 0)) == "idle" && std::string(grid_direction(1, 0)) == "import" && std::string(grid_direction(-1, -5)) == "export");   // a negative threshold counts as 0
+  CHECK(kGridIdleDefaultW == 30 && InverterExtras{}.grid_idle_w == kGridIdleDefaultW);
+  voltronic::Status s;
+  CHECK(voltronic::parse_qpigs("232.0 50.0 230.0 50.0 0161 0119 003 460 57.50 012 100 0069 0014 103.8 57.45 00000 00110110 00 00 00856", s));
+  const auto told = [](const std::string& message) {
+    armor::json::Value doc;
+    if (!armor::json::parse(message, doc) || !armor::wire::validate_solar_inverter(doc)) return std::string("invalid");
+    const armor::json::Value* d = doc.get("grid_direction");
+    const armor::json::Value* w = doc.get("grid_w");
+    if ((d == nullptr) != (w == nullptr)) return std::string("apart");   // never one without the other
+    return d == nullptr ? std::string("none") : d->text;
+  };
+  CHECK(told(inverter_json("solar-1", "axpert-1", 1, 'L', s, {})) == "none");   // the inverter does not report its grid power: no direction
+  s.has_grid_w = true;
+  s.grid_w = 2300;
+  CHECK(told(inverter_json("solar-1", "axpert-1", 1, 'L', s, {})) == "import");
+  s.grid_w = -950;
+  CHECK(told(inverter_json("solar-1", "axpert-1", 1, 'B', s, {})) == "export");
+  s.grid_w = 12;
+  CHECK(told(inverter_json("solar-1", "axpert-1", 1, 'L', s, {})) == "idle");   // the default threshold: the noise around zero is no flow
+  InverterExtras extras;
+  extras.grid_idle_w = 0;
+  CHECK(told(inverter_json("solar-1", "axpert-1", 1, 'L', s, {}, &extras)) == "import");
+  extras.grid_idle_w = 1000;
+  s.grid_w = -950;
+  CHECK(told(inverter_json("solar-1", "axpert-1", 1, 'L', s, {}, &extras)) == "idle");
+  s.grid_w = 2e6;   // beyond the contract: neither the power nor its direction goes out
+  CHECK(told(inverter_json("solar-1", "axpert-1", 1, 'L', s, {})) == "none");
+  // the setting of the port
+  armor::config::Settings settings = armor::config::default_settings("a1b2c3");
+  settings.sta.enabled = true;
+  settings.sta.ssid = "casa";
+  settings.sta.password = "una-clave-larga";
+  CHECK(settings.ports[0].grid_idle_w == kGridIdleDefaultW);
+  settings.ports[0].enabled = true;
+  const auto flagged = [](const armor::config::Problems& problems, const std::string& code) {
+    for (const armor::config::Problem& p : problems) if (p.path == "ports.0.grid_idle_w" && p.code == code) return true;
+    return false;
+  };
+  CHECK(!flagged(armor::config::validate(settings), "range"));
+  settings.ports[0].grid_idle_w = 1001;
+  CHECK(flagged(armor::config::validate(settings), "range"));
+  settings.ports[0].grid_idle_w = -1;
+  CHECK(flagged(armor::config::validate(settings), "range"));
+  settings.ports[0].grid_idle_w = 45;
+  const std::string stored = armor::config::to_json(settings, true);
+  CHECK(stored.find("\"grid_idle_w\":45") != std::string::npos);
+  armor::config::Settings back, edited;
+  armor::config::Problems problems;
+  CHECK(armor::config::load(stored, armor::config::default_settings("a1b2c3"), back, problems) && back.ports[0].grid_idle_w == 45 && armor::config::to_json(back, true) == stored);
+  problems.clear();
+  CHECK(armor::config::load("{\"ports\":[{\"poll_s\":5}]}", settings, edited, problems) && edited.ports[0].grid_idle_w == 45);   // a document without it keeps what there was
+  problems.clear();
+  CHECK(armor::config::load("{\"ports\":[{\"grid_idle_w\":0}]}", settings, edited, problems) && edited.ports[0].grid_idle_w == 0);
+  problems.clear();
+  CHECK(!armor::config::load("{\"ports\":[{\"grid_idle_w\":5000}]}", settings, edited, problems) && flagged(problems, "range"));
+  problems.clear();
+  CHECK(!armor::config::load("{\"ports\":[{\"grid_idle_w\":\"low\"}]}", settings, edited, problems) && flagged(problems, "invalid"));
+}
+
 static void test_messages() {
   CHECK(topic("perimetro-1", "axpert-1") == "armor/solar/perimetro-1/axpert-1/state");
   CHECK(topic("Bad", "x").empty() && topic("a", "").empty() && topic("a", "b/c").empty() && topic("-a", "b").empty() && topic("a", std::string(33, 'x')).empty());
@@ -1381,6 +1447,7 @@ static void test_rs485_port() {
 #include "solar_view_tests.inc"
 
 int main() {
+  test_grid_direction();
   test_solar_view();
   test_rs485_port();
   test_pylontech_rs485_info();

@@ -467,6 +467,7 @@ void port_task(void* argument) {
   poller.set_identity(true);
   poller.set_extended(true);
   poller.set_absent_after(cfg.absent_after_min);
+  poller.set_grid_idle_w(cfg.grid_idle_w);
   poller.set_bus(cfg.addresses, cfg.rs485_profile);
   poller.set_console_port(static_cast<int>(slot.index + 1));   // told only while it reads a Pylontech console (core/poller.hpp)
   poller.set_capture(capture_sink(slot.index + 1));
@@ -599,6 +600,7 @@ void group_task(void* argument) {
     member.poller->set_identity(true);
     member.poller->set_extended(true);
     member.poller->set_absent_after(cfg.absent_after_min);
+    member.poller->set_grid_idle_w(cfg.grid_idle_w);
     member.poller->set_bus(cfg.addresses, cfg.rs485_profile);
     member.poller->set_console_port(static_cast<int>(index + 1));   // the port of this channel: a battery command for these modules goes to it
     member.poller->set_capture(capture_sink(index + 1));
