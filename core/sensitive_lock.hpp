@@ -1,0 +1,87 @@
+// A.R.M.O.R. nodes - the second lock of the requests that can change what a node runs, or hand out its secrets: a firmware uploaded by hand, a change or a copy of the firmware slot, the
+// download of the settings and any change that loosens one of these protections. The session of an administrator is not enough for them: the request must come over HTTPS and carry that
+// person's password again. On by default (security.sensitive_lock). No sockets, no flash: the same code runs on the host in the tests.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+#pragma once
+
+#include <string>
+#include <string_view>
+
+#include "json.hpp"
+
+namespace armor::sensitive {
+
+// The header that carries the password again, percent-encoded (a header is ASCII; a password need not be).
+inline constexpr const char* kPasswordHeader = "X-Armor-Password";
+inline constexpr std::size_t kLongestPassword = 128;
+
+// What to do with a request: let it through, refuse it ("https_required", "password_required"), or check the password it carries.
+enum class Verdict { kOpen, kNeedsHttps, kNeedsPassword, kCheckPassword };
+
+inline int hex_digit(char c) {
+  if (c >= '0' && c <= '9') return c - '0';
+  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+  if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+  return -1;
+}
+
+// The password out of the header. False for a broken escape, an empty or an over-long one, or a value with a byte a header should not carry.
+inline bool decode_password(std::string_view encoded, std::string& out) {
+  out.clear();
+  for (std::size_t i = 0; i < encoded.size(); ++i) {
+    const unsigned char u = static_cast<unsigned char>(encoded[i]);
+    if (u < 0x20 || u > 0x7E) { out.clear(); return false; }
+    if (encoded[i] != '%') { out += encoded[i]; }
+    else {
+      const int high = i + 2 < encoded.size() ? hex_digit(encoded[i + 1]) : -1;
+      const int low = i + 2 < encoded.size() ? hex_digit(encoded[i + 2]) : -1;
+      if (high < 0 || low < 0 || (high == 0 && low == 0)) { out.clear(); return false; }
+      out += static_cast<char>(high * 16 + low);
+      i += 2;
+    }
+    if (out.size() > kLongestPassword) { out.clear(); return false; }
+  }
+  return !out.empty();
+}
+
+inline Verdict decide(bool lock_on, bool https, std::string_view password_header, std::string& password) {
+  password.clear();
+  if (!lock_on) return Verdict::kOpen;
+  if (!https) return Verdict::kNeedsHttps;
+  if (!decode_password(password_header, password)) return Verdict::kNeedsPassword;
+  return Verdict::kCheckPassword;
+}
+
+// The protections that are on now.
+struct Protections {
+  bool sensitive_lock = false;
+  bool ota_require_sig = false;
+  bool control_require_sig = false;
+  bool battery_require_sig = false;
+};
+
+// Whether the settings document of a save would switch off a protection that is on, or replace the key that signs the orders: such a save needs the same lock, or the lock could be
+// switched off with the very session it is there to stop.
+inline bool loosens(const json::Value& document, const Protections& now) {
+  if (!document.is_object()) return false;
+  const auto turns_off = [](const json::Value* section, const char* name, bool on) {
+    if (!on || section == nullptr || !section->is_object()) return false;
+    const json::Value* value = section->get(name);
+    return value != nullptr && value->is_bool() && !value->boolean;
+  };
+  // The nodes keep the key of the orders and the switch of their signature in different sections: "security", "battery", "server" or the top of the document.
+  const json::Value* security = document.get("security");
+  const json::Value* battery = document.get("battery");
+  const json::Value* server = document.get("server");
+  if (turns_off(security, "sensitive_lock", now.sensitive_lock) || turns_off(security, "ota_require_sig", now.ota_require_sig) ||
+      turns_off(security, "control_require_sig", now.control_require_sig) || turns_off(server, "control_require_sig", now.control_require_sig) ||
+      turns_off(battery, "require_sig", now.battery_require_sig))
+    return true;
+  if (!now.sensitive_lock) return false;
+  for (const json::Value* section : {&document, security, battery, server})
+    if (section != nullptr && section->is_object() && section->get("command_key") != nullptr) return true;
+  return false;
+}
+
+}  // namespace armor::sensitive

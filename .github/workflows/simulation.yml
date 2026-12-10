@@ -33,7 +33,7 @@ jobs:
           python-version: "3.11"
 
       - name: Fetch the simulator
-        run: git clone --depth 1 https://github.com/JuanenRac/ARMOR-SIMULATOR.git ../ARMOR-SIMULATOR
+        run: git clone --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY_OWNER/ARMOR-SIMULATOR.git" ../ARMOR-SIMULATOR
 
       - name: Build the driver from the core files of the firmware
         run: g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -O1 -o sim_bench tests/sim_bench.cpp

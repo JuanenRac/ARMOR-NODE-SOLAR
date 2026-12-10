@@ -5,6 +5,7 @@
 // describe. No equipment has been connected.
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <set>
 #include <string>
 #include <vector>
@@ -80,6 +81,18 @@ static std::vector<unsigned> cycle(drivers::PylontechRs485Driver& d, unsigned si
   return asked;
 }
 
+// The questions an inverter may be asked, written out: reading by reading. A new one is added here by hand, after checking in the protocol that it sets nothing.
+static bool is_a_known_reading(const std::string& command) {
+  for (const char* known : {"QPI", "QPIGS", "QPIGS2", "QMOD", "QPIWS", "QPIRI", "QID", "QSID", "QMN", "QGMN", "QVFW", "QVFW3", "QBEQI", "QBMS", "QDI", "QFLAG", "QMCHGCR", "QMUCHGCR", "QT", "QET", "QLT"})
+    if (command == known) return true;
+  // the ones that carry a number: a unit of a parallel system, or the date of an energy counter
+  for (const char* stem : {"QPGS", "QEY", "QEM", "QED", "QLY", "QLM", "QLD"}) {
+    const std::size_t length = std::strlen(stem);
+    if (command.size() > length && command.compare(0, length, stem) == 0 && command.find_first_not_of("0123456789", length) == std::string::npos) return true;
+  }
+  return false;
+}
+
 static void test_rs485_further() {
   drivers::PylontechRs485Driver plain;
   CHECK((cycle(plain) == std::vector<unsigned>{0x42, 0x92}));
@@ -135,7 +148,7 @@ static void test_voltronic_further() {
     if (!tx.empty()) {
       const std::string command(tx.begin(), tx.end() - 3);
       asked.insert(command);
-      CHECK(!command.empty() && command[0] == 'Q');   // nothing that sets anything starts with Q
+      CHECK(is_a_known_reading(command));             // every question on the wire is one of the list above, not just anything that starts with Q
       const std::string text = command == "QPIGS" ? "230.0 50.0 230.0 50.0 0100 0090 002 400 52.00 000 080 0030 0000 000.0 00.00 00000 00010000 00 00 00000 010"
                                : command == "QMOD" ? "L" : command == "QPIWS" ? "00000000000000000000000000000000" : command == "QSID" ? "14SIM00000000000000000" : command == "QMN" ? "VMIII-3000"
                                : command == "QGMN" ? "037" : command == "QVFW3" ? "VERFW:00004.20" : "NAK";
@@ -148,6 +161,11 @@ static void test_voltronic_further() {
   for (const char* command : {"QSID", "QMN", "QGMN", "QVFW3", "QBEQI"}) CHECK(asked.count(command) == 1);
   const std::string kept = poller.replies().json();
   CHECK(has(kept, "\"QMN\"") && has(kept, "VMIII-3000") && has(kept, "VERFW:00004.20") && !has(kept, "QBEQI"));
+}
+
+static void test_the_list_of_readings_is_a_list() {
+  for (const char* command : {"QPIGS", "QPIRI", "QMOD", "QPGS3", "QED20260101"}) CHECK(is_a_known_reading(command));
+  for (const char* command : {"QXYZ", "QPIGSX", "POP02", "PCP01", "PBCV48.0", "MCHGC030", "PEa", "PF", "Q", "", "QPGS"}) CHECK(!is_a_known_reading(command));
 }
 
 static void test_seplos() {
@@ -256,6 +274,7 @@ int main() {
   test_rs485_further();
   test_rs485_never_writes();
   test_voltronic_further();
+  test_the_list_of_readings_is_a_list();
   test_seplos();
   test_growatt();
   test_reported_mode();

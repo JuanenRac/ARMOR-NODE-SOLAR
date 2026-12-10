@@ -52,7 +52,7 @@ bat::FailedUpdate g_failed[bat::Guard::kPorts];   // the last firmware update of
 bat::ImageStage g_stage;
 std::string g_node;
 bool g_enabled = false;
-bat::ExpertMode g_expert_mode = bat::ExpertMode::kBlocklist;   // battery.expert_mode, under g_lock when it changes
+bat::ExpertMode g_expert_mode = bat::ExpertMode::kStrict;   // battery.expert_mode, under g_lock when it changes
 std::string g_password;
 // The signature settings have a lock of their own: the broker's task reads them, and it must not wait for g_lock, which is held while an answer is published to that same broker.
 std::mutex g_sig_lock;
@@ -742,7 +742,7 @@ void apply(const config::Settings& settings) {
   {
     std::lock_guard<std::mutex> signature(g_sig_lock);
     g_command_key = settings.battery.command_key;
-    g_require_sig = settings.battery.require_sig;
+    g_require_sig = config::battery_signature_required(settings);
   }
   bat::parse_expert_mode(settings.battery.expert_mode, g_expert_mode);   // a tightening applies at once
   if (settings.battery.enabled) return;   // switching it ON still waits for the restart; switching it OFF is immediate
@@ -760,7 +760,7 @@ void start(const config::Settings& settings) {
   {
     std::lock_guard<std::mutex> signature(g_sig_lock);
     g_command_key = settings.battery.command_key;
-    g_require_sig = settings.battery.require_sig;
+    g_require_sig = config::battery_signature_required(settings);
   }
   bat::parse_expert_mode(settings.battery.expert_mode, g_expert_mode);
   if (g_node.empty()) return;

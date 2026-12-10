@@ -301,10 +301,10 @@ struct BatteryWrite {
   bool enabled = false;
   std::string service_password;
   // The key of this node for the orders of the server (the `command_key` of GET /api/v1/admin/nodes/{id}/token): 64 lowercase hexadecimal digits, a secret like the password, never shown again.
-  // With `require_sig` on (off by default) a battery order is read only when the server signed it with this key; with no valid key none is read. A signed order is checked even with it off.
+  // With `require_sig` on (the default) a battery order is read only when the server signed it with this key; with the writes on and no valid key none is read. A signed order is checked even with it off.
   std::string command_key;
-  bool require_sig = false;
-  std::string expert_mode = "blocklist";   // the expert console: "blocklist" (default), "strict" (plain readings only) or "off" (only what must never be sent is refused)
+  bool require_sig = true;
+  std::string expert_mode = "strict";   // the expert console: "strict" (default; the plain readings only) or "off" (anything but what must never be sent, each line accepted as a risk)
 };
 
 // Reading the history a Pylontech battery keeps itself (core/battery_history.hpp), only when the server asks for it: whether the node answers such a request, the most points one request
@@ -390,19 +390,22 @@ struct Settings {
   // corrected, and close it when the gateway answers again (core/gateway_rescue.hpp). On: the other way back was the BOOT button, which erases everything.
   bool gateway_rescue = true;
   int gateway_rescue_after_s = gatewayrescue::kDefaultAfterS;
-  // Keep the secrets this node stores (the passwords of its networks and users, tokens, keys, PINs) sealed in its flash (core/secret_seal.hpp). Off, as the node always was: they are readable text. Turning it on needs no
-  // eFuse and does not encrypt the flash, so it does not protect against someone who reads the whole chip; the panel says so.
-  bool seal_secrets = false;
+  // Keep the secrets this node stores (the passwords of its networks and users, tokens, keys, PINs) sealed in its flash (core/secret_seal.hpp). On for a node set up from now on; a node whose stored
+  // settings say off stays off. It needs no eFuse and does not encrypt the flash, so it does not protect against someone who reads the whole chip; the panel says so.
+  bool seal_secrets = true;
   // What an upload of a firmware image does about the board the image was built for (image_board.hpp). Both boards run the same project, so an image for the other one is
   // accepted by the project name alone; on the Ethernet board it would leave the node off the cable for good. On by default: an image that names another board is refused. The second one
   // also refuses an image that carries no mark at all (an old image); turn it off to go back to a version that predates the marks.
   bool ota_check_board = true;
   bool ota_require_board_mark = true;
   // A firmware uploaded by hand in the panel must come with the signature of its manifest (project, board, version and hash, made with the key of the releases) in the header X-Armor-Signature, and the
-  // node checks it with fw_trust::manifest_signature_ok before it boots the image, as it does with an update from GitHub. Off, as the node always was: the upload of an administrator is taken as it is.
-  bool ota_require_sig = false;
-  // The orders of the server to the node itself (armor/control/...) are read only when signed with battery.command_key (off by default; with no valid key every order is refused).
-  bool control_require_sig = false;
+  // node checks it with fw_trust::manifest_signature_ok before it boots the image, as it does with an update from GitHub. On by default; a node whose stored settings say off stays off.
+  bool ota_require_sig = true;
+  // The orders of the server to the node itself (armor/control/...) are read only when signed with battery.command_key (on by default; it applies once the node has a key: without one
+  // there is nothing to check a signature with, and the orders are taken as the broker delivers them).
+  bool control_require_sig = true;
+  // A firmware upload, a change or copy of the firmware slot, the download of the settings and a change that loosens a protection need HTTPS and the password again (core/sensitive_lock.hpp).
+  bool sensitive_lock = true;
   // No longer used, and kept so that stored settings and what reads them stay as they are: an image that is refused, or whose writing was cut, is now always made unable to start
   // (core/slot_trust.hpp).
   bool ota_invalidate_rejected = false;
@@ -846,6 +849,7 @@ inline void read_settings(const json::Value& document, Settings& s, Problems& pr
     read_bool(*security, "ota_require_board_mark", s.ota_require_board_mark, "security.ota_require_board_mark", problems);
     read_bool(*security, "ota_require_sig", s.ota_require_sig, "security.ota_require_sig", problems);
     read_bool(*security, "control_require_sig", s.control_require_sig, "security.control_require_sig", problems);
+    read_bool(*security, "sensitive_lock", s.sensitive_lock, "security.sensitive_lock", problems);
     read_bool(*security, "ota_invalidate_rejected", s.ota_invalidate_rejected, "security.ota_invalidate_rejected", problems);
   }
   if (const json::Value* can = document.get("can"); can != nullptr && can->is_object()) {
@@ -928,7 +932,9 @@ inline void read_settings(const json::Value& document, Settings& s, Problems& pr
     read_secret(*battery, "command_key", s.battery.command_key, "battery.command_key", problems);
     read_bool(*battery, "require_sig", s.battery.require_sig, "battery.require_sig", problems);
     if (const json::Value* mode = battery->get("expert_mode"); mode != nullptr) {
-      if (mode->is_string() && (mode->text == "blocklist" || mode->text == "strict" || mode->text == "off")) s.battery.expert_mode = mode->text;
+      // "blocklist" is what earlier versions stored: the console now works from a list of what is allowed, so it reads as "strict".
+      if (mode->is_string() && (mode->text == "strict" || mode->text == "off")) s.battery.expert_mode = mode->text;
+      else if (mode->is_string() && mode->text == "blocklist") s.battery.expert_mode = "strict";
       else bad(problems, "battery.expert_mode", "invalid");
     }
   }
@@ -992,6 +998,12 @@ struct PinClaims {
 };
 }  // namespace detail
 
+// Whether an order about a battery must be signed: when the setting says so and there is something to protect (writing is on) or something to check it with (a key). With writing on
+// and no key every order from the broker is refused; with writing off and no key, a request that only reads is answered as before.
+inline bool battery_signature_required(const Settings& s) { return s.battery.require_sig && (s.battery.enabled || !s.battery.command_key.empty()); }
+// Whether an order to the node itself (restart, pause, standby...) must be signed: once the node has a key.
+inline bool control_signature_required(const Settings& s) { return s.control_require_sig && !s.battery.command_key.empty(); }
+
 inline Problems validate(const Settings& s) {
   using detail::bad;
   Problems problems;
@@ -1005,7 +1017,6 @@ inline Problems validate(const Settings& s) {
   if (s.retry_mqtt_max_ms < s.retry_mqtt_first_ms) bad(problems, "retry.mqtt_max_ms", "invalid");
   if (s.battery.enabled && s.battery.service_password.empty()) bad(problems, "battery.service_password", "required");
   if (!s.battery.command_key.empty() && !command_sig::key_is_valid(s.battery.command_key)) bad(problems, "battery.command_key", "invalid");
-  if ((s.battery.require_sig || s.control_require_sig) && s.battery.command_key.empty()) bad(problems, "battery.command_key", "required");   // a signature nobody can check would shut the orders for good
   for (const char c : s.battery.service_password) if (static_cast<unsigned char>(c) < 0x21 || static_cast<unsigned char>(c) > 0x7E) { bad(problems, "battery.service_password", "invalid"); break; }
   if (!s.hostname.empty() && !net::valid_hostname(s.hostname)) bad(problems, "node.hostname", "invalid");
 
@@ -1181,7 +1192,7 @@ inline Problems validate(const Settings& s) {
 // ---- writing -------------------------------------------------------------------------------------------------------------------
 
 // `secrets`: true writes the passwords (for flash storage); false replaces them with "password_set" flags (for the panel).
-inline std::string to_json(const Settings& s, bool secrets) {
+inline std::string to_json(const Settings& s, bool secrets, bool battery_secrets = true) {
   json::Writer w;
   w.begin_object();
   w.field("v", kVersion);
@@ -1243,7 +1254,7 @@ inline std::string to_json(const Settings& s, bool secrets) {
   w.key("ui").begin_object().field("language", s.language).end_object();
   w.key("time").begin_object().field("ntp_enabled", s.time.ntp_enabled).field("ntp", s.time.ntp).field("zone", s.time.zone).end_object();
   w.key("system").begin_object().field("auto_restart_hours", s.auto_restart_hours).field("login_limit_per_minute", s.login_limit_per_minute).field("web_recovery", s.web_recovery).field("web_recovery_after_s", s.web_recovery_after_s).field("gateway_rescue", s.gateway_rescue).field("gateway_rescue_after_s", s.gateway_rescue_after_s).end_object();
-  w.key("security").begin_object().field("seal_secrets", s.seal_secrets).field("ota_check_board", s.ota_check_board).field("ota_require_board_mark", s.ota_require_board_mark).field("ota_require_sig", s.ota_require_sig).field("control_require_sig", s.control_require_sig).field("ota_invalidate_rejected", s.ota_invalidate_rejected).end_object();
+  w.key("security").begin_object().field("seal_secrets", s.seal_secrets).field("ota_check_board", s.ota_check_board).field("ota_require_board_mark", s.ota_require_board_mark).field("ota_require_sig", s.ota_require_sig).field("control_require_sig", s.control_require_sig).field("sensitive_lock", s.sensitive_lock).field("ota_invalidate_rejected", s.ota_invalidate_rejected).end_object();
   w.key("usb_host").begin_object().field("enabled", s.usb.enabled).field("vid", s.usb.vid).field("pid", s.usb.pid).field("quiet_log", s.usb.errors.quiet_log)
       .field("storm_after_s", s.usb.errors.storm_after_s).field("calm_s", s.usb.errors.calm_s).field("retry_pause_ms", s.usb.errors.retry_pause_ms).end_object();
   w.key("status_led").begin_object().field("enabled", s.status_led.enabled).field("purpose", s.status_led.purpose).field("pin", s.status_led.pin).field("brightness", s.status_led.brightness).end_object();
@@ -1256,9 +1267,12 @@ inline std::string to_json(const Settings& s, bool secrets) {
   w.key("battery_history").begin_object().field("enabled", s.battery_history.enabled).field("max_points", s.battery_history.max_points).field("timeout_s", s.battery_history.timeout_s)
       .field("quiet_s", s.battery_history.quiet_s).end_object();
   w.key("battery").begin_object().field("write_enabled", s.battery.enabled).field("expert_mode", s.battery.expert_mode);
-  if (secrets) w.field("service_password", s.battery.service_password); else w.field("service_password_set", !s.battery.service_password.empty());
+  // The two secrets that write to a battery are left out of a copy of the settings unless it was asked for with them: a document without the fields leaves a node's own as they are.
+  if (!secrets) w.field("service_password_set", !s.battery.service_password.empty());
+  else if (battery_secrets) w.field("service_password", s.battery.service_password);
   w.field("require_sig", s.battery.require_sig);
-  if (secrets) w.field("command_key", s.battery.command_key); else w.field("command_key_set", !s.battery.command_key.empty());
+  if (!secrets) w.field("command_key_set", !s.battery.command_key.empty());
+  else if (battery_secrets) w.field("command_key", s.battery.command_key);
   w.end_object();
   w.end_object();
   return w.str();

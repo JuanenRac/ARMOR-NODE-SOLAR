@@ -36,7 +36,7 @@ jobs:
 
       - name: Fetch the repositories the tests compare against and install the tools
         run: |
-          git clone --depth 1 https://github.com/JuanenRac/ARMOR-COMMON.git ../ARMOR-COMMON
+          git clone --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY_OWNER/ARMOR-COMMON.git" ../ARMOR-COMMON
           sudo apt-get update
           sudo apt-get install --yes mosquitto
           sudo systemctl stop mosquitto || true

@@ -277,14 +277,13 @@ inline const Capture* find_capture(const std::vector<Capture>& all, std::string_
 }
 }  // namespace detail
 
-// How much of the expert console is open (setting battery.expert_mode). "blocklist" (the default): everything except the words below and the switching of the power outputs; a line that
-// is not a plain reading needs `accept_risk`. "strict": only the plain readings. "off": only the words that must never be sent at all are refused, and a line that is not a plain reading
-// still needs `accept_risk`.
-enum class ExpertMode { kBlocklist, kStrict, kOff };
-inline const char* to_text(ExpertMode mode) { return mode == ExpertMode::kStrict ? "strict" : mode == ExpertMode::kOff ? "off" : "blocklist"; }
+// How much of the expert console is open (setting battery.expert_mode). "strict" (the default): a list of what is allowed, which holds the plain readings and nothing else; whatever
+// changes a battery (ctrl, time...) goes through its typed operation, with its checks and its read-back. "off": only the words that must never be sent at all are refused, and a line
+// that is not a plain reading still needs `accept_risk`. "blocklist", the former default, reads as "strict".
+enum class ExpertMode { kStrict, kOff };
+inline const char* to_text(ExpertMode mode) { return mode == ExpertMode::kOff ? "off" : "strict"; }
 inline bool parse_expert_mode(std::string_view text, ExpertMode& out) {
-  if (text == "blocklist") out = ExpertMode::kBlocklist;
-  else if (text == "strict") out = ExpertMode::kStrict;
+  if (text == "strict" || text == "blocklist") out = ExpertMode::kStrict;
   else if (text == "off") out = ExpertMode::kOff;
   else return false;
   return true;
@@ -295,19 +294,19 @@ struct Request {
   Op op = Op::kPreflight;
   json::Value params;                      // an object (possibly empty)
   Identity identity;                       // what the arm step read
-  ExpertMode expert_mode = ExpertMode::kBlocklist;   // battery.expert_mode of the node
+  ExpertMode expert_mode = ExpertMode::kStrict;      // battery.expert_mode of the node
   int local_year = 0, local_month = 0, local_day = 0, local_hour = 0, local_minute = 0, local_second = 0;   // the time to write, for set_clock / pcb_setup
   bool resume = false;                     // firmware_update only: the battery is in its bootloader after a failed try (see FailedUpdate)
 };
 
-// Words that change what the battery keeps or what it does: they have typed operations (with their checks and read-backs), so the console of the "blocklist" and "strict" modes does not take them.
+// Words that change what the battery keeps or what it does. In "strict" a line may not hold one even after a reading word.
 inline const std::vector<const char*>& expert_extra_blocked_words() {
-  static const std::vector<const char*> blocked = {"setlowcfg", "shut", "trst", "statc", "logc", "datac", "totalcoul", "config", "prot"};
+  static const std::vector<const char*> blocked = {"setlowcfg", "shut", "trst", "statc", "logc", "datac", "totalcoul", "config", "prot", "ctrl", "time"};
   return blocked;
 }
 // The words that switch the power outputs of the battery (charge and discharge FETs): not through the console unless the mode is "off".
 inline bool expert_power_word(std::string_view word) { return word == "cfet" || word == "dfet"; }
-// The plain readings: no `accept_risk` is needed for them, and they are the only ones "strict" takes.
+// The list of what is allowed: the plain readings. No `accept_risk` is needed for them, and they are the only ones "strict" takes.
 inline const std::vector<const char*>& expert_reading_words() {
   static const std::vector<const char*> readings = {"pwr", "bat", "info", "soh", "stat", "help", "datalist"};
   return readings;
@@ -327,8 +326,8 @@ inline bool expert_blocked_word(std::string_view word) {
   return false;
 }
 
-// An expert line: one command, ASCII, at most 48 characters, words of letters, digits and a few signs; its first word may not be one of the blocked ones. Returns the clean line or "".
-inline std::string expert_line(std::string_view text, ExpertMode mode = ExpertMode::kBlocklist) {
+// An expert line: one command, ASCII, at most 48 characters, words of letters, digits and a few signs; in "strict" its first word must be one of the readings. Returns the clean line or "".
+inline std::string expert_line(std::string_view text, ExpertMode mode = ExpertMode::kStrict) {
   std::string out;
   bool gap = false;
   for (char c : text) {
@@ -351,9 +350,6 @@ inline std::string expert_line(std::string_view text, ExpertMode mode = ExpertMo
   for (char& c : first) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
   if (expert_blocked_word(first)) return "";
   if (mode == ExpertMode::kStrict && !expert_reading_word(first)) return "";
-  if (mode != ExpertMode::kOff) {
-    for (const char* w : expert_extra_blocked_words()) if (first == w) return "";
-  }
   // no later word may be a blocked one either (`help` followed by a name is harmless, but a line like "pwr tbar" is not worth the doubt)
   std::size_t pos = space;
   while (pos != std::string::npos) {

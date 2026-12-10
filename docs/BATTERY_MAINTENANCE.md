@@ -4,7 +4,7 @@
 
 The node can do, through the console of a Pylontech battery, most of what the maker's own tool (BatteryView) does: set its clock, clear its counters, restart it, write its capacity, change its
 limits and protections, switch its outputs, write its serial number, erase its external memory and send it new firmware. It is **off** unless the owner turns it on, in three independent places, and
-every operation is a *typed* one: there is no free command, except the expert console, which has a block list.
+every operation is a *typed* one: there is no free command, except the expert console, which by default only takes readings.
 
 **Nothing in this document has been tried on a real battery.** Everything is tested against a simulated console (`tests/battery_bench.hpp`) that answers the way the real console's logs show; a battery
 may answer differently, and the first thing a bench test finds is where. The staged plan to try it on a spare battery is in [BATTERY_BENCH_TEST_PLAN.md](BATTERY_BENCH_TEST_PLAN.md). Changing what a
@@ -78,7 +78,7 @@ been sent; the others can be stopped between two lines.
 | `write_barcode` | `tbar <serial>` | Changes which firmware image is considered valid for the battery: the serial number tells the chip, and a wrong one can let a wrong image through and destroy it. To read the serial number nothing has to be written: the readings carry it |
 | `eeprom_erase` | `eepe 0`, `trst`, `login`, `tbar <serial>` | By default the serial number is written back |
 | `firmware_update` | `updata`, XMODEM-1K, `tbar <serial>`, optionally `eepe 0`, then `totalcoul <Ah>` and `ctrl mostest on` | See below |
-| `expert_command` | one line, at most 48 characters | The words `updata`, `eepe`, `eepw`, `eepr`, `tbar`, `tmbar`, `flaw`, `flae`, `mm`, `login`, `logout`, `re`, `m2s`, `save`, `rtcw`, `socw`, `soccfg`, `socclr`, `urates`, `setprt` and a few more are blocked: they have a typed operation or must never be sent. With the default `battery.expert_mode` = `blocklist` the words `setlowcfg`, `shut`, `trst`, `statc`, `logc`, `datac`, `totalcoul`, `config`, `prot` and the outputs `cfet` and `dfet` are blocked too, and any line that is not a plain reading (`pwr`, `bat`, `info`, `soh`, `stat`, `help`, `datalist`) needs `accept_risk`; `strict` takes the plain readings only; `off` refuses only the first list |
+| `expert_command` | one line, at most 48 characters | With the default `battery.expert_mode` = `strict` only the readings of a list go (`pwr`, `bat`, `info`, `soh`, `stat`, `help`, `datalist`): whatever changes the battery, `ctrl` and `time` included, goes through its typed operation. `off` lets any other line through with `accept_risk`, except the words that must never be sent (`updata`, `eepe`, `eepw`, `eepr`, `tbar`, `tmbar`, `flaw`, `flae`, `mm`, `login`, `logout`, `re`, `m2s`, `save`, `rtcw`, `socw`, `soccfg`, `socclr`, `urates`, `setprt` and a few more), which are refused in both modes. The former value `blocklist` reads as `strict` |
 
 The lines marked in `core/battery_ops.hpp` as *seen* (`login`, `logout`, `info`, `stat`, `setlowcfg`, `eepe 0`, `trst`, `tbar <serial>`, `totalcoul`, `ctrl mostest on`, `updata`) come from the logs of
 the maker's tool on real batteries. The others come from the console's own help text and the tool's configuration files: their exact form is confirmed by the read-back on the first try.

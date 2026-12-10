@@ -65,7 +65,7 @@ void take(const config::Settings& settings) {
   g_limits.timeout_s = settings.battery_history.timeout_s;
   g_limits.quiet_s = settings.battery_history.quiet_s;
   g_command_key = settings.battery.command_key;
-  g_require_sig = settings.battery.require_sig;
+  g_require_sig = config::battery_signature_required(settings);
 }
 }  // namespace
 

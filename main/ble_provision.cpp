@@ -248,7 +248,9 @@ int on_gap(struct ble_gap_event* event, void*) {
         struct ble_sm_io io{};
         io.action = BLE_SM_IOACT_DISP;
         io.passkey = auth::ble_random_passkey([] { return esp_random(); });
-        ESP_LOGW(kTag, "Bluetooth pairing PIN: %06u (random, valid for this pairing only)", static_cast<unsigned>(io.passkey));
+        // The PIN goes to the cable's console only: the log is kept in memory and any signed-in person, also one who may only look, can read it in the panel.
+        std::printf("Bluetooth pairing PIN: %06u (random, valid for this pairing only)\n", static_cast<unsigned>(io.passkey));
+        ESP_LOGW(kTag, "a Bluetooth pairing asks for a PIN: it is shown on the USB console");
         ble_sm_inject_io(event->passkey.conn_handle, &io);
       } else if (event->passkey.params.action == BLE_SM_IOACT_DISP && g_fixed_passkey.load() >= 0) {
         struct ble_sm_io io{};

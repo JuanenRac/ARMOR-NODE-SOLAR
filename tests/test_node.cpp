@@ -156,9 +156,9 @@ static void test_settings_document() {
   CHECK(!config::load("{\"system\":{\"login_limit_per_minute\":121}}", s, edited, problems) && has(problems, "system.login_limit_per_minute", "range"));
   problems.clear();
   { config::Settings zero = s; zero.login_limit_per_minute = 0; config::Settings back; CHECK(config::load(config::to_json(zero, true), s, back, problems) && back.login_limit_per_minute == 0); }
-  // sealing the stored secrets is a setting: off until it says otherwise, read from "security", refused when it is not a flag, and written back
+  // sealing the stored secrets is a setting: on until it says otherwise, read from "security", refused when it is not a flag, and written back
   problems.clear();
-  CHECK(!s.seal_secrets);
+  CHECK(s.seal_secrets);
   CHECK(!config::load("{\"security\":{\"seal_secrets\":\"yes\"}}", s, edited, problems) && has(problems, "security.seal_secrets", "invalid"));
   problems.clear();
   CHECK(config::load("{\"security\":{\"seal_secrets\":true}}", s, edited, problems) && edited.seal_secrets);
@@ -180,10 +180,10 @@ static void test_settings_document() {
     config::Settings back; problems.clear();
     CHECK(config::load(config::to_json(out, true), fresh, back, problems) && !back.ota_check_board && back.ota_require_board_mark);
   }
-  // the signature of a firmware uploaded by hand: off until the settings say otherwise, read and written on its own, and a document without it keeps it
+  // the signature of a firmware uploaded by hand: on until the settings say otherwise, read and written on its own, and a document without it keeps it
   {
     config::Settings out, kept, off; problems.clear();
-    CHECK(!s.ota_require_sig);
+    CHECK(s.ota_require_sig);
     CHECK(!config::load("{\"security\":{\"ota_require_sig\":\"on\"}}", s, out, problems) && has(problems, "security.ota_require_sig", "invalid"));
     problems.clear();
     CHECK(config::load("{\"security\":{\"ota_require_sig\":true}}", s, out, problems) && out.ota_require_sig && config::to_json(out, true).find("\"ota_require_sig\":true") != std::string::npos);
@@ -1332,7 +1332,7 @@ static void test_the_signature_of_the_battery_orders_and_of_the_control_orders()
   config::Settings base = valid_settings();
   config::Settings out;
   config::Problems problems;
-  CHECK(!base.battery.require_sig && !base.control_require_sig && base.battery.command_key.empty());
+  CHECK(base.battery.require_sig && base.control_require_sig && base.battery.command_key.empty());
   CHECK(config::load(std::string("{\"battery\":{\"command_key\":\"") + kBatteryKey + "\",\"require_sig\":true},\"security\":{\"control_require_sig\":true}}", base, out, problems));
   CHECK(out.battery.command_key == kBatteryKey && out.battery.require_sig && out.control_require_sig);
   const std::string shown = config::to_json(out, false);
@@ -1341,9 +1341,8 @@ static void test_the_signature_of_the_battery_orders_and_of_the_control_orders()
   problems.clear();
   CHECK(!config::load("{\"battery\":{\"command_key\":\"abc\"}}", base, out, problems) && has(problems, "battery.command_key", "invalid"));
   problems.clear();
-  CHECK(!config::load("{\"battery\":{\"require_sig\":true}}", base, out, problems) && has(problems, "battery.command_key", "required"));   // a signature nobody can check
-  problems.clear();
-  CHECK(!config::load("{\"security\":{\"control_require_sig\":true}}", base, out, problems) && has(problems, "battery.command_key", "required"));
+  // asked for with no key yet: the settings are good (they are the ones of a new node); core/solar_config.hpp says when each signature applies
+  CHECK(config::load("{\"battery\":{\"require_sig\":true},\"security\":{\"control_require_sig\":true}}", base, out, problems));
   problems.clear();
   CHECK(!config::load("{\"battery\":{\"require_sig\":\"yes\"}}", base, out, problems) && has(problems, "battery.require_sig", "invalid"));
   // the orders themselves are checked by the shared code

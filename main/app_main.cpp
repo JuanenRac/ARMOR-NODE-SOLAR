@@ -60,10 +60,11 @@ void setup_reminder_task(void*) {
     std::string fixed_pin;   // the PIN the operator chose (ble.passkey_mode "fixed"), empty otherwise
     armor::store::with_settings([&](const armor::config::Settings& s) { random_pin = s.ble_passkey == armor::config::BlePasskeyMode::kRandomDisplay; if (s.ble_passkey == armor::config::BlePasskeyMode::kFixed) fixed_pin = s.ble_passkey_pin; });
     if (random_pin) {
-      ESP_LOGW(kTag, "SETUP: this node has no user yet. Join the Wi-Fi \"%s\", open http://192.168.4.1/ and enter the setup code %s (to pair over Bluetooth the PIN is random and appears here when a phone starts pairing)",
+      // To the cable's console only: the log the panel shows is read by anyone signed in, and the set-up code and the PIN made from it stay valid.
+      std::printf("SETUP: this node has no user yet. Join the Wi-Fi \"%s\", open http://192.168.4.1/ and enter the setup code %s (to pair over Bluetooth the PIN is random and appears here when a phone starts pairing)\n",
                n.ap_ssid.empty() ? "ARMOR-SETUP-..." : n.ap_ssid.c_str(), armor::store::setup_code().c_str());
     } else {
-    ESP_LOGW(kTag, "SETUP: this node has no user yet. Join the Wi-Fi \"%s\", open http://192.168.4.1/ and enter the setup code %s (to pair over Bluetooth the phone asks for the PIN %06u)",
+    std::printf("SETUP: this node has no user yet. Join the Wi-Fi \"%s\", open http://192.168.4.1/ and enter the setup code %s (to pair over Bluetooth the phone asks for the PIN %06u)\n",
              n.ap_ssid.empty() ? "ARMOR-SETUP-..." : n.ap_ssid.c_str(), armor::store::setup_code().c_str(), static_cast<unsigned>(armor::auth::ble_effective_passkey(fixed_pin, armor::store::setup_code())));
     }
     vTaskDelay(pdMS_TO_TICKS(15000));
@@ -152,8 +153,8 @@ extern "C" void app_main() {
     control.publish = [](const std::string& topic, const std::string& payload) { armor::mqtt_link::publish(topic, payload); };
     control.publish_retained = [](const std::string& topic, const std::string& payload) { armor::mqtt_link::publish_retained(topic, payload); };
     control.busy = []() { return armor::maintenance::busy() ? armor::control::Busy::kBattery : armor::control::Busy::kNone; };   // a battery operation is not cut in the middle
-    // The orders to the node itself may need the signature of the server (security.control_require_sig, off by default); the nonces of the last ones are kept for the replay check.
-    control.authorize = [require = settings.control_require_sig, key = settings.battery.command_key](const std::string& payload, std::string& plain) {
+    // The orders to the node itself need the signature of the server once the node has a key (security.control_require_sig, on by default); the nonces of the last ones are kept for the replay check.
+    control.authorize = [require = armor::config::control_signature_required(settings), key = settings.battery.command_key](const std::string& payload, std::string& plain) {
       static armor::command_sig::NonceCache nonces;
       const std::int64_t wall = armor::mqtt_link::clock_is_set() ? static_cast<std::int64_t>(armor::mqtt_link::wall_clock_ms()) : 0;
       return armor::command_sig::control_authorized(require, key, payload, nonces, wall, plain);

@@ -35,7 +35,7 @@ jobs:
 
       # the script takes Playwright from the Studio checkout next to this one (ARMOR-STUDIO/e2e/node_modules)
       - name: Fetch Studio, which holds Playwright
-        run: git clone --depth 1 https://github.com/JuanenRac/ARMOR-STUDIO.git ../ARMOR-STUDIO
+        run: git clone --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY_OWNER/ARMOR-STUDIO.git" ../ARMOR-STUDIO
 
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

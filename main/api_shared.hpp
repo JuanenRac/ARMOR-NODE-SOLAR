@@ -14,7 +14,7 @@ std::string ports_json();           // {"ports":[...],"catalog":[...]}: the stat
 std::string config_get_json();      // {"config":{...},"channel_auto":n,"firmware":"x.y.z"}: no password ever leaves the node
 // The same document the flash keeps, secrets and all: an admin downloading the node's whole configuration to load onto an identical
 // unit (manufacturing a batch of nodes), not something the ordinary panel pages ever call.
-std::string config_export_json();
+std::string config_export_json(bool battery_secrets);
 std::string problems_json(const config::Problems& problems);   // [{"path":..,"code":..}]
 
 enum class PutResult { kSaved, kInvalid, kStorage };

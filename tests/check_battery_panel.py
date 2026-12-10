@@ -80,10 +80,18 @@ def problems_of(ops: str, page: str, texts: str, web: str, node: str) -> list[st
     post = body(web, "esp_err_t post_battery(")
     if 'step != "cancel" && !password_again(' not in post:
         found.append("the password is not asked again before an order")
-    again = body(web, "bool password_again(")
+    if "same_password(r, who, password)" not in body(web, "bool password_again("):
+        found.append("password_again does not check the password")
+    again = body(web, "bool same_password(")
     for needle in ("store::user_verify(", "g_user_throttle.allowed(", "g_user_throttle.failure("):
         if needle not in again:
-            found.append(f"password_again lacks {needle}")
+            found.append(f"same_password lacks {needle}")
+    # a firmware, a slot and the copy of the settings need more than a session
+    for handler in ("post_ota", "post_ota_switch", "post_ota_copy", "get_config_export"):
+        if "sensitive_gate(r, who)" not in body(web, f"esp_err_t {handler}("):
+            found.append(f"{handler} does not ask for HTTPS and the password again")
+    if "sensitive::loosens(document, on) && !sensitive_gate(r, who)" not in body(web, "esp_err_t put_config("):
+        found.append("switching a protection off does not ask for the password again")
     for handler in ("esp_err_t get_battery(", "esp_err_t get_battery_audit("):
         text = body(web, handler)
         if "require(r, who, true, false)" not in text or "is_tls(r)" not in text:

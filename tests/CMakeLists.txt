@@ -37,6 +37,8 @@ add_executable(test_usb test_usb.cpp)
 add_executable(test_can test_can.cpp)
 # the further reading questions, the Seplos and Growatt readers and the guard that none of them writes
 add_executable(test_readonly test_readonly.cpp)
+# the locks that are on by default
+add_executable(test_sensitive_lock test_sensitive_lock.cpp)
 # something on the USB socket that cannot be enumerated: which lines count, when they are hidden, the pause and its settings
 add_executable(test_usb_guard test_usb_guard.cpp)
 add_executable(test_status_led test_status_led.cpp)
@@ -87,6 +89,7 @@ enable_testing()
 add_test(NAME usb COMMAND test_usb)
 add_test(NAME can COMMAND test_can)
 add_test(NAME readonly COMMAND test_readonly)
+add_test(NAME sensitive_lock COMMAND test_sensitive_lock)
 add_test(NAME battery_history COMMAND test_battery_history)
 add_test(NAME usb_guard COMMAND test_usb_guard)
 add_test(NAME status_led COMMAND test_status_led)
