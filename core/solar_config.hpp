@@ -307,6 +307,15 @@ struct BatteryWrite {
   std::string expert_mode = "blocklist";   // the expert console: "blocklist" (default), "strict" (plain readings only) or "off" (only what must never be sent is refused)
 };
 
+// Reading the history a Pylontech battery keeps itself (core/battery_history.hpp), only when the server asks for it: whether the node answers such a request, the most points one request
+// may read, the most seconds it may last and how long the battery may stay silent before it ends. It only reads (one command of the console's list of readings and the keys of its pager).
+struct HistorySettings {
+  bool enabled = true;
+  int max_points = 96;     // 1 to 512
+  int timeout_s = 120;     // 10 to 600
+  int quiet_s = 10;        // 2 to 60
+};
+
 // The summary of the whole system (core/solar_system.hpp) and the alerts the node raises on its own. Everything is OFF until the owner turns it on: the message needs the broker to
 // let the node write armor/solar/<node>/system (mqtt_identity.sh of ARMOR-DEVOPS gives that line to the nodes it makes from now on; an older node needs `upgrade-node`), and an alert is a
 // decision about the owner's battery, so it is never taken for them. The limits are the owner's, in the configuration file; the numbers here are only where a panel starts.
@@ -401,6 +410,7 @@ struct Settings {
   bool capture_enabled = false;
   int capture_frames = framecap::kDefaultFrames;
   BatteryWrite battery;
+  HistorySettings battery_history;
   SummarySettings summary;
   CellLimits cell_limits;
   UsbHost usb;
@@ -906,6 +916,12 @@ inline void read_settings(const json::Value& document, Settings& s, Problems& pr
     read_int(*summary, "temperature_high_c", s.summary.temperature_high_c, 0, 120, "summary.temperature_high_c", problems);
     read_int(*summary, "temperature_low_c", s.summary.temperature_low_c, -40, 60, "summary.temperature_low_c", problems);
   }
+  if (const json::Value* history = document.get("battery_history"); history != nullptr && history->is_object()) {
+    read_bool(*history, "enabled", s.battery_history.enabled, "battery_history.enabled", problems);
+    read_int(*history, "max_points", s.battery_history.max_points, 1, 512, "battery_history.max_points", problems);
+    read_int(*history, "timeout_s", s.battery_history.timeout_s, 10, 600, "battery_history.timeout_s", problems);
+    read_int(*history, "quiet_s", s.battery_history.quiet_s, 2, 60, "battery_history.quiet_s", problems);
+  }
   if (const json::Value* battery = document.get("battery"); battery != nullptr && battery->is_object()) {
     read_bool(*battery, "write_enabled", s.battery.enabled, "battery.write_enabled", problems);
     read_secret(*battery, "service_password", s.battery.service_password, "battery.service_password", problems);
@@ -1083,6 +1099,9 @@ inline Problems validate(const Settings& s) {
     if (s.status_led.pin < 0) bad(problems, "status_led.pin", "required"); else claim(s.status_led.pin, "status_led", "status_led.pin");
   }
   if (s.summary.temperature_low_c >= s.summary.temperature_high_c) bad(problems, "summary.temperature_low_c", "range");
+  if (s.battery_history.max_points < 1 || s.battery_history.max_points > 512) bad(problems, "battery_history.max_points", "range");
+  if (s.battery_history.timeout_s < 10 || s.battery_history.timeout_s > 600) bad(problems, "battery_history.timeout_s", "range");
+  if (s.battery_history.quiet_s < 2 || s.battery_history.quiet_s > 60) bad(problems, "battery_history.quiet_s", "range");
   // the limits keep their order: an alarm is never inside the warning it follows
   detail::check_limits(s.cell_limits, "cell_limits.", problems);
   // each battery port: its chemistry, nominal voltage, cells and limits; and what only a Pylontech port has
@@ -1234,6 +1253,8 @@ inline std::string to_json(const Settings& s, bool secrets) {
       .field("temp_low_c", s.cell_limits.temp_low_c).field("temp_high_c", s.cell_limits.temp_high_c).end_object();
   w.key("summary").begin_object().field("publish", s.summary.publish).field("alerts", s.summary.alerts).field("every_s", s.summary.every_s).field("soc_low_percent", s.summary.soc_low_percent)
       .field("cell_over_mv", s.summary.cell_over_mv).field("temperature_high_c", s.summary.temperature_high_c).field("temperature_low_c", s.summary.temperature_low_c).end_object();
+  w.key("battery_history").begin_object().field("enabled", s.battery_history.enabled).field("max_points", s.battery_history.max_points).field("timeout_s", s.battery_history.timeout_s)
+      .field("quiet_s", s.battery_history.quiet_s).end_object();
   w.key("battery").begin_object().field("write_enabled", s.battery.enabled).field("expert_mode", s.battery.expert_mode);
   if (secrets) w.field("service_password", s.battery.service_password); else w.field("service_password_set", !s.battery.service_password.empty());
   w.field("require_sig", s.battery.require_sig);

@@ -34,6 +34,7 @@ extern "C" {
 #include "improv_serial.hpp"
 #include "ble_provision.hpp"
 #include "github_update.hpp"
+#include "battery_history.hpp"
 #include "battery_maintenance.hpp"
 #include "can_link.hpp"
 #include "clock_sync.hpp"
@@ -203,6 +204,7 @@ extern "C" void app_main() {
   // system.web_recovery (off by default): restart when the panel stays silent; it also says here why a restart of its kind was made.
   armor::webrecovery::start(panel_ok && !setup && settings.web_recovery, settings.web_recovery_after_s);
   if (!setup) armor::maintenance::start(settings);   // subscribes before the broker link starts
+  if (!setup) armor::batteryhistory::start(settings);   // the history a battery keeps itself, only when the server asks (subscribes before the broker link starts)
   armor::mqtt_link::start(settings);
   // The health report every node says about itself (uptime, why it restarted, memory, link, broker reconnects, the last error): armor/health/<node>, see ARMOR-COMMON node_health.schema.json.
   if (!setup && settings.mqtt.enabled) {

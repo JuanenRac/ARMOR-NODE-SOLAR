@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "core/battery_history.hpp"
 #include "core/battery_ops.hpp"
 #include "core/pylontech.hpp"
 #include "core/battery_runner.hpp"
@@ -91,6 +92,10 @@ struct ConsoleStatus {
 };
 std::string start_console(std::size_t index, const std::string& command);
 ConsoleStatus console_status(std::size_t index);
+
+// Reading the history a Pylontech battery keeps itself (core/battery_history.hpp), asked by the server: run once by the port's own task between two readings, which wait meanwhile, and
+// answered in pieces on armor/solar/<node>/history/result as they are read. Returns "" when it was taken, or why not: no_port, not_pylontech, busy (the answer to the server says so).
+std::string start_history(std::size_t index, const solar::history::Request& request, const solar::history::Limits& limits);
 
 // The owner forgets the battery modules of a Pylontech port that do not answer (core/module_absence.hpp): they leave its list and its totals at once, and the settings saved for the port
 // are not touched. Run by the port's own task on its next turn. Returns "" when it was asked, or why not: no_port, not_pylontech.

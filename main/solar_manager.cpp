@@ -13,6 +13,7 @@
 #include <ctime>
 #include <memory>
 #include <mutex>
+#include <string_view>
 extern "C" {
 #include "esp_app_desc.h"
 #include "esp_attr.h"
@@ -61,6 +62,11 @@ struct Slot {
   // the console question asked from the panel
   std::atomic<bool> console_requested{false};
   ConsoleStatus console;
+  // the history the battery keeps itself, asked by the server (core/battery_history.hpp)
+  std::atomic<bool> history_requested{false};
+  bool history_running = false;
+  solar::history::Request history_request;
+  solar::history::Limits history_limits;
   // a battery maintenance job (core/battery_ops.hpp), handed over by battery_maintenance.cpp and run by the port's task
   std::atomic<bool> battery_requested{false};
   std::shared_ptr<BatteryJob> battery_job;
@@ -400,6 +406,86 @@ void run_console(Slot& slot, Line& port) {
   slot.console.truncated = probe.truncated();
 }
 
+// The count of history points the battery said in `stat` (HisData Items), so that a request for the newest points starts at the right item; 0 when it has not said it.
+long long history_items(const solar::Poller& poller) {
+  long long items = 0;
+  int number = 1000;
+  for (const solar::pylontech::Module& m : poller.modules()) {
+    for (const auto& counter : m.counters) {
+      if (counter.first == "hisdata_items" && counter.second > 0 && m.number < number) { items = counter.second; number = m.number; }
+    }
+  }
+  return items;
+}
+
+// Reads the history the server asked for and publishes it in pieces as it comes: the console's `datalist history` (one reading command) and the keys of its pager, nothing else.
+// The port's readings wait meanwhile; the battery is left at its prompt afterwards (Escape when the reading stopped inside the table), so the next reading finds the console free.
+template <class Line>
+void run_history(Slot& slot, Line& port, long long items_known, const std::function<void()>& beat) {
+  solar::history::Request request;
+  solar::history::Limits limits;
+  {
+    std::lock_guard<std::mutex> guard(slot.lock);
+    request = slot.history_request;
+    limits = slot.history_limits;
+  }
+  const std::string topic = solar::history::result_topic(slot.node_id);
+  const auto stamp = [] { return static_cast<long long>(mqtt_link::clock_is_set() ? mqtt_link::wall_clock_ms() : uptime_ms()); };
+  int part = 0;
+  long long total = 0;
+  const auto send = [&](const char* state, const std::string& error, int save_every_s, const std::vector<solar::pylontech::DataRow>& rows) {
+    std::size_t kept = 0;
+    std::string payload = solar::history::piece_json(slot.node_id, stamp(), request.command_id, request.port, state, error, part, total, save_every_s, rows, &kept);
+    if (std::string_view(state) != "running") {   // the last piece says the total, its own points included
+      total += static_cast<long long>(kept);
+      payload = solar::history::piece_json(slot.node_id, stamp(), request.command_id, request.port, state, error, part, total, save_every_s, rows);
+    } else {
+      total += static_cast<long long>(kept);
+    }
+    ++part;
+    if (g_publish) g_publish(topic, payload);
+  };
+  const int wanted = request.max_points > 0 ? std::min(request.max_points, limits.max_points) : limits.max_points;
+  const int item = solar::history::first_item(request.from_item, wanted, items_known);
+  std::unique_ptr<solar::history::Reader> reader = std::make_unique<solar::history::Reader>();   // its rows and its lines go to the external memory with the rest of the port's data
+  std::string why;
+  if (!reader->start(item, wanted, limits, uptime_ms(), why)) {
+    send("error", why, -1, {});
+  } else {
+    ESP_LOGI(kTag, "port %u: reading the battery's own history (%s, at most %u points)", static_cast<unsigned>(slot.index + 1), reader->command().c_str(), static_cast<unsigned>(reader->wanted()));
+    port.discard();
+    std::uint8_t buffer[256];
+    std::vector<solar::pylontech::DataRow> rows;
+    std::uint64_t last_beat = uptime_ms();
+    while (reader->running()) {
+      const std::vector<std::uint8_t> request_bytes = reader->next_tx(uptime_ms());
+      if (!request_bytes.empty() && !port.write(request_bytes.data(), request_bytes.size())) ESP_LOGW(kTag, "port %u: the history could not be asked", static_cast<unsigned>(slot.index + 1));
+      const std::size_t n = port.read(buffer, sizeof buffer, 40);
+      if (n > 0) reader->on_rx(buffer, n, uptime_ms());
+      reader->tick(uptime_ms());
+      while (reader->running() && reader->take_piece(rows)) send("running", "", reader->save_every_s(), rows);
+      if (uptime_ms() - last_beat >= 1000) { last_beat = uptime_ms(); if (beat) beat(); summary_tick(last_beat); }
+    }
+    // what is left: every piece but the last goes as running, the last one says how it ended (an empty one when nothing is left)
+    std::vector<std::vector<solar::pylontech::DataRow>> left;
+    while (reader->take_piece(rows)) left.push_back(rows);
+    const solar::history::End end = reader->end();
+    const char* final_state = solar::history::state_of(end);
+    const std::string error = end == solar::history::End::kNoAnswer ? "no_answer" : "";
+    for (std::size_t i = 0; i + 1 < left.size(); ++i) send("running", "", reader->save_every_s(), left[i]);
+    send(final_state, error, reader->save_every_s(), end == solar::history::End::kNoAnswer || left.empty() ? std::vector<solar::pylontech::DataRow>() : left.back());
+    if (reader->may_be_in_pager()) {
+      const std::vector<std::uint8_t> bye = solar::history::Reader::farewell();
+      port.write(bye.data(), bye.size());
+      port.read(buffer, sizeof buffer, 300);
+    }
+    port.discard();
+    ESP_LOGI(kTag, "port %u: the battery's own history: %s, %lld points", static_cast<unsigned>(slot.index + 1), final_state, total);
+  }
+  std::lock_guard<std::mutex> guard(slot.lock);
+  slot.history_running = false;
+}
+
 // Runs the battery maintenance job that was handed over, line by line, and tells how it went. The port's readings wait meanwhile (this is the port's own task). Nothing here
 // has run on a board; the plan and the runner are tested on a computer against a simulated console.
 template <class Line>
@@ -522,6 +608,7 @@ void port_task(void* argument) {
     if (slot.forget_requested.exchange(false)) poller.forget_absent(uptime_ms());
     if (slot.settings_requested.exchange(false)) run_bms_settings(slot, *port);
     if (slot.console_requested.exchange(false)) run_console(slot, *port);
+    if (slot.history_requested.exchange(false)) { poller.abort(uptime_ms()); run_history(slot, *port, history_items(poller), [beat_id] { nodeguard::beat(beat_id); }); }
     if (slot.battery_requested.exchange(false)) run_battery(slot, *port);
     const std::uint64_t now = uptime_ms();
     const std::vector<std::uint8_t> request = poller.next_tx(now);
@@ -666,6 +753,16 @@ void group_task(void* argument) {
         line->configure(m.baud, m.invert);
         line->discard();
         run_console(slot, *line);
+        group->invalidate_line();
+      }
+      for (std::size_t k = 0; k < job.ports.size(); ++k) {
+        Slot& slot = g_slots[job.ports[k]];
+        if (!slot.history_requested.exchange(false)) continue;
+        const solar::MuxMember& m = group->members()[k];
+        line->select(m.channel);
+        line->configure(m.baud, m.invert);
+        line->discard();
+        run_history(slot, *line, history_items(group->poller(k)), [beat_id] { nodeguard::beat(beat_id); });
         group->invalidate_line();
       }
       for (std::size_t k = 0; k < job.ports.size(); ++k) {
@@ -868,6 +965,20 @@ std::string start_console(std::size_t index, const std::string& command) {
   slot.console.state = "running";
   slot.console.command = canonical;
   slot.console_requested = true;
+  return "";
+}
+
+std::string start_history(std::size_t index, const solar::history::Request& request, const solar::history::Limits& limits) {
+  if (index >= config::kSlotCount) return "no_port";
+  Slot& slot = g_slots[index];
+  std::lock_guard<std::mutex> guard(slot.lock);
+  if (!slot.status.enabled) return "no_port";
+  if (slot.status.kind != "pylontech" || slot.status.rs485_frames) return "not_pylontech";
+  if (slot.history_running || slot.console.state == "running" || slot.battery_running || g_probe_port.load() == static_cast<int>(index)) return "busy";
+  slot.history_request = request;
+  slot.history_limits = limits;
+  slot.history_running = true;
+  slot.history_requested = true;
   return "";
 }
 

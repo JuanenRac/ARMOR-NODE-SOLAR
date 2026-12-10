@@ -22,6 +22,7 @@ extern "C" {
 #include "esp_timer.h"
 }
 #include "chip_temp.hpp"
+#include "battery_history.hpp"
 #include "battery_maintenance.hpp"
 #include "clock_sync.hpp"
 #include "github_update.hpp"
@@ -258,6 +259,7 @@ PutResult put_config(std::string_view document, config::Problems& problems, bool
   if (before->time.zone != after->time.zone) clocksync::set_zone(after->time.zone);
   manager::set_capture(after->capture_enabled, after->capture_frames);
   maintenance::apply(*after);
+  batteryhistory::apply(*after);
   return PutResult::kSaved;
 }
 
