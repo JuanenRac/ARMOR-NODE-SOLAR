@@ -828,6 +828,82 @@ static void test_ant_decoder() {
   CHECK(armor::json::parse(battery_json("solar-1", "ant-1", 1700000000000ULL, one), alarm) && alarm.get("alarm")->boolean == true);
 }
 
+// The old frame with other MOSFET codes, its check sum made again.
+static std::vector<std::uint8_t> ant_old_with(int charge, int discharge) {
+  std::vector<std::uint8_t> f = kOld8S;
+  f[103] = static_cast<std::uint8_t>(charge);
+  f[104] = static_cast<std::uint8_t>(discharge);
+  unsigned sum = 0;
+  for (std::size_t i = 4; i < ant::kOldFrameSize - 2; ++i) sum += f[i];
+  f[138] = static_cast<std::uint8_t>((sum >> 8) & 0xFF);
+  f[139] = static_cast<std::uint8_t>(sum & 0xFF);
+  return f;
+}
+
+static bool has_flag(const pylontech::Module& m, const std::string& word) {
+  for (const pylontech::CellFlag& f : m.cell_flags) if (f.word == word && std::string(f.column) == "system" && f.cell < 0) return true;
+  return false;
+}
+
+static void test_ant_labels() {
+  // every sensor says what it measures: the probes T1.., the MOSFETs' and the board's; the empty slots and the "no sensor" value are not sensors
+  ant::Reading r;
+  CHECK(ant::decode_new(kNew16S.data(), kNew16S.size(), r));
+  const auto& s = r.module.temperature_sensors;
+  CHECK(s.size() == r.module.temperatures_c.size() && !s.empty());
+  CHECK(std::string(s[0].kind) == "probe" && s[0].label == std::string_view("T1") && near(s[0].c, 1, 0.01) && s[0].state.empty());
+  CHECK(ant::decode_new(kNew2021.data(), kNew2021.size(), r) && r.module.temperature_sensors.size() == 5);
+  int probes = 0, mos = 0, board = 0;
+  for (const pylontech::TempSensor& t : r.module.temperature_sensors) {
+    const std::string kind = t.kind;
+    if (kind == "probe") ++probes;
+    if (kind == "mos") { ++mos; CHECK(t.label == std::string_view("MOS")); }
+    if (kind == "bms") { ++board; CHECK(t.label == std::string_view("Board")); }
+  }
+  CHECK(probes >= 1 && mos == 1 && board == 1);
+  CHECK(ant::decode_old(kOld8S.data(), kOld8S.size(), r) && r.module.temperature_sensors.size() == 4);
+  for (const pylontech::TempSensor& t : r.module.temperature_sensors) CHECK(std::string(t.kind) == "probe");
+  CHECK(ant::decode_old(kOld2021.data(), kOld2021.size(), r) && r.module.temperature_sensors.size() == 4);   // -40 is "no sensor"
+  // the sensors reach the message
+  CHECK(pylontech::sensors_of(r.module).size() == 4);
+
+  // a healthy battery has no protection flag
+  CHECK(ant::decode_old(kOld8S.data(), kOld8S.size(), r) && r.module.cell_flags.empty());
+
+  // a battery too hot to charge: the flag names it and the probes say "High"
+  std::vector<std::uint8_t> f = ant_old_with(6, 1);
+  CHECK(ant::decode_old(f.data(), f.size(), r) && r.protecting && has_flag(r.module, "Chg:BattOverTemp") && r.module.cell_flags.size() == 1);
+  for (const pylontech::TempSensor& t : r.module.temperature_sensors) CHECK(t.state == std::string_view("High"));
+
+  // a short circuit while discharging and a MOSFET too hot to charge: two flags, the MOSFETs' state is high
+  f = ant_old_with(7, 12);
+  CHECK(ant::decode_old(f.data(), f.size(), r) && has_flag(r.module, "Chg:MosOverTemp") && has_flag(r.module, "Dsg:ShortCircuit") && r.module.mosfet_temperature_state == "High");
+  // too cold: the probes say "Low"
+  f = ant_old_with(17, 17);
+  CHECK(ant::decode_old(f.data(), f.size(), r) && has_flag(r.module, "Chg:LowTemp") && has_flag(r.module, "Dsg:LowTemp"));
+  for (const pylontech::TempSensor& t : r.module.temperature_sensors) CHECK(t.state == std::string_view("Low"));
+  // states that are not protections (full, waiting, switched off by hand) raise nothing
+  f = ant_old_with(4, 15);
+  CHECK(ant::decode_old(f.data(), f.size(), r) && !r.protecting && r.module.cell_flags.empty());
+
+  // every name fits a flag's word, and every protecting code has one
+  for (int code = 0; code <= 25; ++code) {
+    CHECK(std::string(ant::charge_reason(code)).size() <= 12 && std::string(ant::discharge_reason(code)).size() <= 12);
+    if (ant::charge_protects(code)) CHECK(*ant::charge_reason(code) != 0);
+    if (ant::discharge_protects(code)) CHECK(*ant::discharge_reason(code) != 0);
+  }
+
+  // the flags go out in the message, without a cell, and with the alarm set
+  f = ant_old_with(2, 1);
+  CHECK(ant::decode_old(f.data(), f.size(), r));
+  std::vector<pylontech::Module> one(1, r.module);
+  armor::json::Value msg;
+  CHECK(armor::json::parse(battery_json("solar-1", "ant-1", 1700000000000ULL, one), msg));
+  const std::string text = battery_json("solar-1", "ant-1", 1700000000000ULL, one);
+  CHECK(text.find("\"Chg:Overcharge\"") != std::string::npos && text.find("\"kind\":\"probe\"") != std::string::npos);
+  CHECK(msg.get("alarm")->boolean == true);
+}
+
 static void test_ant_framer() {
   ant::Framer framer;
   std::vector<std::uint8_t> frame;
@@ -1071,12 +1147,14 @@ static void test_ant_settings_reader() {
 // A BMS with many temperature sensors: the message lists at most eight (the server refuses a longer list), and the mean still counts every sensor.
 static void test_ant_temperature_cap() {
   armor::solar::ant::Reading reading;
-  const std::vector<int> temperatures = {20, 21, 22, 23, 24, 25, 26, 27, 28, 29};   // ten: eight sensors, the MOSFETs and the balancer
+  std::vector<armor::solar::ant::detail::Probe> temperatures;   // ten: eight sensors, the MOSFETs and the balancer
+  for (int t = 20; t <= 29; ++t) temperatures.push_back(armor::solar::ant::detail::Probe{t, "probe", ""});
   armor::solar::ant::detail::finish(reading, temperatures, 0.0, 50, 10.0, 100.0);
   CHECK(reading.module.temperatures_c.size() == armor::solar::ant::kMaxTemperatures);
   CHECK(reading.module.temperatures_c.front() == 20 && reading.module.temperatures_c.back() == 27);
   CHECK(reading.module.temperature_low_c == 20 && reading.module.temperature_high_c == 29);   // the extremes still see all ten
   CHECK(reading.module.temperature_c > 24.4 && reading.module.temperature_c < 24.6);          // mean of the ten
+  CHECK(reading.module.temperature_sensors.size() == armor::solar::ant::kMaxTemperatures);
 }
 
 // The balancer's mask of both ANT protocols: the cells are counted from 0, and a mask that names a cell the battery does not have says nothing.
@@ -1270,6 +1348,7 @@ int main() {
   test_pylontech_faults();
   test_raw_port();
   test_ant_decoder();
+  test_ant_labels();
   test_ant_framer();
   test_ant_port();
   test_ant_settings_frames();

@@ -75,6 +75,25 @@ inline bool discharge_protects(int code) {
   return (code >= 2 && code <= 10) || code == 12 || code == 13 || code == 14 || (code >= 16 && code <= 19);
 }
 
+// The short name of a MOSFET status that is a protection (the table of docs/PROTOCOLS.md), "" for a status that is not one. Twelve characters at most: with "Chg:" or
+// "Dsg:" in front it fits the sixteen of a flag's word.
+inline const char* charge_reason(int code) {
+  switch (code) {
+    case 2: return "Overcharge";   case 3: return "OverCurrent";  case 5: return "TotalOverV";   case 6: return "BattOverTemp";
+    case 7: return "MosOverTemp";  case 8: return "AbnCurrent";   case 9: return "BalWireOff";   case 10: return "BoardOvTemp";
+    case 12: return "OpenFailed";  case 13: return "DsgMosFault"; case 16: return "OverVolt2";   case 17: return "LowTemp";
+    case 18: return "CellDiff";    case 20: return "SelfCheck";   default: return "";
+  }
+}
+inline const char* discharge_reason(int code) {
+  switch (code) {
+    case 2: return "OverDischrg";  case 3: return "OverCurrent";  case 4: return "OverCurrent2"; case 5: return "TotalUnderV";
+    case 6: return "BattOverTemp"; case 7: return "MosOverTemp";  case 8: return "AbnCurrent";   case 9: return "BalWireOff";
+    case 10: return "BoardOvTemp"; case 12: return "ShortCircuit"; case 13: return "DsgMosFault"; case 14: return "StartFailed";
+    case 16: return "UnderVolt2";  case 17: return "LowTemp";      case 18: return "CellDiff";    case 19: return "SelfCheck";   default: return "";
+  }
+}
+
 namespace detail {
 inline unsigned u16_be(const std::uint8_t* p) { return (static_cast<unsigned>(p[0]) << 8) | p[1]; }
 inline unsigned u16_le(const std::uint8_t* p) { return (static_cast<unsigned>(p[1]) << 8) | p[0]; }
@@ -86,6 +105,26 @@ inline std::int32_t s32(std::uint32_t v) { return static_cast<std::int32_t>(v); 
 // A temperature is a sensor's when it is not the "no sensor" value (-40) and is a believable number.
 inline bool temperature_ok(int value) { return value > -40 && value < 150; }
 
+// One temperature of the frame with what it measures: the battery's probes ("probe", T1, T2 ...), the MOSFETs' ("mos") and the balancer's board ("bms").
+struct Probe {
+  int c = 0;
+  const char* kind = "probe";
+  const char* label = "";
+};
+inline const char* probe_label(int i) {
+  static const char* const kLabels[] = {"T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8"};
+  return i >= 0 && i < 8 ? kLabels[i] : "";
+}
+
+// What the MOSFET codes say of the temperatures: a battery too hot or too cold marks the probes, a MOSFET too hot the MOSFETs' sensor, the board too hot the balancer's.
+inline const char* probe_state(const Probe& p, int charge_mos, int discharge_mos) {
+  const auto either = [&](int code) { return charge_mos == code || discharge_mos == code; };
+  const std::string kind = p.kind;
+  if (kind == "probe") return either(6) ? "High" : either(17) ? "Low" : "";
+  if (kind == "mos") return either(7) ? "High" : "";
+  return either(10) ? "High" : "";
+}
+
 // Which cells are being balanced, from the frame's mask. A mask that names a cell the battery does not have is not believed: then nothing is said.
 inline void take_balancing(pylontech::Module& m, std::uint32_t mask, int cells) {
   if (cells < 32 && (mask >> cells) != 0) return;
@@ -96,7 +135,7 @@ inline void take_balancing(pylontech::Module& m, std::uint32_t mask, int cells) 
 }
 
 // The module's fields that both protocols share, from the cells, the temperatures, the current and the capacities already read.
-inline void finish(Reading& r, const std::vector<int>& temperatures, double current_a, int soc, double remaining_ah, double nominal_ah) {
+inline void finish(Reading& r, const std::vector<Probe>& temperatures, double current_a, int soc, double remaining_ah, double nominal_ah) {
   pylontech::Module& m = r.module;
   m.number = 1;
   m.present = true;
@@ -104,9 +143,18 @@ inline void finish(Reading& r, const std::vector<int>& temperatures, double curr
   bool have_temperature = false;
   double sum = 0;
   std::size_t counted = 0;
-  for (int t : temperatures) {
+  for (const Probe& probe : temperatures) {
+    const int t = probe.c;
     if (!temperature_ok(t)) continue;
     if (m.temperatures_c.size() < kMaxTemperatures) m.temperatures_c.push_back(t);   // the message carries at most eight (the server refuses a longer list)
+    if (m.temperature_sensors.size() < kMaxTemperatures) {
+      pylontech::TempSensor sensor;
+      sensor.kind = probe.kind;
+      sensor.label = probe.label;
+      sensor.c = static_cast<float>(t);
+      sensor.state = probe_state(probe, r.charge_mos, r.discharge_mos);
+      m.temperature_sensors.push_back(sensor);
+    }
     sum += t;
     ++counted;
     if (!have_temperature) { m.temperature_low_c = m.temperature_high_c = t; have_temperature = true; }
@@ -131,6 +179,11 @@ inline void finish(Reading& r, const std::vector<int>& temperatures, double curr
   m.current_state = "Normal";
   m.temperature_state = "Normal";
   m.base_state = r.protecting ? "Protect" : current_a > 0.5 ? "Charge" : current_a < -0.5 ? "Dischg" : "Idle";
+  // the protection by name, as a flag of the whole module (no cell): "Chg:BattOverTemp", "Dsg:ShortCircuit"
+  m.cell_flags.clear();
+  if (charge_protects(r.charge_mos) && *charge_reason(r.charge_mos) != 0) m.cell_flags.push_back(pylontech::CellFlag{-1, "system", std::string("Chg:") + charge_reason(r.charge_mos)});
+  if (discharge_protects(r.discharge_mos) && *discharge_reason(r.discharge_mos) != 0) m.cell_flags.push_back(pylontech::CellFlag{-1, "system", std::string("Dsg:") + discharge_reason(r.discharge_mos)});
+  if (r.charge_mos == 7 || r.discharge_mos == 7) m.mosfet_temperature_state = "High";
 }
 }  // namespace detail
 
@@ -151,11 +204,11 @@ inline bool decode_old(const std::uint8_t* d, std::size_t length, Reading& out) 
   const double nominal = detail::u32_be(d + 75) * 0.000001;
   const double remaining = detail::u32_be(d + 79) * 0.000001;
   r.cycle_ah = detail::u32_be(d + 83) * 0.001;
-  std::vector<int> temperatures;
+  std::vector<detail::Probe> temperatures;
   for (int i = 0; i < 6; ++i) {
     const int t = detail::s16(detail::u16_be(d + 91 + 2 * i));
     if (i >= 4 && t == 0) continue;   // the two last slots (the MOSFET's and the balancer's) read 0 when there is no sensor
-    temperatures.push_back(t);
+    temperatures.push_back(detail::Probe{t, i < 4 ? "probe" : i == 4 ? "mos" : "bms", i < 4 ? detail::probe_label(i) : i == 4 ? "MOS" : "Board"});
   }
   r.charge_mos = d[103];
   r.discharge_mos = d[104];
@@ -182,10 +235,11 @@ inline bool decode_new(const std::uint8_t* d, std::size_t length, Reading& out) 
   r.cells = cells;
   r.module.voltage_v = detail::u16_le(d + 38 + offset) * 0.01;
   for (int i = 0; i < cells; ++i) r.module.cells_v.push_back(detail::u16_le(d + 34 + 2 * i) * 0.001);
-  std::vector<int> temperatures;
-  for (int i = 0; i < temperature_sensors; ++i) temperatures.push_back(detail::s16(detail::u16_le(d + 34 + static_cast<std::size_t>(cells) * 2 + 2 * i)));
-  temperatures.push_back(detail::s16(detail::u16_le(d + 34 + offset)));   // the MOSFETs'
-  temperatures.push_back(detail::s16(detail::u16_le(d + 36 + offset)));   // the balancer's
+  std::vector<detail::Probe> temperatures;
+  for (int i = 0; i < temperature_sensors; ++i)
+    temperatures.push_back(detail::Probe{detail::s16(detail::u16_le(d + 34 + static_cast<std::size_t>(cells) * 2 + 2 * i)), "probe", detail::probe_label(i)});
+  temperatures.push_back(detail::Probe{detail::s16(detail::u16_le(d + 34 + offset)), "mos", "MOS"});        // the MOSFETs'
+  temperatures.push_back(detail::Probe{detail::s16(detail::u16_le(d + 36 + offset)), "bms", "Board"});   // the balancer's
   const double current = detail::s16(detail::u16_le(d + 40 + offset)) * 0.1;
   const int soc = static_cast<int>(detail::u16_le(d + 42 + offset));
   r.charge_mos = d[46 + offset];

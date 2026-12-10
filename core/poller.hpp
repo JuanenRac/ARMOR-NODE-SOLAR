@@ -206,6 +206,12 @@ class Poller {
   // The further readings, all of them questions that only read, off until the firmware turns them on: `pwrsys` of a Pylontech stack, the energy counters, flags, defaults,
   // current lists and battery of a Voltronic inverter (one of those questions per cycle), and register 184 of an SMG II (which says whether its other registers mean what we read).
   void set_extended(bool wanted) { extended_wanted_ = wanted; if (driver_) { driver_->set_layout_guard(wanted); driver_->set_extended(wanted); } }
+  // A battery on an RS485 bus: the port's addresses and profile (config::PortConfig addresses and rs485_profile); a list that does not read keeps the master at 2.
+  void set_bus(const std::string& addresses, const std::string& profile) {
+    std::vector<int> list;
+    if (!config::parse_addresses(addresses, list)) list = {2};
+    if (driver_) driver_->set_bus(list, profile == "dyness");
+  }
   static constexpr std::uint64_t kExtendedEveryMs = 5ULL * 60ULL * 1000ULL;      // counters and the battery as the inverter sees it
   static constexpr std::uint64_t kExtendedRarelyMs = 30ULL * 60ULL * 1000ULL;    // flags, defaults and the current lists; also how long a refused `pwrsys` is left alone
   static constexpr int kExtendedTries = 2;

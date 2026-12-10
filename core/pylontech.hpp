@@ -1339,4 +1339,31 @@ inline void apply_alarms(const AlarmInfo& a, Module& m) {
   m.protecting = a.status1 != 0;
 }
 
+// The word of one cell or sensor of 0x44: 1 below its limit, 2 above it, 0xF0 another error; "" when normal.
+inline const char* alarm_word(int value) { return value == 1 ? "Low" : value == 2 ? "High" : value == 0xF0 ? "Error" : value == 0 ? "" : "Error"; }
+
+// The temperature sensors of an RS485 module with what each measures, as the V3.3 document lays them out: the first is the electronics, the next ones the cells, and the sixth of a
+// module with six the transistors. Labelled by their place ("T1"...), since the document does not say which cells each one sees.
+inline void label_rs485_temperatures(Module& m) {
+  m.temperature_sensors.clear();
+  const std::size_t n = m.temperatures_c.size() < 8 ? m.temperatures_c.size() : 8;
+  for (std::size_t i = 0; i < n; ++i) {
+    TempSensor t;
+    t.kind = i == 0 ? "bms" : (n == 6 && i == 5) ? "mos" : "cells";
+    t.label = "T" + std::to_string(i + 1);
+    t.c = static_cast<float>(m.temperatures_c[i]);
+    m.temperature_sensors.push_back(t);
+  }
+}
+
+// What 0x44 says of each cell and each sensor: a cell out of its limits becomes a flag of that cell, a sensor out of its limits says so in its state.
+inline void apply_alarm_details(const AlarmInfo& a, Module& m) {
+  m.cell_flags.clear();
+  for (std::size_t i = 0; i < a.cells.size() && i < 32; ++i) {
+    const char* word = alarm_word(a.cells[i]);
+    if (*word != 0) m.cell_flags.push_back(CellFlag{static_cast<int>(i), "voltage", word});
+  }
+  for (std::size_t i = 0; i < a.temperatures.size() && i < m.temperature_sensors.size(); ++i) m.temperature_sensors[i].state = alarm_word(a.temperatures[i]);
+}
+
 }  // namespace armor::solar::pylontech

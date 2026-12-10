@@ -151,6 +151,79 @@ inline const KindInfo& info_of(Kind kind) {
   return kKinds[0];
 }
 
+// The limits that mark a battery as faulty in the panel: the cells, the spread between the cells of one battery and its temperature. Each battery port has its own, set by the
+// chemistry of its cells (chemistry_limits below); the node-wide ones are those of lithium iron phosphate, the chemistry of every Pylontech, and are what an older settings file had.
+struct CellLimits {
+  int low_alarm_mv = 2800, low_warn_mv = 3000;     // a cell below these
+  int high_warn_mv = 3550, high_alarm_mv = 3650;   // a cell above these
+  int delta_warn_mv = 50, delta_bad_mv = 100;      // highest less lowest cell of a battery, at or above these
+  int temp_low_c = 0, temp_high_c = 50;            // a temperature at or below, at or above
+  bool operator==(const CellLimits& o) const {
+    return low_alarm_mv == o.low_alarm_mv && low_warn_mv == o.low_warn_mv && high_warn_mv == o.high_warn_mv && high_alarm_mv == o.high_alarm_mv && delta_warn_mv == o.delta_warn_mv &&
+           delta_bad_mv == o.delta_bad_mv && temp_low_c == o.temp_low_c && temp_high_c == o.temp_high_c;
+  }
+};
+
+// The chemistries of the cells a battery port can be set to: "lfp" (lithium iron phosphate, 3.2 V a cell, the default and every Pylontech), "lto" (lithium titanate, 2.3 V a cell)
+// and "li-ion" (nickel manganese cobalt and the like, 3.6-3.7 V a cell). Their limits are the usual ones of the cell makers' data sheets; the owner can change every number per port.
+struct ChemistryInfo {
+  const char* id;
+  int cell_nominal_mv;
+  CellLimits limits = CellLimits{};
+  int cells_12v, cells_24v, cells_48v;   // the cells in series of a pack of that nominal voltage
+};
+inline constexpr ChemistryInfo kChemistries[] = {
+    {"lfp", 3200, CellLimits{2800, 3000, 3550, 3650, 50, 100, 0, 50}, 4, 8, 16},
+    {"lto", 2300, CellLimits{1800, 2000, 2700, 2800, 50, 100, -30, 55}, 5, 10, 21},
+    {"li-ion", 3650, CellLimits{3000, 3300, 4150, 4200, 50, 100, 0, 45}, 3, 7, 14},
+};
+inline const ChemistryInfo* chemistry_of(std::string_view id) {
+  for (const ChemistryInfo& c : kChemistries) if (id == c.id) return &c;
+  return nullptr;
+}
+// The limits a port of that chemistry starts with (those of lithium iron phosphate for a name that is not known).
+inline CellLimits chemistry_limits(std::string_view id) {
+  const ChemistryInfo* c = chemistry_of(id);
+  return c != nullptr ? c->limits : kChemistries[0].limits;
+}
+constexpr int kNominalVolts[] = {0, 12, 24, 48};   // 0: not said
+// The cells in series of a pack of `nominal_v` volts of that chemistry; 0 when the nominal voltage is not said.
+inline int default_cells(std::string_view chemistry, int nominal_v) {
+  const ChemistryInfo* c = chemistry_of(chemistry);
+  if (c == nullptr) c = &kChemistries[0];
+  return nominal_v == 12 ? c->cells_12v : nominal_v == 24 ? c->cells_24v : nominal_v == 48 ? c->cells_48v : 0;
+}
+
+// The addresses of the batteries a Pylontech RS485 port asks: "" is the master at address 2, as the node always asked; otherwise a list of numbers from 1 to 16 and ranges ("2-9",
+// "1,3,16"), sixteen at most. False for anything else.
+inline bool parse_addresses(std::string_view text, std::vector<int>& out) {
+  out.clear();
+  if (text.empty()) { out.push_back(2); return true; }
+  std::size_t at = 0;
+  const auto number = [&](int& n) {
+    if (at >= text.size() || text[at] < '0' || text[at] > '9') return false;
+    n = 0;
+    while (at < text.size() && text[at] >= '0' && text[at] <= '9') { n = n * 10 + (text[at] - '0'); if (n > 99) return false; ++at; }
+    return n >= 1 && n <= 16;
+  };
+  for (;;) {
+    while (at < text.size() && text[at] == ' ') ++at;
+    int first = 0, last = 0;
+    if (!number(first)) { out.clear(); return false; }
+    last = first;
+    if (at < text.size() && text[at] == '-') { ++at; if (!number(last) || last < first) { out.clear(); return false; } }
+    for (int a = first; a <= last; ++a) {
+      for (const int seen : out) if (seen == a) { out.clear(); return false; }
+      out.push_back(a);
+    }
+    if (out.size() > 16) { out.clear(); return false; }
+    while (at < text.size() && text[at] == ' ') ++at;
+    if (at == text.size()) return true;
+    if (text[at] != ',') { out.clear(); return false; }
+    ++at;
+  }
+}
+
 struct PortConfig {
   bool enabled = false;
   std::string kind = "voltronic";
@@ -170,6 +243,18 @@ struct PortConfig {
   double current_factor = 1.0;    // multiplies the battery and PV currents
   double power_factor = 1.0;      // multiplies the output and PV power
   int absent_after_min = 30;      // Pylontech: a module that was there and does not answer for this many minutes is counted out of the stack and told as absent (0: never by itself); the owner can also forget it by hand
+  // A battery: the chemistry of its cells, the nominal voltage of the pack (0: not said; 12, 24 or 48) and its cells in series (0: those of that chemistry and voltage), and the limits
+  // that mark it as faulty in the panel and raise the node's alerts for it. Lithium iron phosphate unless the owner says otherwise, so a port set before keeps what it had.
+  std::string chemistry = "lfp";
+  int nominal_v = 0;
+  int cells = 0;
+  CellLimits limits = CellLimits{};
+  // Pylontech over RS485: the addresses asked ("" = the master at 2, see parse_addresses) and what the battery answers: "pylontech" (0x42, 0x92 and the further readings) or
+  // "dyness" (a Dyness B4850 or a Turbo Energy, which only know 0x42 and 0x47: nothing else is asked, so nothing else is missed).
+  std::string addresses = "";
+  std::string rs485_profile = "pylontech";
+  // Pylontech console: an older console (US2000B, US2000 Plus) that starts at 1200 baud and has to be woken to 115200 first. Off: no unit of the owner has been seen to need it.
+  bool wake_1200 = false;
 };
 
 // A battery that talks only CAN, read through the chip's CAN controller and an external transceiver (core/can_battery.hpp). OFF unless the owner turns it on. The pins are the suggested
@@ -224,15 +309,6 @@ struct BatteryWrite {
 // The summary of the whole system (core/solar_system.hpp) and the alerts the node raises on its own. Everything is OFF until the owner turns it on: the message needs the broker to
 // let the node write armor/solar/<node>/system (mqtt_identity.sh of ARMOR-DEVOPS gives that line to the nodes it makes from now on; an older node needs `upgrade-node`), and an alert is a
 // decision about the owner's battery, so it is never taken for them. The limits are the owner's, in the configuration file; the numbers here are only where a panel starts.
-// The limits that mark a battery as faulty in the panel: the cells of a lithium iron phosphate battery (every Pylontech), the spread between the cells of one battery and its
-// temperature. A battery whose cells go above 3.8 V is another lithium chemistry and keeps fixed cell limits of its own in the panel.
-struct CellLimits {
-  int low_alarm_mv = 2800, low_warn_mv = 3000;     // a cell below these
-  int high_warn_mv = 3550, high_alarm_mv = 3650;   // a cell above these
-  int delta_warn_mv = 50, delta_bad_mv = 100;      // highest less lowest cell of a battery, at or above these
-  int temp_low_c = 0, temp_high_c = 50;            // a temperature at or below, at or above
-};
-
 struct SummarySettings {
   bool publish = false;                 // send the summary message
   bool alerts = false;                  // raise alerts (in the message and on the LEDs of the ports)
@@ -330,6 +406,16 @@ struct Settings {
   CanBus can;
   StatusLed status_led;
 };
+
+// The limits of the node's own alerts for the battery of port `index`: a lithium iron phosphate port keeps the node-wide ones of `summary`, as the node always did; a port of another
+// chemistry uses its own limits (its highest cell, its coldest and its hottest temperature), so a lithium titanate or a 14S lithium-ion pack does not raise false alerts.
+struct AlertLimits { int cell_over_mv = 3650, temperature_high_c = 50, temperature_low_c = 0; };
+inline AlertLimits alert_limits(const Settings& s, std::size_t index) {
+  AlertLimits a{s.summary.cell_over_mv, s.summary.temperature_high_c, s.summary.temperature_low_c};
+  if (index >= s.ports.size() || s.ports[index].chemistry == "lfp") return a;
+  const CellLimits& l = s.ports[index].limits;
+  return AlertLimits{l.high_alarm_mv, l.temp_high_c, l.temp_low_c};
+}
 
 struct Problem {
   std::string path;  // "ports.2.baud"
@@ -501,6 +587,29 @@ inline void read_factor(const json::Value& parent, const char* name, double& tar
   if (!solar::calibration::valid_factor(member->number)) { bad(problems, path, "range"); return; }
   target = solar::calibration::rounded(member->number);
 }
+// The limits of a battery, node-wide ("cell_limits.") or of one port ("ports.N.cell_limits."). A cell from 1.5 V (lithium titanate) to 4.5 V.
+inline void read_limits(const json::Value& limits, CellLimits& l, const std::string& base, Problems& problems) {
+  read_int(limits, "low_alarm_mv", l.low_alarm_mv, 1500, 4500, base + "low_alarm_mv", problems);
+  read_int(limits, "low_warn_mv", l.low_warn_mv, 1500, 4500, base + "low_warn_mv", problems);
+  read_int(limits, "high_warn_mv", l.high_warn_mv, 1500, 4500, base + "high_warn_mv", problems);
+  read_int(limits, "high_alarm_mv", l.high_alarm_mv, 1500, 4500, base + "high_alarm_mv", problems);
+  read_int(limits, "delta_warn_mv", l.delta_warn_mv, 5, 1000, base + "delta_warn_mv", problems);
+  read_int(limits, "delta_bad_mv", l.delta_bad_mv, 5, 1000, base + "delta_bad_mv", problems);
+  read_int(limits, "temp_low_c", l.temp_low_c, -40, 60, base + "temp_low_c", problems);
+  read_int(limits, "temp_high_c", l.temp_high_c, 0, 120, base + "temp_high_c", problems);
+}
+// The order the limits of a battery must keep.
+inline void check_limits(const CellLimits& l, const std::string& base, Problems& problems) {
+  if (l.low_alarm_mv > l.low_warn_mv) bad(problems, base + "low_alarm_mv", "range");
+  if (l.low_warn_mv >= l.high_warn_mv) bad(problems, base + "low_warn_mv", "range");
+  if (l.high_warn_mv > l.high_alarm_mv) bad(problems, base + "high_warn_mv", "range");
+  if (l.delta_warn_mv > l.delta_bad_mv) bad(problems, base + "delta_warn_mv", "range");
+  if (l.temp_low_c >= l.temp_high_c) bad(problems, base + "temp_low_c", "range");
+}
+inline void write_limits(json::Writer& w, const CellLimits& l) {
+  w.begin_object().field("low_alarm_mv", l.low_alarm_mv).field("low_warn_mv", l.low_warn_mv).field("high_warn_mv", l.high_warn_mv).field("high_alarm_mv", l.high_alarm_mv)
+      .field("delta_warn_mv", l.delta_warn_mv).field("delta_bad_mv", l.delta_bad_mv).field("temp_low_c", l.temp_low_c).field("temp_high_c", l.temp_high_c).end_object();
+}
 }  // namespace detail
 
 // Applies the members present in `document` on top of `settings`; whatever the document omits stays as it was. The result is checked
@@ -508,6 +617,7 @@ inline void read_factor(const json::Value& parent, const char* name, double& tar
 inline void read_settings(const json::Value& document, Settings& s, Problems& problems) {
   using namespace detail;
   if (!document.is_object()) { bad(problems, "", "invalid"); return; }
+  std::array<bool, kSlotCount> port_limits_given{};   // the ports of the document that carry limits of their own (see "cell_limits" below)
   if (const json::Value* node = document.get("node"); node != nullptr && node->is_object()) {
     read_text(*node, "id", s.node_id, kMaxNodeIdLength, "node.id", problems);
     read_text(*node, "name", s.node_name, 48, "node.name", problems);
@@ -638,6 +748,20 @@ inline void read_settings(const json::Value& document, Settings& s, Problems& pr
       read_int(item, "parallel", port.parallel, 0, 10, base + "parallel", problems);
       read_factor(item, "current_factor", port.current_factor, base + "current_factor", problems);
       read_factor(item, "power_factor", port.power_factor, base + "power_factor", problems);
+      const std::string chemistry_before = port.chemistry;
+      read_text(item, "chemistry", port.chemistry, 8, base + "chemistry", problems);
+      read_int(item, "nominal_v", port.nominal_v, 0, 48, base + "nominal_v", problems);
+      read_int(item, "cells", port.cells, 0, 32, base + "cells", problems);
+      if (const json::Value* limits = item.get("cell_limits"); limits != nullptr && limits->is_object()) {
+        read_limits(*limits, port.limits, base + "cell_limits.", problems);
+        port_limits_given[i] = true;
+      } else if (port.chemistry != chemistry_before) {
+        port.limits = chemistry_limits(port.chemistry);   // another chemistry and no limits of its own: the usual ones of that chemistry
+        port_limits_given[i] = true;
+      }
+      read_text(item, "addresses", port.addresses, 48, base + "addresses", problems);
+      read_text(item, "rs485_profile", port.rs485_profile, 12, base + "rs485_profile", problems);
+      read_bool(item, "wake_1200", port.wake_1200, base + "wake_1200", problems);
     }
   }
   read_text(document, "profile", s.profile, 8, "profile", problems);
@@ -764,15 +888,12 @@ inline void read_settings(const json::Value& document, Settings& s, Problems& pr
     read_int(*capture, "frames", s.capture_frames, framecap::kMinFrames, framecap::kMaxFrames, "capture.frames", problems);
   }
   if (const json::Value* limits = document.get("cell_limits"); limits != nullptr && limits->is_object()) {
-    CellLimits& l = s.cell_limits;
-    read_int(*limits, "low_alarm_mv", l.low_alarm_mv, 2000, 4500, "cell_limits.low_alarm_mv", problems);
-    read_int(*limits, "low_warn_mv", l.low_warn_mv, 2000, 4500, "cell_limits.low_warn_mv", problems);
-    read_int(*limits, "high_warn_mv", l.high_warn_mv, 2000, 4500, "cell_limits.high_warn_mv", problems);
-    read_int(*limits, "high_alarm_mv", l.high_alarm_mv, 2000, 4500, "cell_limits.high_alarm_mv", problems);
-    read_int(*limits, "delta_warn_mv", l.delta_warn_mv, 5, 1000, "cell_limits.delta_warn_mv", problems);
-    read_int(*limits, "delta_bad_mv", l.delta_bad_mv, 5, 1000, "cell_limits.delta_bad_mv", problems);
-    read_int(*limits, "temp_low_c", l.temp_low_c, -40, 60, "cell_limits.temp_low_c", problems);
-    read_int(*limits, "temp_high_c", l.temp_high_c, 0, 120, "cell_limits.temp_high_c", problems);
+    read_limits(*limits, s.cell_limits, "cell_limits.", problems);
+    // The move to limits per port: a document whose ports carry none of their own (a settings file from before, or a panel that only knows the node-wide ones) gives the node-wide
+    // ones to every lithium iron phosphate port, which is what they marked before.
+    bool any_given = false;
+    for (const bool given : port_limits_given) any_given = any_given || given;
+    if (!any_given) for (PortConfig& port : s.ports) if (port.chemistry == "lfp") port.limits = s.cell_limits;
   }
   if (const json::Value* summary = document.get("summary"); summary != nullptr && summary->is_object()) {
     read_bool(*summary, "publish", s.summary.publish, "summary.publish", problems);
@@ -961,12 +1082,20 @@ inline Problems validate(const Settings& s) {
   }
   if (s.summary.temperature_low_c >= s.summary.temperature_high_c) bad(problems, "summary.temperature_low_c", "range");
   // the limits keep their order: an alarm is never inside the warning it follows
-  const CellLimits& l = s.cell_limits;
-  if (l.low_alarm_mv > l.low_warn_mv) bad(problems, "cell_limits.low_alarm_mv", "range");
-  if (l.low_warn_mv >= l.high_warn_mv) bad(problems, "cell_limits.low_warn_mv", "range");
-  if (l.high_warn_mv > l.high_alarm_mv) bad(problems, "cell_limits.high_warn_mv", "range");
-  if (l.delta_warn_mv > l.delta_bad_mv) bad(problems, "cell_limits.delta_warn_mv", "range");
-  if (l.temp_low_c >= l.temp_high_c) bad(problems, "cell_limits.temp_low_c", "range");
+  detail::check_limits(s.cell_limits, "cell_limits.", problems);
+  // each battery port: its chemistry, nominal voltage, cells and limits; and what only a Pylontech port has
+  for (std::size_t i = 0; i < s.ports.size(); ++i) {
+    const PortConfig& port = s.ports[i];
+    const std::string base = "ports." + std::to_string(i) + ".";
+    if (chemistry_of(port.chemistry) == nullptr) bad(problems, base + "chemistry", "invalid");
+    if (std::find(std::begin(kNominalVolts), std::end(kNominalVolts), port.nominal_v) == std::end(kNominalVolts)) bad(problems, base + "nominal_v", "invalid");
+    if (port.cells < 0 || port.cells > 32) bad(problems, base + "cells", "range");
+    detail::check_limits(port.limits, base + "cell_limits.", problems);
+    std::vector<int> addresses;
+    if (!parse_addresses(port.addresses, addresses)) bad(problems, base + "addresses", "invalid");
+    if (port.rs485_profile != "pylontech" && port.rs485_profile != "dyness") bad(problems, base + "rs485_profile", "invalid");
+    if (port.wake_1200 && (port.kind != "pylontech" || port.dialect == "rs485" || i == kUsbSlot)) bad(problems, base + "wake_1200", "invalid");   // only an older console wakes this way
+  }
   std::uint16_t usb_id = 0;
   if (!usbhid::parse_id(s.usb.vid, usb_id)) bad(problems, "usb_host.vid", "invalid");
   if (!usbhid::parse_id(s.usb.pid, usb_id)) bad(problems, "usb_host.pid", "invalid");
@@ -1069,7 +1198,10 @@ inline std::string to_json(const Settings& s, bool secrets) {
     w.begin_object().field("enabled", port.enabled).field("kind", port.kind).field("name", port.name).field("baud", port.baud).field("rx", port.rx).field("tx", port.tx)
         .field("de", port.de).field("poll_s", port.poll_s).field("modules", port.modules).field("dialect", port.dialect).field("invert", port.invert)
         .field("cells_per_cycle", port.cells_per_cycle).field("absent_after_min", port.absent_after_min).field("pv2", port.pv2).field("parallel", port.parallel);
-    w.key("current_factor").number(port.current_factor).key("power_factor").number(port.power_factor).end_object();
+    w.key("current_factor").number(port.current_factor).key("power_factor").number(port.power_factor);
+    w.field("chemistry", port.chemistry).field("nominal_v", port.nominal_v).field("cells", port.cells).key("cell_limits");
+    detail::write_limits(w, port.limits);
+    w.field("addresses", port.addresses).field("rs485_profile", port.rs485_profile).field("wake_1200", port.wake_1200).end_object();
   }
   w.end_array();
   w.field("profile", s.profile);

@@ -46,6 +46,9 @@ class SystemSummary {
   static constexpr int kTemperatureMarginC = 2;
 
   void configure(const config::SummarySettings& settings) { settings_ = settings; if (!settings_.alerts) active_.clear(); }
+  // The limits of the alerts for the battery of one port (config::alert_limits: the node-wide ones for lithium iron phosphate, the port's own for another chemistry). A port that was
+  // never given its own keeps the node-wide ones of configure().
+  void set_port_limits(std::size_t port, const config::AlertLimits& limits) { if (port < kMaxPorts) { own_[port] = limits; has_own_[port] = true; } }
   const config::SummarySettings& settings() const { return settings_; }
 
   // An inverter answered: the power of its panels and the power it gives to the house, in watts.
@@ -125,10 +128,11 @@ class SystemSummary {
         }
       };
       if (k.soc_percent >= 0) decide("soc_low", k.soc_percent <= settings_.soc_low_percent, k.soc_percent >= settings_.soc_low_percent + kSocMarginPercent);
-      if (k.cell_high_v > 0) decide("cell_over_voltage", cell_mv >= settings_.cell_over_mv, cell_mv <= settings_.cell_over_mv - kCellMarginMv);
+      const config::AlertLimits l = has_own_[port] ? own_[port] : config::AlertLimits{settings_.cell_over_mv, settings_.temperature_high_c, settings_.temperature_low_c};
+      if (k.cell_high_v > 0) decide("cell_over_voltage", cell_mv >= l.cell_over_mv, cell_mv <= l.cell_over_mv - kCellMarginMv);
       if (!k.has_temperature) continue;
-      decide("temperature_high", k.temperature_max_c >= settings_.temperature_high_c, k.temperature_max_c <= settings_.temperature_high_c - kTemperatureMarginC);
-      decide("temperature_low", k.temperature_min_c <= settings_.temperature_low_c, k.temperature_min_c >= settings_.temperature_low_c + kTemperatureMarginC);
+      decide("temperature_high", k.temperature_max_c >= l.temperature_high_c, k.temperature_max_c <= l.temperature_high_c - kTemperatureMarginC);
+      decide("temperature_low", k.temperature_min_c <= l.temperature_low_c, k.temperature_min_c >= l.temperature_low_c + kTemperatureMarginC);
     }
     active_ = std::move(still);
     return out;
@@ -178,6 +182,8 @@ class SystemSummary {
   }
 
   config::SummarySettings settings_;
+  std::array<config::AlertLimits, kMaxPorts> own_{};
+  std::array<bool, kMaxPorts> has_own_{};
   std::array<Slot, kMaxPorts> slots_;
   std::vector<std::string> active_;
   std::uint64_t next_ms_ = 0;

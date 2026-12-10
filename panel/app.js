@@ -833,10 +833,14 @@ function portCard(index) {
         cfg.kind === "modbus" ? field("dialectLabel", base + "dialect", { type: "select", options: [["auto", t("dialectAuto")], ["smg2", "Easun / ISolar SMG II"], ["srne-hybrid", "SRNE hybrid"], ["srne-mppt", "SRNE MPPT"], ["srne-mppt-table", t("dialectSrneTable")], ["growatt", "Growatt (TL3-X, MAX, MIX, SPH, WIT)"]], hint: t("modbusHint") }) : null,
         cfg.kind === "modbus" && cfg.dialect === "growatt" ? el("p", { class: "hint" }, t("growattHint")) : null,
         cfg.kind === "seplos" ? el("p", { class: "hint" }, t("seplosHint")) : null,
-        cfg.kind === "pylontech" ? field("dialectLabel", base + "dialect", { type: "select", options: [["auto", t("dialectPyConsole")], ["rs485", t("dialectPyRs485")]], hint: t("pyRs485Hint") }) : null,
+        cfg.kind === "pylontech" ? field("dialectLabel", base + "dialect", { type: "select", rerender: true, options: [["auto", t("dialectPyConsole")], ["rs485", t("dialectPyRs485")]], hint: t("pyRs485Hint") }) : null,
+        cfg.kind === "pylontech" && cfg.dialect === "rs485" ? field("addressesLabel", base + "addresses", { max: 48, placeholder: "2", hint: t("addressesHint") }) : null,
+        cfg.kind === "pylontech" && cfg.dialect === "rs485" ? field("rs485ProfileLabel", base + "rs485_profile", { type: "select", options: [["pylontech", t("rs485Profile_pylontech")], ["dyness", t("rs485Profile_dyness")]], hint: t("rs485ProfileHint") }) : null,
         cfg.kind === "vedirect" ? field("dialectLabel", base + "dialect", { type: "select", options: [["auto", t("dialectAuto")], ["monitor", "BMV / SmartShunt"], ["monitor-hex", "BMV / SmartShunt (HEX)"], ["inverter", "Phoenix inverter"], ["mppt", "SmartSolar MPPT"]], hint: t("vedirectHint") }) : null,
         cfg.kind === "voltronic" && (cfg.dialect === "auto" || cfg.dialect === "pi30") ? field("parallelLabel", base + "parallel", { type: "number", min: 0, max: 10, hint: t("parallelHint") }) : null),
       cfg.kind === "voltronic" && (cfg.dialect === "auto" || cfg.dialect === "pi30") ? [field("pv2Label", base + "pv2", { type: "checkbox" }), el("p", { class: "hint" }, t("pv2Hint"))] : null,
+      cfg.kind === "pylontech" && cfg.dialect !== "rs485" && !isUsb ? [field("wake1200Label", base + "wake_1200", { type: "checkbox" }), el("p", { class: "hint" }, t("wake1200Hint"))] : null,
+      batteryPort(cfg) ? chemistryBlock(index) : null,
       cfg.kind === "voltronic" || cfg.kind === "modbus" || (cfg.kind === "vedirect" && cfg.dialect !== "monitor" && cfg.dialect !== "monitor-hex") ? [el("div", { class: "row" },
         field("calCurrentLabel", base + "current_factor", { type: "number", min: 0.5, max: 2, step: 0.01 }),
         field("calPowerLabel", base + "power_factor", { type: "number", min: 0.5, max: 2, step: 0.01 })), el("p", { class: "hint" }, t("calHint"))] : null,
@@ -879,11 +883,20 @@ function captureCard() {
       el("button", { class: "b danger", disabled: !isAdmin(), onclick: clear }, t("captureClear"))), result);
 }
 
-// The limits that mark a battery as faulty on the Readings page.
-function limitsCard() {
-  if (!S.cfg.cell_limits) return null;
-  return card(t("limitsTitle"), el("p", { class: "muted" }, t("limitsHint")),
-    el("div", { class: "row" }, Object.keys(LIMIT_DEFAULTS).map(key => field("limit_" + key, "cell_limits." + key, { type: "number" }))));
+// A port that reads a battery: the chemistry of its cells, the nominal voltage and the cells in series of the pack, and the limits that mark it as faulty on the Readings page and raise
+// the node's alerts for it. Choosing a chemistry puts its usual limits; every number can then be changed.
+const batteryPort = cfg => ["pylontech", "ant", "daly", "jbd", "jk", "seplos"].includes(cfg.kind) || (cfg.kind === "vedirect" && /^monitor/.test(cfg.dialect || ""));
+function chemistryBlock(index) {
+  const cfg = S.cfg.ports[index], base = "ports." + index + ".";
+  const chosen = value => { const c = CHEMISTRIES[value]; if (c) setValue(base + "cell_limits", Object.assign({}, c.limits)); };
+  const series = chemistryCells(cfg.chemistry || "lfp", cfg.nominal_v);
+  return el("div", {}, el("h3", {}, t("limitsTitle")),
+    el("div", { class: "row" },
+      field("chemistryLabel", base + "chemistry", { type: "select", rerender: true, after: chosen, options: Object.keys(CHEMISTRIES).map(id => [id, t(CHEMISTRIES[id].text)]) }),
+      field("nominalLabel", base + "nominal_v", { type: "select", number: true, rerender: true, options: [0, 12, 24, 48].map(v => [v, v ? v + " V" : t("nominalUnset")]) }),
+      field("seriesLabel", base + "cells", { type: "number", min: 0, max: 32, hint: t("seriesHint", series ? series + "S" : "—") })),
+    cfg.cell_limits ? el("div", { class: "row" }, Object.keys(LIMIT_DEFAULTS).map(key => field("limit_" + key, base + "cell_limits." + key, { type: "number" }))) : null,
+    el("p", { class: "hint" }, t("limitsHint")));
 }
 
 // The inverter on the native USB (off by default; the s3-wifi board only): its own section and its own port, number 11, apart from the ten serial ports.
@@ -920,7 +933,7 @@ function canCard() {
 }
 
 function portsPage() {
-  return el("div", {}, note(t("portsWarn")), el("p", { class: "muted" }, t("portsIntro")), note(t("portsRestart"), "info"), captureCard(), limitsCard(), usbCard(), canCard(), usbOn() ? el("div", { class: "grid wide" }, portCard(USB_PORT)) : null,
+  return el("div", {}, note(t("portsWarn")), el("p", { class: "muted" }, t("portsIntro")), note(t("portsRestart"), "info"), captureCard(), usbCard(), canCard(), usbOn() ? el("div", { class: "grid wide" }, portCard(USB_PORT)) : null,
     el("div", { class: "grid wide" }, [boardCard()].concat(Array.from({ length: S.cfg.profile === "mux" ? Math.min(10, muxPortCount()) : 10 }, (_, i) => i).map(i => portCard(i)))));
 }
 
@@ -935,12 +948,33 @@ const isNum = v => typeof v === "number";
 // What marks a battery as faulty: the node's own settings (these are their defaults). A cell is coloured by [low alarm, low warning, high warning, high alarm] in volts: the settings for
 // lithium iron phosphate (every Pylontech); a battery whose cells go above 3.8 V is another lithium chemistry and has fixed limits.
 const LIMIT_DEFAULTS = { low_alarm_mv: 2800, low_warn_mv: 3000, high_warn_mv: 3550, high_alarm_mv: 3650, delta_warn_mv: 50, delta_bad_mv: 100, temp_low_c: 0, temp_high_c: 50 };
+// The chemistries a battery port can be set to, with the limits and the cells in series the node starts them with (core/solar_config.hpp, kChemistries: the same numbers).
+const CHEMISTRIES = {
+  lfp: { text: "chem_lfp", limits: LIMIT_DEFAULTS, cells: { 12: 4, 24: 8, 48: 16 } },
+  lto: { text: "chem_lto", limits: { low_alarm_mv: 1800, low_warn_mv: 2000, high_warn_mv: 2700, high_alarm_mv: 2800, delta_warn_mv: 50, delta_bad_mv: 100, temp_low_c: -30, temp_high_c: 55 }, cells: { 12: 5, 24: 10, 48: 21 } },
+  "li-ion": { text: "chem_liion", limits: { low_alarm_mv: 3000, low_warn_mv: 3300, high_warn_mv: 4150, high_alarm_mv: 4200, delta_warn_mv: 50, delta_bad_mv: 100, temp_low_c: 0, temp_high_c: 45 }, cells: { 12: 3, 24: 7, 48: 14 } },
+};
+const chemistryCells = (chemistry, nominal) => ((CHEMISTRIES[chemistry] || CHEMISTRIES.lfp).cells[nominal] || 0);
+// The limits of one port: its own, then the node-wide ones, then the defaults. `getter(key)` reads one of them.
 const lim = key => { const own = S.cfg && S.cfg.cell_limits; return own && isNum(own[key]) ? own[key] : LIMIT_DEFAULTS[key]; };
+const portSetting = portNo => (S.cfg && S.cfg.ports ? S.cfg.ports[portNo - 1] : undefined);
+const limGetter = portNo => { const p = portSetting(portNo), own = p && p.cell_limits; return key => (own && isNum(own[key]) ? own[key] : lim(key)); };
 const NMC_LIMITS = [3.0, 3.3, 4.18, 4.25];
-const cellLimits = m => ((m.stack || []).some(x => (x.cells_v || []).some(v => v > 3.8)) ? NMC_LIMITS : [lim("low_alarm_mv"), lim("low_warn_mv"), lim("high_warn_mv"), lim("high_alarm_mv")].map(mv => mv / 1000));
-const deltaLevel = delta => (delta >= lim("delta_bad_mv") ? 2 : delta >= lim("delta_warn_mv") ? 1 : 0);
-const tempOut = c => c <= lim("temp_low_c") || c >= lim("temp_high_c");
+// The cell limits of a battery in volts [low alarm, low warning, high warning, high alarm], with the getter of the others and the cells in series of the pack (0: not said). A lithium iron
+// phosphate port whose cells go above 3.8 V is another chemistry that was not set: it is judged with the lithium-ion ones, as before.
+function cellLimits(m, portNo) {
+  const p = portSetting(portNo), get = limGetter(portNo), chemistry = (p && p.chemistry) || "lfp";
+  const guessed = chemistry === "lfp" && (m.stack || []).some(x => (x.cells_v || []).some(v => v > 3.8));
+  const limits = guessed ? NMC_LIMITS.slice() : [get("low_alarm_mv"), get("low_warn_mv"), get("high_warn_mv"), get("high_alarm_mv")].map(mv => mv / 1000);
+  limits.get = get;
+  limits.cells = p ? (p.cells || chemistryCells(chemistry, p.nominal_v)) : 0;
+  return limits;
+}
+const deltaLevel = (delta, get = lim) => (delta >= get("delta_bad_mv") ? 2 : delta >= get("delta_warn_mv") ? 1 : 0);
+const tempOut = (c, get = lim) => c <= get("temp_low_c") || c >= get("temp_high_c");
 const cellLevel = (v, limits) => (v < limits[0] || v > limits[3] ? 2 : v < limits[1] || v > limits[2] ? 1 : 0);
+// The voltage of a whole pack against its cells in series and the cell limits: the same levels as a cell.
+const packLevel = (volts, limits) => (limits.cells > 0 && isNum(volts) && volts > 0 ? cellLevel(volts / limits.cells, limits) : 0);
 
 // The three levels of what a battery says of itself: 1 a notice (High, Low and the like: not an alarm), 2 a protection or an alarm (OV, UV, OC, temperature, and any word that
 // is not known: it is shown as it is), 3 a fault of the battery's own electronics (SysError, cells it does not read). The words are the battery's.
@@ -964,10 +998,11 @@ function moduleHealth(x, limits) {
     const low = Math.min(...cells), high = Math.max(...cells), delta = Math.round((high - low) * 1000);
     if (low < limits[1]) add(cellLevel(low, limits), "rv_cellLow");
     if (high > limits[2]) add(cellLevel(high, limits), "rv_cellHigh");
-    if (deltaLevel(delta)) add(deltaLevel(delta), "rv_deltaHigh");
+    if (deltaLevel(delta, limits.get)) add(deltaLevel(delta, limits.get), "rv_deltaHigh");
   }
+  if (packLevel(x.voltage_v, limits)) add(packLevel(x.voltage_v, limits), "rv_packOut", num(x.voltage_v, 2) + " V / " + limits.cells + "S");
   const temps = (x.temperatures_c || []).concat(isNum(x.temperature_c) ? [x.temperature_c] : []);
-  if (temps.some(tempOut)) add(2, "rv_tempOut");
+  if (temps.some(c => tempOut(c, limits.get))) add(2, "rv_tempOut");
   if (x.soh_abnormal && x.soh_abnormal.length) add(1, "rv_soh");
   if (!x.flags && x.state && !/^(idle|charge|dischg|normal|full|balance)$/i.test(x.state)) add(2, "rv_stateBad");
   return { level: problems.reduce((a, p) => Math.max(a, p[0]), 0), problems };
@@ -1044,8 +1079,8 @@ function moduleCard(x, limits, key, console_) {
   const box = el("div", { class: "rv-module " + levelClass(health.level) + (fault ? " fault" : "") },
     el("header", {}, el("h3", {}, t("rd_module") + " " + x.n), el("span", { class: "pill " + levelClass(health.level) }, fault ? t("rv_lvl3") : health.level ? t(health.level === 2 ? "rd_alarm" : "rv_check") : t(flow))),
     el("div", { class: "rv-soc" }, meter(x.soc_percent, socKind(x.soc_percent)), el("strong", {}, x.soc_percent === undefined ? "—" : x.soc_percent + " %")),
-    el("div", { class: "rv-chips" }, chip("V", num(x.voltage_v, 2)), chip("A", num(current, 2)), chip("°C", num(x.temperature_c, 1), isNum(x.temperature_c) && tempOut(x.temperature_c) ? 2 : undefined),
-      delta === null ? null : chip("Δ mV", String(delta), deltaLevel(delta))),
+    el("div", { class: "rv-chips" }, chip("V", num(x.voltage_v, 2)), chip("A", num(current, 2)), chip("°C", num(x.temperature_c, 1), isNum(x.temperature_c) && tempOut(x.temperature_c, limits.get) ? 2 : undefined),
+      delta === null ? null : chip("Δ mV", String(delta), deltaLevel(delta, limits.get))),
     cellBars(x, limits),
     console_ && noSheet(x) ? el("p", { class: "muted rv-nosheet" }, t("rv_noSheet")) : null,
     health.problems.length ? el("ul", { class: "rv-problems" }, health.problems.map(p => el("li", { class: levelClass(p[0]) }, p[2] === undefined ? t(p[1]) : p[1] === "rv_unread" ? t(p[1], p[2]) : t(p[1]) + ": " + p[2]))) : null,
@@ -1055,7 +1090,7 @@ function moduleCard(x, limits, key, console_) {
 
 const stale = port => port.state !== "reporting";
 const staleNote = port => (stale(port) ? el("span", { class: "pill warn" }, t("rv_stale")) : null);
-const stackAlarm = m => !!m.alarm || !!m.protecting || (m.stack || []).some(x => x.present && moduleHealth(x, cellLimits(m)).level === 2);
+const stackAlarm = (m, portNo) => !!m.alarm || !!m.protecting || (m.stack || []).some(x => x.present && moduleHealth(x, cellLimits(m, portNo)).level === 2);
 
 // The full capacity of a stack is an estimate when a battery that is there has not told its own: it is counted as the others.
 const aboutFull = m => ((m.stack || []).some(x => x.present && x.full_capacity_ah === undefined) ? "≈ " : "");
@@ -1079,7 +1114,7 @@ function counterChips(m) {
 }
 
 function batterySection(port, m) {
-  const limits = cellLimits(m), alarm = stackAlarm(m), fault = (m.stack || []).some(x => x.present && bmsFault(x));
+  const limits = cellLimits(m, port.port), alarm = stackAlarm(m, port.port), fault = (m.stack || []).some(x => x.present && bmsFault(x));
   const head = el("header", { class: "rv-head" },
     el("div", {}, el("h2", {}, m.device), el("p", { class: "muted" }, t("portN", port.port) + " · " + t("rd_battery_stack") + (m.model ? " · " + m.model : "") + (m.manufacturer ? " · " + makerText(m) : "") + " · " + t("rv_batteries", m.modules))),
     el("div", { class: "rv-pills" }, staleNote(port), psPill(port.state), m.protecting ? el("span", { class: "pill bad" }, t("rv_protect")) : null,
@@ -1092,7 +1127,7 @@ function batterySection(port, m) {
   const section = el("section", { class: "rv-section" + (stale(port) ? " old" : "") }, head, beyond,
     el("div", { class: "rv-summary" }, ring(m.soc_percent),
       el("div", { class: "rv-chips" }, chip(t("rd_voltage"), num(m.voltage_v, 2) + " V · " + num(m.current_a, 1) + " A"), chip(t("rv_power"), watts(isNum(m.power_w) ? m.power_w : isNum(m.voltage_v) && isNum(m.current_a) ? m.voltage_v * m.current_a : undefined)),
-        chip(t("rv_cellRange"), num(m.cell_min_v, 3) + " – " + num(m.cell_max_v, 3) + " V"), chip("Δ mV", String(delta), deltaLevel(delta)),
+        chip(t("rv_cellRange"), num(m.cell_min_v, 3) + " – " + num(m.cell_max_v, 3) + " V"), chip("Δ mV", String(delta), deltaLevel(delta, limits.get)),
         chip(t("rd_temp"), num(m.temperature_min_c, 1) + " – " + num(m.temperature_max_c, 1) + " °C"),
         m.capacity_ah === undefined || m.full_capacity_ah === undefined ? null : chip(t("rd_capacity"), aboutFull(m) + num(m.capacity_ah, 1) + " / " + num(m.full_capacity_ah, 1) + " Ah" + (m.energy_kwh === undefined ? "" : " · " + num(m.energy_kwh, 2) + " kWh")),
         m.balancing ? chip(t("rv_balancing"), String(m.balancing)) : null,
@@ -1180,7 +1215,7 @@ function bankSummary(list) {
   const low = Math.min(...banks.map(m => m.cell_min_v)), high = Math.max(...banks.map(m => m.cell_max_v));
   // the spread that matters is the one inside a battery: two banks at different voltages are not a fault
   const delta = Math.max(0, ...banks.flatMap(m => (m.stack || []).filter(x => x.present && x.cells_v && x.cells_v.length).map(x => Math.round((Math.max(...x.cells_v) - Math.min(...x.cells_v)) * 1000))));
-  const alarms = banks.filter(stackAlarm).length + inverters.filter(m => m.mode === "fault").length;
+  const alarms = list.filter(r => r.m.kind === "battery" && r.m.modules > 0 && !stale(r.port) && stackAlarm(r.m, r.port.port)).length + inverters.filter(m => m.mode === "fault").length;
   const section = el("section", { class: "rv-section rv-bank" },
     el("header", { class: "rv-head" }, el("div", {}, el("h2", {}, t("rv_bank")), el("p", { class: "muted" }, t("rv_bankNote"))),
       el("div", { class: "rv-pills" }, el("span", { class: "pill " + (alarms ? "bad" : "ok") }, alarms ? t("rd_alarm") + ": " + alarms : t("rv_allOk")))),

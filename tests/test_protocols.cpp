@@ -164,6 +164,72 @@ static void test_jk() {
   CHECK(give(d, broken, next) == drivers::Rx::kBad && std::string(d.error()) == "crc");
 }
 
+static bool has_flag(const pylontech::Module& m, const std::string& word) {
+  for (const pylontech::CellFlag& f : m.cell_flags) if (f.word == word && std::string(f.column) == "system" && f.cell < 0) return true;
+  return false;
+}
+
+// A JBD answer with its check sum.
+static Bytes jbd_frame(std::uint8_t command, const Bytes& data) {
+  Bytes f{0xDD, command, 0x00, static_cast<std::uint8_t>(data.size())};
+  f.insert(f.end(), data.begin(), data.end());
+  unsigned sum = 0;
+  for (std::size_t i = 2; i < f.size(); ++i) sum += f[i];
+  const std::uint16_t check = static_cast<std::uint16_t>(0x10000u - sum);
+  f.push_back(static_cast<std::uint8_t>(check >> 8));
+  f.push_back(static_cast<std::uint8_t>(check));
+  f.push_back(0x77);
+  return f;
+}
+
+// The MOSFETs, the protections by name and the labelled sensors of the three battery management systems.
+static void test_bms_states_and_names() {
+  Bytes next;
+  // JBD: the FET byte (both on) and the two sensors as NTC1, NTC2
+  const Bytes basic = hex("17 00 00 00 02 D0 03 E8 00 00 20 78 00 00 00 00 00 00 10 48 03 0F 02 0B 76 0B 82");
+  CHECK(jbd_frame(0x03, basic) == hex("DD 03 00 1B 17 00 00 00 02 D0 03 E8 00 00 20 78 00 00 00 00 00 00 10 48 03 0F 02 0B 76 0B 82 FB FF 77"));
+  drivers::JbdDriver j;
+  j.begin();
+  give(j, jbd_frame(0x03, basic), next);
+  CHECK(j.timeout(next) == drivers::Rx::kDone);
+  const pylontech::Module& jm = j.out().modules.front();
+  CHECK(jm.charge_mos == 1 && jm.discharge_mos == 1 && jm.cell_flags.empty() && jm.temperature_sensors.size() == 2);
+  CHECK(std::string(jm.temperature_sensors[0].kind) == "probe" && jm.temperature_sensors[1].label == std::string_view("NTC2"));
+  // a charge over-temperature and a short circuit, the discharge FET off
+  Bytes hot = basic;
+  hot[16] = 0x04; hot[17] = 0x10; hot[20] = 0x01;
+  j.begin();
+  give(j, jbd_frame(0x03, hot), next);
+  CHECK(j.timeout(next) == drivers::Rx::kDone);
+  const pylontech::Module& jh = j.out().modules.front();
+  CHECK(jh.protecting && jh.charge_mos == 1 && jh.discharge_mos == 0 && has_flag(jh, "ChgOverTemp") && has_flag(jh, "ShortCircuit") && jh.cell_flags.size() == 2);
+
+  // Daly: 0x93 says both MOSFETs on
+  drivers::DalyDriver d;
+  d.begin();
+  give(d, daly(0x90, "02 10 02 10 74 B3 03 69"), next);
+  give(d, daly(0x93, "02 01 00 05 00 00 C3 50"), next);
+  CHECK(d.timeout(next) == drivers::Rx::kNext);
+  drivers::DalyDriver d2;
+  d2.begin();
+  give(d2, daly(0x90, "02 10 02 10 74 B3 03 69"), next);
+  give(d2, daly(0x93, "02 01 00 05 00 00 C3 50"), next);
+  give(d2, daly(0x94, "00 00 00 00 00 00 00 00"), next);
+  while (d2.timeout(next) == drivers::Rx::kNext) {}
+  CHECK(!d2.out().modules.empty() && d2.out().modules.front().charge_mos == 1 && d2.out().modules.front().discharge_mos == 0);
+
+  // JK: the sensors (the power tubes, the box, the battery), the alarm bits by name and the state of 0x8C
+  drivers::JkDriver k;
+  k.begin();
+  CHECK(give(k, jk_frame("79 06 01 0C E4 02 0C EE 80 00 19 81 00 65 82 00 16 83 14 A0 84 25 1C 85 40 8A 00 02 8B 00 12 8C 00 05"), next) == drivers::Rx::kDone);
+  const pylontech::Module& km = k.out().modules.front();
+  CHECK(km.temperature_sensors.size() == 3 && std::string(km.temperature_sensors[0].kind) == "mos" && km.temperature_sensors[1].label == std::string_view("T1") && km.temperature_sensors[2].label == std::string_view("T2"));
+  CHECK(km.protecting && has_flag(km, "MosOverTemp") && has_flag(km, "BattOverTemp") && km.cell_flags.size() == 2);
+  CHECK(km.charge_mos == 1 && km.discharge_mos == 0);
+  // the names fit a flag's word
+  CHECK(std::string("ChgOverCurrent").size() <= 16 && std::string("DsgOverCurrent").size() <= 16);
+}
+
 static Bytes modbus_reply(const std::vector<int>& registers) {
   Bytes f{1, 3, static_cast<std::uint8_t>(registers.size() * 2)};
   for (const int r : registers) {
@@ -766,6 +832,7 @@ int main() {
   test_jbd();
   test_daly();
   test_jk();
+  test_bms_states_and_names();
   test_modbus();
   test_vedirect();
   test_inverter_that_does_not_answer_everything();

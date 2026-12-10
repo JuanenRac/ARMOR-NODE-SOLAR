@@ -54,6 +54,8 @@ class Driver {
   virtual bool layout_unsupported() const { return false; }
   // Further questions that only read (who the equipment is, its limits and alarms): off until the poller turns them on.
   virtual void set_extended(bool) {}
+  // A battery on a bus: the addresses to ask and whether it knows only its values and parameters (see PylontechRs485Driver). Ignored by the others.
+  virtual void set_bus(const std::vector<int>&, bool) {}
   // What the equipment answered about itself, for the copy the owner can export.
   const ReplyBook& replies() const { return replies_; }
 
@@ -87,6 +89,24 @@ inline void finish_module(pylontech::Module& m) {
     m.temperature_low_c = m.temperature_high_c = m.temperature_c;
   }
   if (m.base_state.empty()) m.base_state = m.current_a > 0.5 ? "Charge" : m.current_a < -0.5 ? "Dischg" : "Idle";
+}
+
+// Each bit set of a battery's protection or alarm word becomes a flag of the whole module (column `system`, no cell) with the bit's name; at most eight of them.
+inline void name_bits(pylontech::Module& m, std::uint32_t bits, const char* const* names, std::size_t count) {
+  for (std::size_t bit = 0; bit < count && bit < 32; ++bit) {
+    if (((bits >> bit) & 1u) == 0 || names[bit] == nullptr || *names[bit] == 0) continue;
+    if (m.cell_flags.size() >= 8) break;
+    m.cell_flags.push_back(pylontech::CellFlag{-1, "system", names[bit]});
+  }
+}
+// A temperature with what it measures, for the module's sensors.
+inline void add_sensor(pylontech::Module& m, double c, const char* kind, const char* label) {
+  if (m.temperature_sensors.size() >= 8) return;
+  pylontech::TempSensor t;
+  t.kind = kind;
+  t.label = label;
+  t.c = static_cast<float>(c);
+  m.temperature_sensors.push_back(t);
 }
 }  // namespace detail
 

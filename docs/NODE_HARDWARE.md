@@ -58,9 +58,12 @@ means wiring or protocol; bytes heard with `crc` or `format` errors mean speed, 
 
 ## Battery fault limits and the total state of charge
 
-The Readings page marks a battery with limits that are settings of the node (`cell_limits`, edited on the Ports page): `low_alarm_mv` 2800, `low_warn_mv` 3000, `high_warn_mv`
-3550, `high_alarm_mv` 3650, `delta_warn_mv` 50, `delta_bad_mv` 100, `temp_low_c` 0, `temp_high_c` 50. They must keep their order. They do not change the alerts the node publishes
-(`summary.*`). The state of charge of the whole system (`armor/solar/<node>/system`) is weighted by the full capacity of each stack; with several stacks and one that does not say
+Each battery port has its chemistry and its own limits, edited on the Ports page: `chemistry` (`lfp`, the default, `lto` or `li-ion`), `nominal_v` (12, 24 or 48, 0 unset),
+`cells` in series (0 unset) and `cell_limits` (`low_alarm_mv`, `low_warn_mv`, `high_warn_mv`, `high_alarm_mv`, `delta_warn_mv`, `delta_bad_mv`, `temp_low_c`, `temp_high_c`, which must
+keep their order). Choosing a chemistry fills its defaults from the data sheets: LFP 2800, 3000, 3550, 3650 mV, 50 and 100 mV, 0 to 50 C; LTO 1800, 2000, 2700, 2800 mV, -30 to 55 C;
+Li-ion 3000, 3300, 4150, 4200 mV, 0 to 45 C. A configuration from before has one node-wide `cell_limits`: it is copied to every LFP port the first time it is read, so nothing
+changes. The Readings page marks each battery by the limits of its port, and the alerts of the node (`summary.*`) use them for a port that is not LFP (an LFP port keeps the
+thresholds of `summary`). The state of charge of the whole system (`armor/solar/<node>/system`) is weighted by the full capacity of each stack; with several stacks and one that does not say
 its capacity, no figure is sent.
 
 ## Other equipment

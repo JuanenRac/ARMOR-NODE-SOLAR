@@ -23,6 +23,7 @@ extern "C" {
 }
 #include "core/ant_settings.hpp"
 #include "core/console_probe.hpp"
+#include "core/console_wake.hpp"
 #include "core/mux_group.hpp"
 #include "core/poller.hpp"
 #include "core/port_leds.hpp"
@@ -466,6 +467,7 @@ void port_task(void* argument) {
   poller.set_identity(true);
   poller.set_extended(true);
   poller.set_absent_after(cfg.absent_after_min);
+  poller.set_bus(cfg.addresses, cfg.rs485_profile);
   poller.set_capture(capture_sink(slot.index + 1));
   std::uint8_t buffer[256];
   std::uint64_t last_fill_ms = 0, last_raw_total = 0;
@@ -473,9 +475,32 @@ void port_task(void* argument) {
   // a probe sweeps speeds and polarities of a serial line: an USB port has none, so it is never offered to one
   { std::lock_guard<std::mutex> guard(slot.lock); slot.open = !usb; }
   bool usb_was_there = false;
+  // an older console that starts at 1200 baud is woken when it stays silent, behind the port's switch (core/console_wake.hpp)
+  std::unique_ptr<solar::ConsoleWake> wake;
+  if (cfg.wake_1200 && !usb && kind == config::Kind::kPylontech && cfg.dialect != "rs485") wake = std::make_unique<solar::ConsoleWake>();
   const int beat_id = nodeguard::watch_task(("port" + std::to_string(slot.index + 1)).c_str());   // the guard looks for a task that stays silent (core/task_beat.hpp)
   for (;;) {
     nodeguard::beat(beat_id);
+    if (wake && !prober) {
+      const std::uint64_t at = uptime_ms();
+      if (wake->due(poller.stats().timeouts, poller.stats().readings, at)) { poller.abort(at); wake->start(at); ESP_LOGI(kTag, "port %u: waking the console at 1200 baud", static_cast<unsigned>(slot.index + 1)); }
+      if (wake->active()) {
+        const bool inverted = options.invert && !port->soft();
+        switch (wake->step(at)) {
+          case solar::ConsoleWake::Action::kSetSlow: port->discard(); port->set_line(solar::ConsoleWake::kSlowBaud, inverted); break;
+          case solar::ConsoleWake::Action::kSendWake: port->write(solar::ConsoleWake::wake_frame().data(), solar::ConsoleWake::wake_frame().size()); break;
+          case solar::ConsoleWake::Action::kSetFast: port->set_line(options.baud, inverted); port->discard(); break;
+          case solar::ConsoleWake::Action::kSendNewline: port->write(solar::ConsoleWake::newline().data(), solar::ConsoleWake::newline().size()); break;
+          case solar::ConsoleWake::Action::kDone: port->discard(); ESP_LOGI(kTag, "port %u: the console woke", static_cast<unsigned>(slot.index + 1)); break;
+          case solar::ConsoleWake::Action::kGaveUp: port->discard(); ESP_LOGW(kTag, "port %u: the console did not wake", static_cast<unsigned>(slot.index + 1)); break;
+          case solar::ConsoleWake::Action::kNone: break;
+        }
+        const std::size_t heard = port->read(buffer, sizeof buffer, 40);
+        wake->heard(heard);
+        summary_tick(uptime_ms());
+        continue;
+      }
+    }
     if (slot.probe_requested.exchange(false)) {
       poller.abort(uptime_ms());
       prober = probe_begin(slot, port->soft(), cfg.tx >= 0);
@@ -573,8 +598,15 @@ void group_task(void* argument) {
     member.poller->set_identity(true);
     member.poller->set_extended(true);
     member.poller->set_absent_after(cfg.absent_after_min);
+    member.poller->set_bus(cfg.addresses, cfg.rs485_profile);
     member.poller->set_capture(capture_sink(index + 1));
     members.push_back(std::move(member));
+  }
+  // an older console that starts at 1200 baud is woken between two turns, on its channel, when it stays silent (the port's switch; core/console_wake.hpp)
+  std::vector<std::unique_ptr<solar::ConsoleWake>> wakes(job.ports.size());
+  for (std::size_t k = 0; k < job.ports.size(); ++k) {
+    const config::PortConfig& cfg = g_slots[job.ports[k]].config;
+    if (cfg.wake_1200 && cfg.kind == "pylontech" && cfg.dialect != "rs485") wakes[k] = std::make_unique<solar::ConsoleWake>();
   }
   const std::unique_ptr<solar::MuxGroup> group = std::make_unique<solar::MuxGroup>(std::move(members));
   solar::MuxClock clock;
@@ -641,6 +673,20 @@ void group_task(void* argument) {
         line->discard();
         run_battery(slot, *line);
         group->invalidate_line();
+      }
+      for (std::size_t k = 0; k < job.ports.size(); ++k) {
+        if (!wakes[k] || (prober && probed == k)) continue;
+        solar::Poller& poller = group->poller(k);
+        const std::uint64_t at = uptime_ms();
+        if (!wakes[k]->due(poller.stats().timeouts, poller.stats().readings, at)) continue;
+        const solar::MuxMember& m = group->members()[k];
+        poller.abort(at);
+        line->select(m.channel);
+        ESP_LOGI(kTag, "port %u: waking the console at 1200 baud", static_cast<unsigned>(job.ports[k] + 1));
+        const bool woke = solar::run_wake(*wakes[k], *line, [&](int baud) { line->configure(baud, m.invert); }, m.baud, [] { return uptime_ms(); });
+        ESP_LOGI(kTag, "port %u: the console %s", static_cast<unsigned>(job.ports[k] + 1), woke ? "woke" : "did not wake");
+        group->invalidate_line();
+        nodeguard::beat(beat_id);
       }
     }
     solar::MuxTurn turn = group->step(*line, clock, 20);
@@ -711,6 +757,7 @@ void start(const config::Settings& settings, Publish publish) {
   {
     std::lock_guard<std::mutex> guard(g_summary_lock);
     g_summary.configure(settings.summary);
+    for (std::size_t i = 0; i < config::kSlotCount; ++i) g_summary.set_port_limits(i, config::alert_limits(settings, i));   // each port's chemistry
     g_summary_node = settings.node_id;
   }
   g_summary_wanted.store(settings.summary.publish || settings.summary.alerts);

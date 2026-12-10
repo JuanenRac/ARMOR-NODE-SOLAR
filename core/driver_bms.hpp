@@ -101,6 +101,8 @@ class DalyDriver final : public Driver {
         break;
       case 0x93:
         module_.base_state = d[0] == 1 ? "Charge" : d[0] == 2 ? "Dischg" : "Idle";
+        module_.charge_mos = d[1] != 0 ? 1 : 0;      // the charge and discharge MOSFETs: 1 on, 0 off
+        module_.discharge_mos = d[2] != 0 ? 1 : 0;
         module_.capacity_ah = detail::bounded(detail::be32(d + 4) * 0.001, 0, 100000);
         break;
       case 0x94:
@@ -232,11 +234,18 @@ class JbdDriver final : public Driver {
     const std::uint16_t protection = detail::be16(d + 16);
     module_.protecting = protection != 0;
     module_.system_alarm_state = protection != 0 ? "Alarm" : "Normal";
+    static const char* const kProtections[] = {"CellOverVolt", "CellUnderVolt", "PackOverVolt", "PackUnderVolt", "ChgOverTemp", "ChgUnderTemp", "DsgOverTemp",
+                                               "DsgUnderTemp", "ChgOverCurrent", "DsgOverCurrent", "ShortCircuit", "FrontEndError", "MosLocked"};
+    detail::name_bits(module_, protection, kProtections, sizeof kProtections / sizeof kProtections[0]);
+    module_.charge_mos = (d[20] & 0x01) != 0 ? 1 : 0;     // the FET state: bit 0 charge, bit 1 discharge
+    module_.discharge_mos = (d[20] & 0x02) != 0 ? 1 : 0;
     module_.soc_percent = d[19] <= 100 ? d[19] : 100;
     module_.cell_count = d[21] >= 1 && d[21] <= 32 ? d[21] : -1;
     const std::size_t sensors = d[22];
     for (std::size_t i = 0; i < sensors && i < 8 && 23 + 2 * i + 1 < n; ++i)
       module_.temperatures_c.push_back(detail::bounded((static_cast<int>(detail::be16(d + 23 + 2 * i)) - 2731) * 0.1, -50, 200));
+    static const char* const kNtc[] = {"NTC1", "NTC2", "NTC3", "NTC4", "NTC5", "NTC6", "NTC7", "NTC8"};
+    for (std::size_t i = 0; i < module_.temperatures_c.size() && i < 8; ++i) detail::add_sensor(module_, module_.temperatures_c[i], "probe", kNtc[i]);
     module_.has_temperature = !module_.temperatures_c.empty();
     return true;
   }
@@ -360,13 +369,29 @@ class JkDriver final : public Driver {
       const std::size_t size = jk::size_of(id);
       if (size == 0 || at + size > end) break;
       const std::uint8_t* d = frame_.data() + at;
-      if (id >= 0x80 && id <= 0x82) m.temperatures_c.push_back(detail::bounded(jk::temperature(detail::be16(d)), -50, 200));
+      if (id >= 0x80 && id <= 0x82) {
+        const double c = detail::bounded(jk::temperature(detail::be16(d)), -50, 200);
+        m.temperatures_c.push_back(c);
+        detail::add_sensor(m, c, id == 0x80 ? "mos" : "probe", id == 0x80 ? "MOS" : id == 0x81 ? "T1" : "T2");   // 0x80 the power tubes, 0x81 the battery box, 0x82 the battery
+      }
       else if (id == 0x83) { m.voltage_v = detail::be16(d) * 0.01; have_voltage = true; }
       else if (id == 0x84) { raw_current = detail::be16(d); have_current = true; }
       else if (id == 0x85) m.soc_percent = d[0] <= 100 ? d[0] : 100;
       else if (id == 0x87) m.cycles = detail::be16(d);
       else if (id == 0x8A) m.cell_count = detail::be16(d) >= 1 && detail::be16(d) <= 32 ? detail::be16(d) : -1;
-      else if (id == 0x8B) { m.protecting = detail::be16(d) != 0; m.system_alarm_state = m.protecting ? "Alarm" : "Normal"; }
+      else if (id == 0x8B) {
+        m.protecting = detail::be16(d) != 0;
+        m.system_alarm_state = m.protecting ? "Alarm" : "Normal";
+        static const char* const kAlarms[] = {"LowCapacity", "MosOverTemp", "ChgOverVolt", "DsgUnderVolt", "BattOverTemp", "ChgOverCurrent", "DsgOverCurrent",
+                                              "CellDiff", "BoxOverTemp", "BattLowTemp", "CellOverVolt", "CellUnderVolt", "309A", "309B"};
+        detail::name_bits(m, detail::be16(d), kAlarms, sizeof kAlarms / sizeof kAlarms[0]);
+      }
+      else if (id == 0x8C) {   // the state: bit 0 the charge MOSFET, bit 1 the discharge MOSFET, bit 2 the balancer
+        const unsigned state = detail::be16(d);
+        m.charge_mos = (state & 0x1u) != 0 ? 1 : 0;
+        m.discharge_mos = (state & 0x2u) != 0 ? 1 : 0;
+        if ((state & 0x4u) == 0) m.balancing = 0;
+      }
       else if (id == 0xAA) m.full_capacity_ah = detail::bounded(detail::be32(d), 0, 100000);
       else if (id == 0xC0) version = d[0];
       else if (id == 0xB7) for (std::size_t i = 0; i < size && d[i] >= 0x20 && d[i] < 0x7F; ++i) m.soft_version += static_cast<char>(d[i]);
