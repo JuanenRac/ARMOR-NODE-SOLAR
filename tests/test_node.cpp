@@ -1244,6 +1244,40 @@ static void test_pylontech_wake() {
   CHECK(asked_again && !woke_again);                                  // after an answer, no more bare Enter
 }
 
+// Each module read through a Pylontech console says the node port its console answers on, the number a battery command takes; nothing else says it.
+static void test_console_port_of_each_module() {
+  using namespace armor::solar;
+  Poller poller(config::Kind::kPylontech, "solar-1", "us3000-1", 10, 4);
+  poller.set_console_port(7);
+  const auto text = [](const std::vector<std::uint8_t>& bytes) { return std::string(bytes.begin(), bytes.end()); };
+  CHECK(text(poller.next_tx(0)) == "\rpwr\r");
+  const std::string table = "Power Volt Curr Tempr Tlow Thigh Vlow Vhigh Base.St Volt.St Curr.St Temp.St Coulomb Time B.V.St B.T.St\r\n"
+                            "1 49872 -1280 22000 20000 25000 3330 3348 Dischg Normal Normal Normal 88% 2018-11-14 15:12:04 Normal Normal\r\n"
+                            "2 49870 -1270 22000 20000 25000 3330 3348 Dischg Normal Normal Normal 87% 2018-11-14 15:12:04 Normal Normal\r\n$$\r\npylon>";
+  poller.on_rx(reinterpret_cast<const std::uint8_t*>(table.data()), table.size(), 100);
+  std::string payload;
+  for (std::uint64_t t = 150; t < 60000 && payload.empty(); t += 50) {
+    std::string topic, out;
+    if (poller.take_message(1700000000000ULL + t, topic, out)) payload = out;
+    poller.next_tx(t);
+  }
+  armor::json::Value doc;
+  CHECK(!payload.empty() && armor::json::parse(payload, doc));   // the contract's own validator is run on this field by the wire tests (conformance vectors)
+  const armor::json::Value* stack = doc.get("stack");
+  CHECK(stack != nullptr && stack->items.size() == 2);
+  if (stack != nullptr) for (const armor::json::Value& m : stack->items) CHECK(m.get("console_port") != nullptr && m.get("console_port")->number == 7);
+  // a port number out of range is not told, and neither is a battery read some other way
+  std::vector<pylontech::Module> one(1);
+  one[0].number = 1;
+  one[0].present = true;
+  CHECK(battery_json("solar-1", "b", 1, one, 0, nullptr, 3).find("\"console_port\":3") != std::string::npos);
+  CHECK(battery_json("solar-1", "b", 1, one, 0, nullptr, 11).find("console_port") == std::string::npos);
+  CHECK(battery_json("solar-1", "b", 1, one).find("console_port") == std::string::npos);
+  ant::Reading r;
+  CHECK(ant::decode_old(kOld8S.data(), kOld8S.size(), r));
+  CHECK(battery_json("solar-1", "ant-1", 1, {r.module}).find("console_port") == std::string::npos);
+}
+
 // A port that loses the shared line in the middle of an exchange starts its next turn clean.
 static void test_abort_of_an_exchange() {
   using namespace armor::solar;
@@ -1326,6 +1360,7 @@ int main() {
   test_the_signature_of_the_battery_orders_and_of_the_control_orders();
   test_stored_settings_after_an_update();
   test_abort_of_an_exchange();
+  test_console_port_of_each_module();
   test_pylontech_wake();
   test_bms_fields_in_messages();
   test_ant_temperature_cap();

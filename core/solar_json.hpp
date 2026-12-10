@@ -305,7 +305,7 @@ inline void write_system(json::Writer& w, const pylontech::SystemSheet& s) {
 }
 
 inline std::string battery_json(const std::string& node_id, const std::string& device, std::uint64_t timestamp_ms, const std::vector<pylontech::Module>& read, int keep_up_to = 0,
-                                const pylontech::SystemSheet* system = nullptr) {
+                                const pylontech::SystemSheet* system = nullptr, int console_port = 0) {
   std::vector<pylontech::Module> modules = read;   // whatever protocol they came by: no figure beyond the contract goes out
   for (pylontech::Module& m : modules) pylontech::keep_plausible(m);
   const pylontech::Stack s = pylontech::summarise(modules);
@@ -348,6 +348,7 @@ inline std::string battery_json(const std::string& node_id, const std::string& d
     if (m.present) {
       if (!m.model.empty()) w.field("model", m.model);
       write_maker(w, m.manufacturer, m.manufacturer_deduced);
+      if (console_port >= 1 && console_port <= 10) w.field("console_port", console_port);   // the port a battery command for this module goes to
       if (m.has_voltage) w.key("voltage_v").number(m.voltage_v, 3);
       if (m.has_current) w.key("current_a").number(m.current_a, 3);
       if (m.has_temperature) w.key("temperature_c").number(m.temperature_c, 1);

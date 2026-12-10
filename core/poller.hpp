@@ -258,7 +258,7 @@ class Poller {
     else {   // a Pylontech stack or an ANT-BMS (one module)
       const int present = last_present(modules_);
       if (present > highest_seen_) highest_seen_ = present;
-      payload = battery_json(node_id_, device_, wall_ms, modules_, present > 0 ? highest_seen_ : 0, &system_);   // with none there: the empty stack
+      payload = battery_json(node_id_, device_, wall_ms, modules_, present > 0 ? highest_seen_ : 0, &system_, kind_ == config::Kind::kPylontech && !driver_ ? console_port_ : 0);   // with none there: the empty stack
     }
     ++stats_.readings;
     last_reading_ms_ = last_rx_ms_;
@@ -302,6 +302,9 @@ class Poller {
 
   // A battery module that is listed but stops answering for this many minutes is counted out of the stack and told as absent (0: never by itself); see core/module_absence.hpp.
   void set_absent_after(int minutes) { absence_.set_after_minutes(minutes); }
+  // The node port (1 to 10) whose Pylontech console these modules answer on: each module of the message says it (console_port), so a screen can order one without asking. 0: not
+  // told (a port that is not a console, or a battery read some other way).
+  void set_console_port(int port) { console_port_ = port >= 1 && port <= 10 ? port : 0; }
   // The owner forgets the modules that do not answer: they leave the stack at once and are not told any more, and the places no module is in any more are not told as empty.
   // Only the live list of modules goes; the settings of the port are not touched. Returns the modules forgotten (bit n).
   std::uint32_t forget_absent(std::uint64_t now_ms) {
@@ -1251,6 +1254,7 @@ class Poller {
   bool ant_known_ = false, ant_seen_ = false;
   int ant_misses_ = 0;
   bool ready_ = false;
+  int console_port_ = 0;
   bool wake_ = true;                  // the next `pwr` is preceded by a bare Enter (at the start and after a silence)
   PortStats stats_;
   RawLog raw_;

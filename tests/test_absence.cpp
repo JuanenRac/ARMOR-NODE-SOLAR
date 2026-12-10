@@ -394,7 +394,18 @@ static void test_the_setting() {
   CHECK(!config::load("{\"ports\":[{\"absent_after_min\":\"soon\"}]}", s, edited, problems) && has(problems, "ports.0.absent_after_min", "invalid"));
 }
 
+// The console port of each module (the port a battery command for it goes to) is a field the contract accepts, from 1 to 10.
+static void test_console_port_is_in_the_contract() {
+  std::vector<pylontech::Module> modules(2);
+  for (int i = 0; i < 2; ++i) { modules[i].number = i + 1; modules[i].present = true; }
+  const std::string with = battery_json("solar-1", "us3000-1", 1700000000000ULL, modules, 0, nullptr, 10);
+  CHECK(with.find("\"console_port\":10") != std::string::npos && valid_message(with));
+  CHECK(valid_message(battery_json("solar-1", "us3000-1", 1700000000000ULL, modules, 0, nullptr, 1)));
+  CHECK(battery_json("solar-1", "us3000-1", 1700000000000ULL, modules, 0, nullptr, 0).find("console_port") == std::string::npos);
+}
+
 int main() {
+  test_console_port_is_in_the_contract();
   test_a_module_that_answers_is_never_absent();
   test_a_module_that_is_not_asked_is_never_absent();
   test_a_silent_module_is_absent_after_the_time();
