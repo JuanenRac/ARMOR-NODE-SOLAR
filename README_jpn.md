@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 or later">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Language">
   <img src="https://img.shields.io/badge/Devices-Voltronic%20%C2%B7%20Pylontech-ffb020.svg" alt="Devices">
-  <img src="https://img.shields.io/badge/Tests-52%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-57%20host%20programs-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.8.0.7-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturity">
 </p>
 
 ---
 
-**正直さのチェック - 今日動いているもの:** ファームウェアは ESP-IDF 5.5.5 コンテナーでビルドでき、そのコア（設定、各種機器とのやり取り、エミュレートした UART の計算、Bluetooth チャネル、バージョンと署名の検査：52 のテストプログラムで 33,000+ 項目）は代替機器を使ってコンピューター上でテストされ、生成するメッセージは ARMOR-COMMON に受け付けられ、パネルは代替ノードに対してブラウザーで動かしました。**実際の基板で試したのは次のことだけです：ポート経由の Pylontech バッテリーの読み取り、Wi-Fi、MQTT、Web パネル。**インバーターは接続しておらず、バッテリーへの書き込みもしていません。インバーターの形式を含むその他の部分は、実機では確認していません。テスト内の ANT-BMS フレームは他の人が自分の機器で取得したもので、このプロジェクト自身はまだ 1 つも読み取っていません。
+**正直さのチェック - 今日動いているもの:** ファームウェアは ESP-IDF 5.5.5 コンテナーでビルドでき、そのコア（設定、各種機器とのやり取り、エミュレートした UART の計算、Bluetooth チャネル、バージョンと署名の検査：57 のテストプログラムで 33,000+ 項目）は代替機器を使ってコンピューター上でテストされ、生成するメッセージは ARMOR-COMMON に受け付けられ、パネルは代替ノードに対してブラウザーで動かしました。**実際の基板で試したのは次のことだけです：ポート経由の Pylontech バッテリーの読み取り、Wi-Fi、MQTT、Web パネル。**インバーターは接続しておらず、バッテリーへの書き込みもしていません。インバーターの形式を含むその他の部分は、実機では確認していません。テスト内の ANT-BMS フレームは他の人が自分の機器で取得したもので、このプロジェクト自身はまだ 1 つも読み取っていません。
 
 ---
 
@@ -40,7 +40,7 @@
 | 成熟度 | 機能する |
 | 役割 | ESP32-S3 用ソーラーフィールドノード：インバーターとバッテリー（ファミリー：Field Nodes、親：ARMOR-COMMON） |
 | 技術 | C++17, ESP-IDF 5.5.5, ESP32-S3 |
-| テスト | ホスト用プログラム 52 本と Python 検査 15 個（`ctest`） |
+| テスト | ホスト用プログラム 57 本と Python 検査 15 個（`ctest`） |
 | 機器 | Voltronic / MPP Solar インバーター、Pylontech バッテリー、ANT-BMS、シリアルポート 10 本 |
 | 動作環境 | ESP32-S3-WROOM-1 N16R8 または Waveshare ESP32-S3-ETH、ホストテストは任意のコンピューター |
 | 実機での確認 | ポート経由の Pylontech バッテリー読み取り、Wi-Fi、MQTT、Web パネル。インバーターとバッテリーへの書き込み：未検証 |
@@ -57,7 +57,7 @@
 | 領域 | 状態 | ここでの意味 |
 |---|---|---|
 | ソフトウェア | 🟢 | ファームウェアは ESP-IDF 5.5.5 コンテナで両方のボード（Wi-Fi とイーサネット）向けにビルドできます。 |
-| テスト | 🟢 | 52 のホストプログラムで 33,000+ 件のチェックが通ります（`ctest`）：設定、各種機器とのやり取り、エミュレートした UART、Bluetooth チャネル、バージョン確認。 |
+| テスト | 🟢 | 57 のホストプログラムで 33,000+ 件のチェックが通ります（`ctest`）：設定、各種機器とのやり取り、エミュレートした UART、Bluetooth チャネル、バージョン確認。 |
 | プロトコルとデータ | 🟡 | Voltronic、Pylontech、ANT-BMS のフレーム、チェックサム、読み取り値は、文書化されたフレームと記録したサンプルに対して検証済みです。Pylontech バッテリーは基板上で読み取りましたが、実際のインバーターとはまだ通信していません。 |
 | インターフェース | 🟡 | Web パネルは基板上で使用しており、ブラウザーでノードの模擬に対しても試しています。 |
 | ハードウェア | 🟡 | 基板上で試したもの：ポート経由の Pylontech バッテリーの読み取り、Wi-Fi、MQTT、Web パネル。インバーターとバッテリーへの書き込みは試していません。 |
@@ -206,7 +206,7 @@ cmake -S tests -B build/host && cmake --build build/host && ctest --test-dir bui
 python -I tools/armor_ci_validate.py
 ```
 
-ホスト用テストプログラム 52 個と Python の検査 6 個を `ctest` で実行します。ホストのプログラムは `-Werror` でビルドします。
+ホスト用テストプログラム 57 個と Python の検査 6 個を `ctest` で実行します。ホストのプログラムは `-Werror` でビルドします。
 
 Python の検査：8 言語のパネル文言、タスク、保存パス、ロック下の Bluetooth セッション、パネルが呼ぶルート（ノードによっては HTTP コードやフォントのグリフも）
 
