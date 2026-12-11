@@ -21,7 +21,7 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 o successiva">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Linguaggio">
   <img src="https://img.shields.io/badge/Devices-Voltronic%20%C2%B7%20Pylontech-ffb020.svg" alt="Devices">
-  <img src="https://img.shields.io/badge/Tests-57%20host%20programs-2ea44f.svg" alt="Test">
+  <img src="https://img.shields.io/badge/Tests-58%20host%20programs-2ea44f.svg" alt="Test">
   <img src="https://img.shields.io/badge/Version-0.8.0.8-0f6cbd.svg" alt="Versione">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturità">
 </p>
@@ -40,7 +40,7 @@
 | Maturità | Funzionale |
 | Ruolo | Nodo di campo solare per ESP32-S3: inverter e batterie (famiglia: Field Nodes, padre: ARMOR-COMMON) |
 | Tecnologia | C++17, ESP-IDF 5.5.5, ESP32-S3 |
-| Test | 57 programmi host e 15 verifiche Python (`ctest`) |
+| Test | 58 programmi host e 15 verifiche Python (`ctest`) |
 | Apparecchiature | Inverter Voltronic / MPP Solar, batterie Pylontech, ANT-BMS; 10 porte seriali |
 | Gira su | ESP32-S3-WROOM-1 N16R8 o Waveshare ESP32-S3-ETH; test su host su qualsiasi computer |
 | Su hardware reale | Lettura di batterie Pylontech dalle sue porte, Wi-Fi, MQTT e pannello web. Inverter e scritture sulle batterie: non provati |
@@ -57,7 +57,7 @@ Ogni riga è una parte di questo repository e il semaforo dice a che punto è og
 | Area | Stato | Cosa significa qui |
 |---|---|---|
 | Software | 🟢 | Il firmware compila nel contenitore ESP-IDF 5.5.5 per entrambe le schede (Wi-Fi ed Ethernet). |
-| Test | 🟢 | Superano 33.000+ controlli in 57 programmi host (`ctest`): le impostazioni, lo scambio con ogni tipo di apparecchiatura, la UART emulata, il canale Bluetooth e i controlli di versione. |
+| Test | 🟢 | Superano 33.000+ controlli in 58 programmi host (`ctest`): le impostazioni, lo scambio con ogni tipo di apparecchiatura, la UART emulata, il canale Bluetooth e i controlli di versione. |
 | Protocolli e dati | 🟡 | I frame, i checksum e le letture di Voltronic, Pylontech e ANT-BMS sono verificati contro i frame documentati e campioni registrati; batterie Pylontech sono state lette su una scheda, un inverter reale non ancora. |
 | Interfaccia | 🟡 | Il pannello web è stato usato su una scheda ed è anche esercitato in un browser contro una simulazione del nodo. |
 | Hardware | 🟡 | Provato su una scheda: la lettura di batterie Pylontech dalle sue porte, il Wi-Fi, MQTT e il pannello web. Inverter e scritture sulle batterie non sono stati provati. |
@@ -172,6 +172,14 @@ Nessun frame è stato letto da un vero inverter (batterie Pylontech sono state l
 | Richieste | Voltronic: `QPIGS`, `QMOD`, `QPIWS`, `QPIRI` (e `QPIGS2`, `QPGS` su un inverter standard con il mux); console Pylontech: `pwr`, `bat <n>`, `info <n>`, `stat`, `soh`, registro eventi, fino a 16 moduli richiesti cella per cella |
 | Pannello | I percorsi della famiglia (`tests/check_routes.py` verifica che ogni percorso chiamato dal pannello esista) più le pagine di porte e letture; 52 codici di errore con testo in otto lingue (891 righe in `panel/text.js`); i menu di Studio sono in [docs/STUDIO_MENUS.md](docs/STUDIO_MENUS.md) |
 
+**Fin dove è provato ogni protocollo** (la tabella dei protocolli di ARMOR-COMMON; solo il primo livello vale come letto su un apparecchio reale):
+
+| Prova | Protocolli |
+|---|---|
+| Letto su un apparecchio reale da questo progetto | `pylontech-console` |
+| Decodifica una cattura di un apparecchio reale pubblicata da altri; questo progetto non lo ha collegato | `pylontech-rs485`, `ant-bms`, `seplos-rs485` |
+| Scritto da documenti pubblici, provato solo con trame di prova | `pi30`, `pi00`, `pi17`, `pi30-revo`, `pi18`, `pi41`, `pi34`, `modbus-smg2`, `modbus-srne-hybrid`, `modbus-srne-mppt`, `modbus-srne-mppt-table`, `vedirect-mppt`, `vedirect-inverter`, `vedirect-monitor`, `vedirect-monitor-hex`, `pylontech-rs485-system`, `daly-uart`, `jbd`, `jk-rs485`, `modbus-growatt`, `pace-rs485` |
+
 ## ⚙️ Configurazione
 
 | Variabile | Predefinito | Cosa imposta |
@@ -206,7 +214,7 @@ cmake -S tests -B build/host && cmake --build build/host && ctest --test-dir bui
 python -I tools/armor_ci_validate.py
 ```
 
-57 programmi di test su host e 15 verifiche Python girano con `ctest`, compilati con `-Werror`.
+58 programmi di test su host e 15 verifiche Python girano con `ctest`, compilati con `-Werror`.
 
 Verifiche Python: i testi del pannello in otto lingue, i task, i percorsi di salvataggio, la sessione Bluetooth sotto il suo lock e i percorsi chiamati dal pannello (e, in alcuni nodi, i codici HTTP o i glifi dei caratteri)
 
