@@ -99,6 +99,15 @@ static void test_identity_and_chip() {
   CHECK(chip_of(us5) == Chip::kUnknown);
   us5.serial = "PPTBH00000000001";
   CHECK(chip_of(us5) == Chip::kUnknown);                   // no marker that a real board confirmed
+  // none of the other markers seen in serial numbers is a chip until a real board shows it, whatever the Board line says
+  for (const char* marker : {"E2", "E3", "C3", "C5", "D0", "D2"}) {
+    for (const char* board : {"", "NF4.E2", "NF4.E3"}) {
+      Identity other_marker = us5;
+      other_marker.serial = std::string("PPTBH00") + marker + "0000001";
+      other_marker.board = board;
+      CHECK(chip_of(other_marker) == Chip::kUnknown);
+    }
+  }
   us5.serial = "P22TESTC20000001";
   CHECK(chip_of(us5) == Chip::kOlder);                     // C2: the STM32F107VCT6 seen on the owner's US5000
   us5.board = "NF4.E3";

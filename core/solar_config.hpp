@@ -121,7 +121,7 @@ struct Mqtt {
 };
 
 // What a port reads.
-enum class Kind { kVoltronic, kPylontech, kAnt, kRaw, kModbus, kDaly, kJbd, kJk, kVedirect, kSeplos };   // the protocols of each: core/solar_protocols.hpp
+enum class Kind { kVoltronic, kPylontech, kAnt, kRaw, kModbus, kDaly, kJbd, kJk, kVedirect, kSeplos, kPace };   // the protocols of each: core/solar_protocols.hpp
 struct KindInfo {
   Kind kind;
   const char* id;
@@ -141,6 +141,7 @@ constexpr KindInfo kKinds[] = {
     {Kind::kJk, "jk", 115200, 10, true, true},
     {Kind::kVedirect, "vedirect", 19200, 3, false, true},
     {Kind::kSeplos, "seplos", 9600, 10, true, true},
+    {Kind::kPace, "pace", 9600, 10, true, true},
 };
 inline bool kind_from_text(std::string_view text, Kind& out) {
   for (const KindInfo& info : kKinds) if (text == info.id) { out = info.kind; return true; }
@@ -224,6 +225,9 @@ inline bool parse_addresses(std::string_view text, std::vector<int>& out) {
   }
 }
 
+// A Pylontech port set to a variant that talks frames over RS485 (each module, "rs485", or the system as a whole, "rs485-system") and not to the console.
+inline bool pylontech_on_rs485(std::string_view dialect) { return dialect == "rs485" || dialect == "rs485-system"; }
+
 struct PortConfig {
   bool enabled = false;
   std::string kind = "voltronic";
@@ -254,6 +258,9 @@ struct PortConfig {
   // "dyness" (a Dyness B4850 or a Turbo Energy, which only know 0x42 and 0x47: nothing else is asked, so nothing else is missed).
   std::string addresses = "";
   std::string rs485_profile = "pylontech";
+  // A battery whose electronics do not say who made them or what they are: what the owner writes here goes into the message instead (the maker marked as "configured").
+  std::string maker = "";
+  std::string model = "";
   // Pylontech console: an older console (US2000B, US2000 Plus) that starts at 1200 baud and has to be woken to 115200 first. Off: no unit of the owner has been seen to need it.
   bool wake_1200 = false;
 };
@@ -776,6 +783,8 @@ inline void read_settings(const json::Value& document, Settings& s, Problems& pr
       }
       read_text(item, "addresses", port.addresses, 48, base + "addresses", problems);
       read_text(item, "rs485_profile", port.rs485_profile, 12, base + "rs485_profile", problems);
+      read_text(item, "maker", port.maker, 32, base + "maker", problems);
+      read_text(item, "model", port.model, 24, base + "model", problems);
       read_bool(item, "wake_1200", port.wake_1200, base + "wake_1200", problems);
     }
   }
@@ -1126,7 +1135,9 @@ inline Problems validate(const Settings& s) {
     std::vector<int> addresses;
     if (!parse_addresses(port.addresses, addresses)) bad(problems, base + "addresses", "invalid");
     if (port.rs485_profile != "pylontech" && port.rs485_profile != "dyness") bad(problems, base + "rs485_profile", "invalid");
-    if (port.wake_1200 && (port.kind != "pylontech" || port.dialect == "rs485" || i == kUsbSlot)) bad(problems, base + "wake_1200", "invalid");   // only an older console wakes this way
+    for (const char ch : port.maker) if (static_cast<unsigned char>(ch) < 0x20) { bad(problems, base + "maker", "invalid"); break; }
+    for (const char ch : port.model) if (static_cast<unsigned char>(ch) < 0x20) { bad(problems, base + "model", "invalid"); break; }
+    if (port.wake_1200 && (port.kind != "pylontech" || pylontech_on_rs485(port.dialect) || i == kUsbSlot)) bad(problems, base + "wake_1200", "invalid");   // only an older console wakes this way
   }
   std::uint16_t usb_id = 0;
   if (!usbhid::parse_id(s.usb.vid, usb_id)) bad(problems, "usb_host.vid", "invalid");
@@ -1234,7 +1245,7 @@ inline std::string to_json(const Settings& s, bool secrets, bool battery_secrets
     w.key("current_factor").number(port.current_factor).key("power_factor").number(port.power_factor).field("grid_idle_w", port.grid_idle_w);
     w.field("chemistry", port.chemistry).field("nominal_v", port.nominal_v).field("cells", port.cells).key("cell_limits");
     detail::write_limits(w, port.limits);
-    w.field("addresses", port.addresses).field("rs485_profile", port.rs485_profile).field("wake_1200", port.wake_1200).end_object();
+    w.field("addresses", port.addresses).field("rs485_profile", port.rs485_profile).field("wake_1200", port.wake_1200).field("maker", port.maker).field("model", port.model).end_object();
   }
   w.end_array();
   w.field("profile", s.profile);

@@ -526,12 +526,12 @@ function brokerPage() {
 
 // ---- the serial ports and the readings ------------------------------------------------------------------------------------------------
 
-const KINDS = [["voltronic", "kind_voltronic", 2400], ["pylontech", "kind_pylontech", 115200], ["ant", "kind_ant", 19200], ["modbus", "kind_modbus", 9600], ["daly", "kind_daly", 9600], ["jbd", "kind_jbd", 9600], ["jk", "kind_jk", 115200], ["seplos", "kind_seplos", 9600], ["vedirect", "kind_vedirect", 19200], ["raw", "kind_raw", 9600]];
+const KINDS = [["voltronic", "kind_voltronic", 2400], ["pylontech", "kind_pylontech", 115200], ["ant", "kind_ant", 19200], ["modbus", "kind_modbus", 9600], ["daly", "kind_daly", 9600], ["jbd", "kind_jbd", 9600], ["jk", "kind_jk", 115200], ["seplos", "kind_seplos", 9600], ["pace", "kind_pace", 9600], ["vedirect", "kind_vedirect", 19200], ["raw", "kind_raw", 9600]];
 const kindOf = id => KINDS.find(k => k[0] === id) || KINDS[0];
 // Brands and models a person knows, each one a kind of equipment and a variant of its protocol. Nothing else is stored: the choice shown is read back from those two.
 const BRANDS = [
-  ["Pylontech US2000 / US3000 / US5000 (console)", "pylontech", "auto"], ["Pylontech (RS485)", "pylontech", "rs485"], ["Gobel Power RN (RS485)", "pylontech", "rs485"],
-  ["Seplos (2.0, RS485 / RS232)", "seplos", "auto"], ["ANT-BMS", "ant", "auto"], ["Daly", "daly", "auto"], ["JBD / Xiaoxiang / Overkill", "jbd", "auto"], ["JK BMS (RS485 / UART)", "jk", "auto"],
+  ["Pylontech US2000 / US3000 / US5000 (console)", "pylontech", "auto"], ["Pylontech (RS485)", "pylontech", "rs485"], ["Pylontech US5000 / Force (RS485, system)", "pylontech", "rs485-system"], ["Gobel Power RN (RS485)", "pylontech", "rs485"],
+  ["Seplos (2.0, RS485 / RS232)", "seplos", "auto"], ["PACE BMS (RS485)", "pace", "auto"], ["ANT-BMS", "ant", "auto"], ["Daly", "daly", "auto"], ["JBD / Xiaoxiang / Overkill", "jbd", "auto"], ["JK BMS (RS485 / UART)", "jk", "auto"],
   ["Victron SmartShunt / BMV", "vedirect", "monitor"], ["Growatt TL3-X / MAX / MIX / SPH / WIT", "modbus", "growatt"]];
 function brandPicker(index, kindChanged) {
   const cfg = S.cfg.ports[index], base = "ports." + index + ".";
@@ -550,7 +550,7 @@ function brandPicker(index, kindChanged) {
 }
 
 // How the equipment list is shown: titled groups, the usual brand first and the others by brand. The values are those of KINDS.
-const KIND_GROUPS = [["groupInverters", ["voltronic", "modbus", "vedirect"]], ["groupBatteries", ["pylontech", "ant", "daly", "jbd", "jk", "seplos"]], ["groupOther", ["raw"]]];
+const KIND_GROUPS = [["groupInverters", ["voltronic", "modbus", "vedirect"]], ["groupBatteries", ["pylontech", "ant", "daly", "jbd", "jk", "seplos", "pace"]], ["groupOther", ["raw"]]];
 const HARDWARE_BAUDS = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800], SOFT_BAUDS = [1200, 2400, 4800, 9600, 19200];
 const portStatus = index => S.ports.find(p => p.port === index + 1) || { state: "disabled" };
 
@@ -811,7 +811,7 @@ function pairMismatch(index) {
   if (S.cfg.profile !== "mux" || index > 7) return 0;
   const other = index ^ 1, a = S.cfg.ports[index], b = S.cfg.ports[other];
   if (!a || !b || !a.enabled || !b.enabled) return 0;
-  const ttl = p => p.kind === "ant" || p.kind === "daly" || p.kind === "jbd", rs232 = p => p.kind === "pylontech" || p.kind === "voltronic" || p.kind === "modbus" || p.kind === "seplos";
+  const ttl = p => p.kind === "ant" || p.kind === "daly" || p.kind === "jbd", rs232 = p => p.kind === "pylontech" || p.kind === "voltronic" || p.kind === "modbus" || p.kind === "seplos" || p.kind === "pace";
   return (ttl(a) && rs232(b)) || (rs232(a) && ttl(b)) ? other + 1 : 0;
 }
 
@@ -854,14 +854,17 @@ function portCard(index) {
         cfg.kind === "modbus" ? field("dialectLabel", base + "dialect", { type: "select", options: [["auto", t("dialectAuto")], ["smg2", "Easun / ISolar SMG II"], ["srne-hybrid", "SRNE hybrid"], ["srne-mppt", "SRNE MPPT"], ["srne-mppt-table", t("dialectSrneTable")], ["growatt", "Growatt (TL3-X, MAX, MIX, SPH, WIT)"]], hint: t("modbusHint") }) : null,
         cfg.kind === "modbus" && cfg.dialect === "growatt" ? el("p", { class: "hint" }, t("growattHint")) : null,
         cfg.kind === "seplos" ? el("p", { class: "hint" }, t("seplosHint")) : null,
-        cfg.kind === "pylontech" ? field("dialectLabel", base + "dialect", { type: "select", rerender: true, options: [["auto", t("dialectPyConsole")], ["rs485", t("dialectPyRs485")]], hint: t("pyRs485Hint") }) : null,
+        cfg.kind === "pace" ? el("p", { class: "hint" }, t("paceHint")) : null,
+        cfg.kind === "seplos" || cfg.kind === "pace" ? field("addressesLabel", base + "addresses", { max: 48, placeholder: cfg.kind === "pace" ? "1" : "", hint: t("packAddressesHint") }) : null,
+        cfg.kind === "pylontech" ? field("dialectLabel", base + "dialect", { type: "select", rerender: true, options: [["auto", t("dialectPyConsole")], ["rs485", t("dialectPyRs485")], ["rs485-system", t("dialectPySystem")]], hint: t("pyRs485Hint") }) : null,
         cfg.kind === "pylontech" && cfg.dialect === "rs485" ? field("addressesLabel", base + "addresses", { max: 48, placeholder: "2", hint: t("addressesHint") }) : null,
         cfg.kind === "pylontech" && cfg.dialect === "rs485" ? field("rs485ProfileLabel", base + "rs485_profile", { type: "select", options: [["pylontech", t("rs485Profile_pylontech")], ["dyness", t("rs485Profile_dyness")]], hint: t("rs485ProfileHint") }) : null,
         cfg.kind === "vedirect" ? field("dialectLabel", base + "dialect", { type: "select", options: [["auto", t("dialectAuto")], ["monitor", "BMV / SmartShunt"], ["monitor-hex", "BMV / SmartShunt (HEX)"], ["inverter", "Phoenix inverter"], ["mppt", "SmartSolar MPPT"]], hint: t("vedirectHint") }) : null,
         cfg.kind === "voltronic" && (cfg.dialect === "auto" || cfg.dialect === "pi30") ? field("parallelLabel", base + "parallel", { type: "number", min: 0, max: 10, hint: t("parallelHint") }) : null),
       cfg.kind === "voltronic" && (cfg.dialect === "auto" || cfg.dialect === "pi30") ? [field("pv2Label", base + "pv2", { type: "checkbox" }), el("p", { class: "hint" }, t("pv2Hint"))] : null,
-      cfg.kind === "pylontech" && cfg.dialect !== "rs485" && !isUsb ? [field("wake1200Label", base + "wake_1200", { type: "checkbox" }), el("p", { class: "hint" }, t("wake1200Hint"))] : null,
+      cfg.kind === "pylontech" && !String(cfg.dialect).startsWith("rs485") && !isUsb ? [field("wake1200Label", base + "wake_1200", { type: "checkbox" }), el("p", { class: "hint" }, t("wake1200Hint"))] : null,
       batteryPort(cfg) ? chemistryBlock(index) : null,
+      batteryPort(cfg) ? [el("div", { class: "row" }, field("makerLabel", base + "maker", { max: 32 }), field("modelLabel", base + "model", { max: 24 })), el("p", { class: "hint" }, t("makerHint"))] : null,
       cfg.kind === "voltronic" || cfg.kind === "modbus" || (cfg.kind === "vedirect" && cfg.dialect !== "monitor" && cfg.dialect !== "monitor-hex") ? [el("div", { class: "row" },
         field("calCurrentLabel", base + "current_factor", { type: "number", min: 0.5, max: 2, step: 0.01 }),
         field("calPowerLabel", base + "power_factor", { type: "number", min: 0.5, max: 2, step: 0.01 })), el("p", { class: "hint" }, t("calHint")),
@@ -907,7 +910,7 @@ function captureCard() {
 
 // A port that reads a battery: the chemistry of its cells, the nominal voltage and the cells in series of the pack, and the limits that mark it as faulty on the Readings page and raise
 // the node's alerts for it. Choosing a chemistry puts its usual limits; every number can then be changed.
-const batteryPort = cfg => ["pylontech", "ant", "daly", "jbd", "jk", "seplos"].includes(cfg.kind) || (cfg.kind === "vedirect" && /^monitor/.test(cfg.dialect || ""));
+const batteryPort = cfg => ["pylontech", "ant", "daly", "jbd", "jk", "seplos", "pace"].includes(cfg.kind) || (cfg.kind === "vedirect" && /^monitor/.test(cfg.dialect || ""));
 function chemistryBlock(index) {
   const cfg = S.cfg.ports[index], base = "ports." + index + ".";
   const chosen = value => { const c = CHEMISTRIES[value]; if (c) setValue(base + "cell_limits", Object.assign({}, c.limits)); };

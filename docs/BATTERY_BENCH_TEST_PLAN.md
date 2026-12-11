@@ -6,6 +6,20 @@ Everything that writes to a Pylontech battery has been tested only against a sim
 with what to expect and what to keep. Do not go on to a stage until the one before gave exactly the expected result. Stop at the first surprise: a refusal that makes no sense, a read-back that
 differs, a transcript with a line you did not expect.
 
+## What is enabled first, and in which order
+
+No operation is used on a battery in service until it has passed on a spare one, in this order, each only after the one before gave exactly the expected result:
+
+| Order | Operation | Why there | Passes when |
+|---|---|---|---|
+| 1 | `set_clock` | Changes nothing that matters if it goes wrong | `ok`, and `time` reads back what was written |
+| 2 | `clear_stats` | Loses only the counters, saved with `stat` beforehand | `ok`, and `stat` shows them at zero |
+| 3 | `restart` | The battery opens its outputs for a moment: no load on it | The console answers again and `info` is unchanged |
+| 4 | `fault_clear` | Only on a battery that has the fuse fault, after finding out why it had it | `ok`, and the fault does not come back |
+
+The operations that cannot be undone (`pcb_setup`, `write_barcode`, `eeprom_erase`, `soc_reset`) come after those four, one at a time, and only with a capture of the maker's tool (BatteryView) doing the same
+operation on **the same model**, to compare the lines sent one by one. Without that capture they stay unused. Sending firmware stays blocked in the node whatever the result of the rest.
+
 ## Before the first stage
 
 * A spare battery (ideally the model you mean to work on), on its own, not in a bank that carries a load, with a charger or a bench supply you can switch off. Wear what you would wear to work on a

@@ -117,6 +117,8 @@ inline bool parse_gs(const std::string& payload, Status& out) {
   s.charging = v[24] == 1;
   s.ac_charging = v[25] == 1;
   s.config_changed = v[20] == 1;
+  // the line power direction (field 26): GS gives no grid power, only which way it goes
+  if (f.size() > 26 && (v[26] == 0 || v[26] == 1 || v[26] == 2)) s.grid_flow = static_cast<int>(v[26]);
   hold_limits(s);   // an absurd load or power is held at its limit, as for the other dialects, so the message still goes out
   out = s;
   return true;

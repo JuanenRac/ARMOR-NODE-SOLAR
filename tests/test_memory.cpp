@@ -50,8 +50,8 @@ constexpr int kStacks = 4;
 static int kModules = 8;   // measured with eight and with sixteen; the limits below are for eight and double with sixteen
 // The limits for ONE port with eight modules. What it keeps between two cycles (the poller and the last whole message), in all and in small blocks; the message; the most one cycle adds.
 constexpr long kKeptPerStack = 96 * 1024;
-// 28 KB: eight modules keep about 26.5 KB in small blocks once every reading of the console (info, stat, soh, the last event) is kept; 24 KB no longer left room.
-constexpr long kSmallPerStack = 28 * 1024;
+// 30 KB: eight modules keep about 28.7 KB in small blocks once every reading of the console (info, stat, soh, the last event, the charge of every cell in mAh) is kept.
+constexpr long kSmallPerStack = 30 * 1024;
 // 20 KB: the message of eight modules is about 17.2 KB since it carries every temperature sensor with what it measures, the charge of every cell and the hardware the
 // shared rules tell (it was about 15 KB before); nothing of it is kept but the last whole message.
 constexpr std::size_t kMessageBytes = 20 * 1024;

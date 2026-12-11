@@ -10,7 +10,9 @@
 #include "driver_bms.hpp"
 #include "driver_growatt.hpp"
 #include "driver_modbus.hpp"
+#include "driver_pace.hpp"
 #include "driver_pylontech_rs485.hpp"
+#include "driver_pylontech_system.hpp"
 #include "driver_seplos.hpp"
 #include "driver_vedirect.hpp"
 #include "modbus_table.hpp"
@@ -26,7 +28,7 @@ struct Protocol {
   const char* message;   // which message its readings become: "inverter" or "battery"
 };
 
-constexpr std::array<Protocol, 23> kProtocols{{
+constexpr std::array<Protocol, 25> kProtocols{{
     {"pi30", "voltronic", "pi30", 2400, "inverter"},
     {"pi00", "voltronic", "pi00", 2400, "inverter"},
     {"pi17", "voltronic", "pi17", 2400, "inverter"},
@@ -44,19 +46,23 @@ constexpr std::array<Protocol, 23> kProtocols{{
     {"vedirect-monitor-hex", "vedirect", "monitor-hex", 19200, "battery"},
     {"pylontech-console", "pylontech", "", 115200, "battery"},
     {"pylontech-rs485", "pylontech", "rs485", 115200, "battery"},
+    {"pylontech-rs485-system", "pylontech", "rs485-system", 9600, "battery"},
     {"ant-bms", "ant", "", 19200, "battery"},
     {"daly-uart", "daly", "", 9600, "battery"},
     {"jbd", "jbd", "", 9600, "battery"},
     {"jk-rs485", "jk", "", 115200, "battery"},
     {"modbus-growatt", "modbus", "growatt", 9600, "inverter"},
     {"seplos-rs485", "seplos", "", 9600, "battery"},
+    {"pace-rs485", "pace", "", 9600, "battery"},
 }};
 
 // The driver of a binary or stream protocol, or none (the Voltronic, Pylontech console and ANT-BMS ports are handled by the poller itself). Two variants are opt-in, used only
-// when the port's variant says so: a Pylontech stack over RS485 ("rs485") and a charge controller read from a register table ("srne-mppt-table").
+// when the port's variant says so: a Pylontech stack over RS485 ("rs485", or "rs485-system" for the system asked as a whole) and a charge controller read from a register table ("srne-mppt-table").
 inline std::unique_ptr<drivers::Driver> make_driver(config::Kind kind, std::string_view dialect) {
   if (kind == config::Kind::kPylontech && dialect == "rs485") return std::make_unique<drivers::PylontechRs485Driver>();
+  if (kind == config::Kind::kPylontech && dialect == "rs485-system") return std::make_unique<drivers::PylontechSystemDriver>();
   if (kind == config::Kind::kSeplos) return std::make_unique<drivers::SeplosDriver>();
+  if (kind == config::Kind::kPace) return std::make_unique<drivers::PaceDriver>();
   if (kind == config::Kind::kModbus && dialect == "growatt") return std::make_unique<drivers::GrowattDriver>();
   if (kind == config::Kind::kModbus && dialect == "srne-mppt-table")
     return std::make_unique<drivers::ModbusTableDriver>(drivers::kSrneMpptTable, sizeof drivers::kSrneMpptTable / sizeof drivers::kSrneMpptTable[0]);

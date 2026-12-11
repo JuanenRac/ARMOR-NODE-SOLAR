@@ -12,7 +12,10 @@
 //     Asked: the "read all data" request (command 0x06).
 #pragma once
 #include <array>
+#include <cstdio>
+#include <string>
 
+#include "bms_fault_names.hpp"
 #include "equipment_driver.hpp"
 
 namespace armor::solar::drivers {
@@ -121,7 +124,12 @@ class DalyDriver final : public Driver {
         break;
       }
       case 0x96:
-        for (std::size_t i = 1; i < 8 && module_.temperatures_c.size() < sensors_; ++i) module_.temperatures_c.push_back(static_cast<double>(d[i]) - 40);
+        for (std::size_t i = 1; i < 8 && module_.temperatures_c.size() < sensors_; ++i) {
+          static const char* const kProbes[] = {"T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8"};
+          const double c = static_cast<double>(d[i]) - 40;
+          if (module_.temperatures_c.size() < 8) detail::add_sensor(module_, c, "probe", kProbes[module_.temperatures_c.size()]);
+          module_.temperatures_c.push_back(c);
+        }
         module_.has_temperature = !module_.temperatures_c.empty();
         break;
       case 0x97: {
@@ -136,12 +144,18 @@ class DalyDriver final : public Driver {
         break;
       case 0x92:
         module_.temperatures_c = {static_cast<double>(d[0]) - 40, static_cast<double>(d[2]) - 40};
+        module_.temperature_sensors.clear();
+        detail::add_sensor(module_, module_.temperatures_c[0], "probe", "Tmax");
+        detail::add_sensor(module_, module_.temperatures_c[1], "probe", "Tmin");
         module_.has_temperature = true;
         break;
-      default: {
+      default: {   // 0x98: the failures by name, the protections first so that the eight flags a module takes keep them
         bool any = false;
         for (std::size_t i = 0; i < 7; ++i) any = any || d[i] != 0;
         module_.system_alarm_state = any ? "Alarm" : "Normal";
+        const auto flag = [this](const char* name) { if (module_.cell_flags.size() < 8) module_.cell_flags.push_back(pylontech::CellFlag{-1, "system", name}); };
+        bms_faults::daly(d, [](const char*) {}, [&](const char* name) { module_.protecting = true; flag(name); });
+        bms_faults::daly(d, flag, [](const char*) {});
         break;
       }
     }
@@ -228,6 +242,15 @@ class JbdDriver final : public Driver {
     module_.capacity_ah = detail::be16(d + 4) * 0.01;
     module_.full_capacity_ah = detail::be16(d + 6) * 0.01;
     module_.cycles = detail::be16(d + 8);
+    {   // the date of manufacture: seven bits of year from 2000, four of month, five of day; an empty or impossible one is not told
+      const unsigned date = detail::be16(d + 10);
+      const unsigned year = 2000 + (date >> 9), month = (date >> 5) & 0x0F, day = date & 0x1F;
+      if (year <= 2099 && month >= 1 && month <= 12 && day >= 1) {
+        char text[11];
+        std::snprintf(text, sizeof text, "%04u-%02u-%02u", year % 10000, month % 100, day % 100);
+        module_.manufacture_date = text;
+      }
+    }
     int balancing = 0;
     for (std::uint32_t bits = (static_cast<std::uint32_t>(detail::be16(d + 14)) << 16) | detail::be16(d + 12); bits != 0; bits >>= 1) balancing += static_cast<int>(bits & 1);
     module_.balancing = balancing;
@@ -298,6 +321,15 @@ inline std::size_t size_of(std::uint8_t id) {
 }
 // 0..100 is that temperature in degrees; above 100 it is below zero (101 is -1).
 inline double temperature(std::uint16_t raw) { return raw <= 100 ? static_cast<double>(raw) : -static_cast<double>(raw - 100); }
+// An identity text as the message takes it: letters, digits, '-' and '_' only, at most 24; a field of zeros and spaces is no text.
+inline std::string token(const std::uint8_t* d, std::size_t size) {
+  std::string out;
+  for (std::size_t i = 0; i < size && d[i] != 0 && out.size() < 24; ++i) {
+    const char c = static_cast<char>(d[i]);
+    if ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '-' || c == '_') out += c;
+  }
+  return out;
+}
 }  // namespace jk
 
 class JkDriver final : public Driver {
@@ -378,6 +410,7 @@ class JkDriver final : public Driver {
       else if (id == 0x84) { raw_current = detail::be16(d); have_current = true; }
       else if (id == 0x85) m.soc_percent = d[0] <= 100 ? d[0] : 100;
       else if (id == 0x87) m.cycles = detail::be16(d);
+      else if (id == 0x89) { const std::uint32_t ah = detail::be32(d); if (ah <= 100000000u) m.counters.emplace_back("cycle_capacity_ah", static_cast<long long>(ah)); }
       else if (id == 0x8A) m.cell_count = detail::be16(d) >= 1 && detail::be16(d) <= 32 ? detail::be16(d) : -1;
       else if (id == 0x8B) {
         m.protecting = detail::be16(d) != 0;
@@ -392,6 +425,8 @@ class JkDriver final : public Driver {
         m.discharge_mos = (state & 0x2u) != 0 ? 1 : 0;
         if ((state & 0x4u) == 0) m.balancing = 0;
       }
+      else if (id == 0xB4) m.plate.specification = jk::token(d, size);   // the device ID the owner or the factory wrote
+      else if (id == 0xBA) m.plate.serial = jk::token(d, size);          // the maker's ID of this unit: private, like any serial number
       else if (id == 0xAA) m.full_capacity_ah = detail::bounded(detail::be32(d), 0, 100000);
       else if (id == 0xC0) version = d[0];
       else if (id == 0xB7) for (std::size_t i = 0; i < size && d[i] >= 0x20 && d[i] < 0x7F; ++i) m.soft_version += static_cast<char>(d[i]);

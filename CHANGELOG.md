@@ -4,6 +4,17 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Two more batteries are read, both read only:** a PACE management system (values, alarms by name, version and serial number) and a Pylontech system asked as a whole over RS485 (`rs485-system`, `0x61` to `0x63`, US5000 and Force). Tried with made-up frames only.
+- **Seplos says its alarms and reads several packs** (`0x44`, addresses 1 to 15), with its switches, balancing cells and labelled temperatures.
+- **The faults of a Daly battery by name** instead of a single "Alarm" (`0x98`), and its temperatures labelled.
+- **More identity and history:** JK cycle capacity and identity (`0x89`, `0xB4`, `0xBA`), the date of manufacture of a JBD, the model and software version of an ANT-BMS (newer protocol), the charge every cell of a Pylontech counts in mAh and the date and time of its own clock.
+- **A CAN battery tells its extremes and alarms:** `0x35A` by name, the lowest and highest cell and temperature (`0x370`, `0x373`) with the module they are in (`0x371`) and how many modules are online (`0x372`).
+- **The message of a battery says its chemistry:** a port set to LTO or Li-ion, or with a nominal voltage, sends `chemistry`, `nominal_v` and the cell limits it alarms at.
+- **Maker and model written by you:** each battery port takes a `maker` and a `model` for equipment that does not say them (a rebadged battery); the message marks that maker as `configured`.
+- **Growatt tells its faults, the PV energy of today and its three phases**, and a PI18 inverter which way the power goes at the grid.
+- The bench plan for writing to a battery says which four operations are tried first, in which order, and that the ones that cannot be undone wait for a capture of the maker's tool on the same model.
+- The shared reader of the contract is the current one; the server must be updated before a node that sends any of the new fields.
+
 ## [0.8.0.8] - Second lock on the panel, richer solar readings and battery history
 
 - The README is made again from its shared source: the protections that are on by default and the current number of tests.

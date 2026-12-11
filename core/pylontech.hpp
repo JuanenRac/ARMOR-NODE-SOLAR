@@ -168,6 +168,10 @@ struct Module {
   std::vector<TempSensor> cell_groups;        // the console's `bat` Tempr column, one entry per group of cells that share a sensor
   std::vector<TempSensor> temperature_sensors; // what another battery management system says each of its sensors is (a driver fills it); empty when it does not say
   std::vector<std::uint8_t> cells_coulomb;    // the charge every cell counts, in percent (the console's `bat` Coulomb column); empty when not read
+  std::vector<std::uint32_t> cells_mah;       // the same charge in mAh (the column after it); empty when the console does not print it
+  ShortText<20> battery_time;                 // the date and time of the battery's own clock (the Time column of `pwr`), "YYYY-MM-DD HH:MM:SS"; empty when not told
+  ShortText<11> manufacture_date;             // the date a battery management system says it was made, "YYYY-MM-DD"; empty when it does not say
+  bool manufacturer_configured = false;       // the maker is the one the owner wrote in the port's settings (the equipment does not say it)
 };
 
 namespace detail {
@@ -250,6 +254,20 @@ inline void deduce_maker(Module& m) {
     if (m.model.rfind(family, 0) == 0) { m.manufacturer = "Pylon"; m.manufacturer_deduced = true; return; }
 }
 
+// The Time column of `pwr` ("17-05-13" or "2017-05-13" and "20:52:58") as the message carries it, "2017-05-13 20:52:58"; empty when it is not a date and a time that can be.
+inline std::string clock_text(const std::string& date, const std::string& time) {
+  const std::string d = date.size() == 8 ? "20" + date : date;
+  const auto digits = [](const std::string& text, const char* shape) {
+    std::size_t i = 0;
+    for (; shape[i] != 0; ++i) if (i >= text.size() || (shape[i] == '0' ? (text[i] < '0' || text[i] > '9') : text[i] != shape[i])) return false;
+    return i == text.size();
+  };
+  if (!digits(d, "0000-00-00") || !digits(time, "00:00:00")) return "";
+  const auto two = [](const std::string& text, std::size_t at) { return (text[at] - '0') * 10 + (text[at + 1] - '0'); };
+  if (d[0] != '2' || d[1] != '0' || two(d, 5) < 1 || two(d, 5) > 12 || two(d, 8) < 1 || two(d, 8) > 31 || two(time, 0) > 23 || two(time, 3) > 59 || two(time, 6) > 59) return "";
+  return d + " " + time;
+}
+
 // The modules of the text a `pwr` command printed (any number of lines, with or without the header and the prompt). Returns how many rows were read.
 inline std::size_t parse_pwr(const std::string& text, std::vector<Module>& modules) {
   modules.clear();
@@ -275,8 +293,9 @@ inline std::size_t parse_pwr(const std::string& text, std::vector<Module>& modul
     if (absent) { m.present = false; m.base_state = "Absent"; modules.push_back(m); return; }
     std::map<std::string, std::string> cell;
     std::size_t at = 1;
+    std::string clock;
     for (std::size_t c = 1; c < columns.size() && at < t.size(); ++c) {
-      if (columns[c] == "Time" && at + 1 < t.size() && t[at].find('-') != std::string::npos && t[at + 1].find(':') != std::string::npos) { at += 2; continue; }
+      if (columns[c] == "Time" && at + 1 < t.size() && t[at].find('-') != std::string::npos && t[at + 1].find(':') != std::string::npos) { clock = clock_text(t[at], t[at + 1]); at += 2; continue; }
       cell[columns[c]] = t[at++];
     }
     long v[7] = {};
@@ -301,6 +320,7 @@ inline std::size_t parse_pwr(const std::string& text, std::vector<Module>& modul
       m.has_mos_temperature = true;
       m.mos_temperature_c = mos_mc / 1000.0;
     }
+    m.battery_time = clock;
     m.has_temperature_range = true;
     m.console_temperatures = true;
     keep_plausible(m);
@@ -396,13 +416,14 @@ struct BatExtras {
   std::vector<double> temperatures_c;
   std::vector<std::string> temperature_states;
   std::vector<std::uint8_t> coulomb;
+  std::vector<std::uint32_t> mah;   // the charge in mAH, when every row has it
 };
 
 inline std::size_t parse_bat(const std::string& text, std::vector<double>& cells, double* remaining_ah = nullptr, int* balancing = nullptr, std::vector<int>* balancing_cells = nullptr,
                              BatExtras* extras = nullptr) {
   cells.clear();
   if (extras != nullptr) *extras = BatExtras{};
-  bool temperatures_whole = true, coulomb_whole = true;
+  bool temperatures_whole = true, coulomb_whole = true, mah_whole = true;
   if (remaining_ah != nullptr) *remaining_ah = -1;
   if (balancing != nullptr) *balancing = 0;
   if (balancing_cells != nullptr) balancing_cells->clear();
@@ -428,6 +449,9 @@ inline std::size_t parse_bat(const std::string& text, std::vector<double>& cells
       long percent = 0;
       if (t.size() >= 9 && !t[8].empty() && t[8].back() == '%' && detail::integer(t[8].substr(0, t[8].size() - 1), percent) && percent >= 0 && percent <= 100) extras->coulomb.push_back(static_cast<std::uint8_t>(percent));
       else coulomb_whole = false;
+      long mah = 0;
+      if (t.size() >= 11 && detail::integer(t[9], mah) && mah >= 0 && mah <= 1000000 && t[10] == "mAH") extras->mah.push_back(static_cast<std::uint32_t>(mah));
+      else mah_whole = false;
     }
     long milliamp_hours = 0;
     if (remaining_ah != nullptr && t.size() >= 11 && detail::integer(t[9], milliamp_hours) && milliamp_hours >= 0 && t[10] == "mAH" && (*remaining_ah < 0 || milliamp_hours / 1000.0 < *remaining_ah)) *remaining_ah = milliamp_hours / 1000.0;
@@ -444,6 +468,7 @@ inline std::size_t parse_bat(const std::string& text, std::vector<double>& cells
   if (bad) cells.clear();
   if (extras != nullptr && (bad || !temperatures_whole || extras->temperatures_c.size() != cells.size())) { extras->temperatures_c.clear(); extras->temperature_states.clear(); }
   if (extras != nullptr && (bad || !coulomb_whole || extras->coulomb.size() != cells.size())) extras->coulomb.clear();
+  if (extras != nullptr && (bad || !mah_whole || extras->mah.size() != cells.size())) extras->mah.clear();
   if (!said) {
     if (balancing != nullptr) *balancing = -1;   // unknown, not zero
     if (balancing_cells != nullptr) balancing_cells->clear();
@@ -927,6 +952,7 @@ struct Stack {
   bool has_current = true;            // every present module says its current: a total is the whole stack's or it is not told
   std::string manufacturer;           // the maker of the stack: only when every present module has the same one
   bool manufacturer_deduced = false;  // true when any of them was deduced
+  bool manufacturer_configured = false;   // true when any of them is the one the owner wrote
 };
 
 // The rated capacity to take for a module that has not told its own: that of the others, only when every one that told it told the same and no two present modules name different
@@ -977,6 +1003,7 @@ inline Stack summarise(const std::vector<Module>& modules) {
     if (s.modules == 1) s.manufacturer = m.manufacturer;
     else if (m.manufacturer != s.manufacturer) one_maker = false;
     if (m.manufacturer_deduced) s.manufacturer_deduced = true;
+    if (m.manufacturer_configured) s.manufacturer_configured = true;
     if (m.has_voltage) { voltage += m.voltage_v; ++with_voltage; }
     if (m.has_current) current += m.current_a;
     else s.has_current = false;
@@ -1028,7 +1055,7 @@ inline Stack summarise(const std::vector<Module>& modules) {
     else s.full_capacity_ah = -1;
   }
   if (!one_maker) s.manufacturer.clear();
-  if (s.manufacturer.empty()) s.manufacturer_deduced = false;
+  if (s.manufacturer.empty()) s.manufacturer_deduced = s.manufacturer_configured = false;
   if (!within(s.capacity_ah, 0, 100000)) s.capacity_ah = -1;
   if (!within(s.full_capacity_ah, 0, 100000)) s.full_capacity_ah = -1;
   if (s.has_power && !within(s.power_w, -1000000, 1000000)) s.has_power = false;

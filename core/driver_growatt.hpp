@@ -5,7 +5,9 @@
 // SPA from 1000 on: they are NOT read by this driver, and neither is the off-grid SPF family, which that document does not describe.
 // Registers used: 0 state (0 waiting, 1 normal, 3 fault); 1-2 PV power (0.1 W); 3, 4, 5-6 PV1 voltage (0.1 V), current (0.1 A), power (0.1 W); 7, 8, 9-10 the same for PV2;
 // 35-36 output power (0.1 W); 37 grid frequency (0.01 Hz); 38 grid voltage (0.1 V); 39 Iac1, the current fed into the grid (0.1 A); 40-41 output apparent power (0.1 VA); 91-92 PV energy in all (0.1 kWh); 93 temperature
-// (0.1 C). 32-bit values are high word first. No fault list is read, so none is told. No Growatt inverter has been connected: verified with the simulator only.
+// (0.1 C). 32-bit values are high word first. Further: 42-45 and 46-49 voltage, current and VA of phases 2 and 3; 59-60 and 63-64 the energy of PV1 and PV2 today (0.1 kWh); 105 the
+// fault main code and 107 its sub-code (0: none). Only the first block is essential: a type that refuses another one is read without it. No Growatt inverter has been connected:
+// verified with the simulator only.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #pragma once
 #include <array>
@@ -40,18 +42,22 @@ class GrowattDriver final : public Driver {
     length_ = 0;
     const std::uint16_t crc = crc16_modbus(frame_.data(), whole - 2);
     if (frame_[whole - 2] != static_cast<std::uint8_t>(crc) || frame_[whole - 1] != static_cast<std::uint8_t>(crc >> 8)) return bad("crc");
-    if (refusal) return at_ == 0 ? bad("nak") : Rx::kDone;   // the second block (energy and temperature) is an extra
+    if (refusal) return at_ == 0 ? bad("nak") : advance(next);   // every block after the first is an extra
     take(frame_.data() + 3);
-    if (++at_ >= kBlocks.size()) return Rx::kDone;
-    next = request();
-    return Rx::kNext;
+    return advance(next);
   }
 
-  Rx timeout(std::vector<std::uint8_t>&) override { length_ = 0; return at_ == 0 ? bad("timeout") : Rx::kDone; }
+  Rx timeout(std::vector<std::uint8_t>& next) override { length_ = 0; return at_ == 0 ? bad("timeout") : advance(next); }
 
  private:
   struct Block { std::uint16_t first, count; const char* name; };
-  static constexpr std::array<Block, 2> kBlocks{{{0, 42, "input registers 0..41"}, {91, 3, "input registers 91..93"}}};
+  static constexpr std::array<Block, 4> kBlocks{{{0, 42, "input registers 0..41"}, {42, 23, "input registers 42..64"}, {91, 3, "input registers 91..93"}, {105, 3, "input registers 105..107"}}};
+
+  Rx advance(std::vector<std::uint8_t>& next) {
+    if (++at_ >= kBlocks.size()) { at_ = 0; return Rx::kDone; }
+    next = request();
+    return Rx::kNext;
+  }
 
   std::vector<std::uint8_t> request() {
     length_ = 0;
@@ -69,7 +75,25 @@ class GrowattDriver final : public Driver {
     const auto word = [data, first](int reg) { return static_cast<double>(detail::be16(data + 2 * (reg - first))); };
     const auto dword = [data, first](int reg) { return static_cast<double>(detail::be32(data + 2 * (reg - first))); };
     voltronic::Status& s = out_.status;
-    if (at_ == 1) {
+    if (first == 42) {
+      // a three-phase unit has a voltage on its second or third phase; a single-phase one says zero there
+      if (word(42) > 0 || word(46) > 0) {
+        s.phases = 3;
+        s.phase[1] = {detail::bounded(word(42) * 0.1, 0, 1000), detail::bounded(word(43) * 0.1, 0, 2000), detail::bounded(dword(44) * 0.1, 0, 1000000)};
+        s.phase[2] = {detail::bounded(word(46) * 0.1, 0, 1000), detail::bounded(word(47) * 0.1, 0, 2000), detail::bounded(dword(48) * 0.1, 0, 1000000)};
+        s.phase[0] = first_phase_;
+      }
+      s.pv_today_wh = detail::bounded((dword(59) + dword(63)) * 100.0, 0, 1e12);
+      return;
+    }
+    if (first == 105) {
+      const int main_code = static_cast<int>(word(105)), sub_code = static_cast<int>(word(107));
+      out_.warnings_known = true;
+      if (main_code != 0) out_.warnings.push_back("fault_code_" + std::to_string(main_code));
+      if (sub_code != 0) out_.warnings.push_back("fault_subcode_" + std::to_string(sub_code));
+      return;
+    }
+    if (first == 91) {
       out_.has_energy = true;
       out_.energy_total_wh = dword(91) * 100.0;
       s.heatsink_c = detail::bounded(word(93) * 0.1, 0, 200);
@@ -90,6 +114,7 @@ class GrowattDriver final : public Driver {
     s.grid_v = detail::bounded(word(38) * 0.1, 0, 500);
     s.grid_a = detail::bounded(word(39) * 0.1, 0, 2000);   // Iac1: the current the inverter feeds into the grid (it is the grid current, not that of an output of its own)
     s.out_va = detail::bounded(dword(40) * 0.1, 0, 100000);
+    first_phase_ = {s.grid_v, s.grid_a, s.out_va};
     s.has_grid_w = true;
     s.grid_w = -s.out_w;   // what it gives, it feeds into the grid: negative in the message
     // these registers say nothing of a battery, of an output voltage or frequency of its own or of a load: those numbers go as 0 and are named, never shown as measured
@@ -97,7 +122,8 @@ class GrowattDriver final : public Driver {
   }
 
   std::uint8_t address_;
-  std::array<std::uint8_t, 5 + 2 * 42> frame_{};
+  std::array<std::uint8_t, 5 + 2 * 42> frame_{};   // the longest block is the first one
+  voltronic::Status::Phase first_phase_;
   std::size_t length_ = 0, at_ = 0;
 };
 

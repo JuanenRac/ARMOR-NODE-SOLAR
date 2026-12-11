@@ -175,7 +175,8 @@ static void test_seplos() {
   const std::string info =
       "0001100CD70CE90CF40CD60CEF0CE50CE10CDC0CE90CF00CE80CEF0CEA0CDA0CDE0CD8060BA60BA00B970BA60BA50BA2FD5C14A0344E0A426803134650004603E8149F0000000000000000";
   Bytes next;
-  CHECK(give(d, bytes(p::build_frame(0x20, 0x00, 0x46, 0x00, info)), next) == drivers::Rx::kDone);
+  CHECK(give(d, bytes(p::build_frame(0x20, 0x00, 0x46, 0x00, info)), next) == drivers::Rx::kNext && cid2_of(next) == 0x44);
+  CHECK(d.timeout(next) == drivers::Rx::kDone);   // the alarms are an extra
   const p::Module& m = d.out().modules.front();
   CHECK(m.cells_v.size() == 16 && near(m.cells_v.front(), 3.287) && near(m.current_a, -6.76) && near(m.voltage_v, 52.80));
   CHECK(near(m.capacity_ah, 133.90) && near(m.full_capacity_ah, 170.00) && m.soc_percent == 79 && m.cycles == 70 && m.health_percent == 100);
@@ -200,12 +201,29 @@ static void test_growatt() {
   std::vector<unsigned> first(42, 0);
   first[0] = 1; first[3] = 3501; first[4] = 42; first[6] = 14700; first[7] = 3000; first[8] = 20; first[10] = 6000;
   first[36] = 19800; first[37] = 5001; first[38] = 2305; first[41] = 20000;
-  CHECK(give(d, modbus_reply(first), next) == drivers::Rx::kNext && next.size() == 8 && next[1] == 0x04 && next[3] == 91 && next[5] == 3);
-  CHECK(give(d, modbus_reply({0, 1234, 415}), next) == drivers::Rx::kDone);
+  CHECK(give(d, modbus_reply(first), next) == drivers::Rx::kNext && next.size() == 8 && next[1] == 0x04 && next[3] == 42 && next[5] == 23);
+  std::vector<unsigned> more(23, 0);                      // registers 42 to 64
+  more[0] = 2310; more[1] = 21; more[3] = 4800; more[4] = 2290; more[5] = 22; more[7] = 4900;   // phases 2 and 3
+  more[59 - 42 + 1] = 123; more[63 - 42 + 1] = 45;        // PV1 and PV2 today, low words, 0.1 kWh
+  CHECK(give(d, modbus_reply(more), next) == drivers::Rx::kNext && next[1] == 0x04 && next[3] == 91 && next[5] == 3);
+  CHECK(give(d, modbus_reply({0, 1234, 415}), next) == drivers::Rx::kNext && next[1] == 0x04 && next[3] == 105 && next[5] == 3);
+  CHECK(give(d, modbus_reply({30, 0, 2}), next) == drivers::Rx::kDone);
   const drivers::Out& o = d.out();
   CHECK(o.mode == 'L' && near(o.status.pv_v, 350.1) && near(o.status.pv_a, 4.2) && near(o.status.pv_w, 1470) && o.has_pv2 && near(o.pv2.power_w, 600));
   CHECK(near(o.status.out_w, 1980) && near(o.status.grid_hz, 50.01) && near(o.status.grid_v, 230.5) && near(o.status.out_va, 2000));
-  CHECK(o.has_energy && near(o.energy_total_wh, 123400) && near(o.status.heatsink_c, 41.5) && !o.warnings_known);
+  CHECK(o.has_energy && near(o.energy_total_wh, 123400) && near(o.status.heatsink_c, 41.5));
+  CHECK(o.warnings_known && o.warnings.size() == 2 && o.warnings[0] == "fault_code_30" && o.warnings[1] == "fault_subcode_2");
+  CHECK(o.status.phases == 3 && near(o.status.phase[0].v, 230.5) && near(o.status.phase[1].v, 231.0) && near(o.status.phase[1].a, 2.1) && near(o.status.phase[1].va, 480));
+  CHECK(near(o.status.phase[2].v, 229.0) && near(o.status.phase[2].va, 490) && near(o.status.pv_today_wh, 16800));
+  InverterExtras extras;
+  const std::string said = inverter_json("n1", "inverter", 1, o.mode, o.status, o.warnings, &extras);
+  CHECK(has(said, "\"energy\":{\"pv_today_wh\":16800}") && has(said, "\"phases\":[{\"n\":1,") && has(said, "fault_code_30"));
+  // a type that refuses a further block is read without it
+  d.begin();
+  CHECK(give(d, modbus_reply(first), next) == drivers::Rx::kNext);
+  CHECK(give(d, Bytes{1, 0x84, 0x02, 0xC2, 0xC1}, next) == drivers::Rx::kNext && next[3] == 91);
+  CHECK(d.timeout(next) == drivers::Rx::kNext && next[3] == 105);
+  CHECK(d.timeout(next) == drivers::Rx::kDone && d.out().status.phases == 0 && !d.out().warnings_known);
   // a write function in an answer is nothing the driver takes, and a refusal ends the cycle
   d.begin();
   CHECK(give(d, Bytes{1, 0x84, 0x02, 0xC2, 0xC1}, next) == drivers::Rx::kBad);

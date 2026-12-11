@@ -61,9 +61,9 @@ inline const char* grid_direction(double grid_w, int idle_w) {
 }
 
 // The maker and how it is known; nothing at all when it is not known.
-inline void write_maker(json::Writer& w, const std::string& maker, bool deduced) {
+inline void write_maker(json::Writer& w, const std::string& maker, bool deduced, bool configured = false) {
   if (maker.empty() || maker.size() > 32) return;
-  w.field("manufacturer", maker).field("manufacturer_source", deduced ? "deduced" : "reported");
+  w.field("manufacturer", maker).field("manufacturer_source", configured ? "configured" : deduced ? "deduced" : "reported");
 }
 // A number only when it is one the contract takes: one beyond it would make the server refuse the whole message.
 inline void write_within(json::Writer& w, const char* name, double value, double low, double high, int decimals) {
@@ -164,6 +164,20 @@ inline std::string inverter_json(const std::string& node_id, const std::string& 
   if (s.has_grid_w && pylontech::within(s.grid_w, -1000000, 1000000)) {   // the direction goes only with the power it is told from
     w.key("grid_w").number(s.grid_w, 0);
     w.field("grid_direction", grid_direction(s.grid_w, extras != nullptr ? extras->grid_idle_w : kGridIdleDefaultW));
+  } else if (s.grid_flow >= 0 && s.grid_flow <= 2) {   // a unit that says the direction and not the power (PI18)
+    w.field("grid_direction", s.grid_flow == 1 ? "import" : s.grid_flow == 2 ? "export" : "idle");
+  }
+  if (s.pv_today_wh >= 0 && s.pv_today_wh <= 1e12) w.key("energy").begin_object().key("pv_today_wh").number(s.pv_today_wh, 0).end_object();
+  if (s.phases > 0) {
+    w.key("phases").begin_array();
+    for (int i = 0; i < s.phases && i < 3; ++i) {
+      w.begin_object().field("n", i + 1);
+      write_within(w, "voltage_v", s.phase[i].v, 0, 1000, 1);
+      write_within(w, "current_a", s.phase[i].a, 0, 2000, 1);
+      write_within(w, "va", s.phase[i].va, 0, 1000000, 0);
+      w.end_object();
+    }
+    w.end_array();
   }
   if (s.has_battery_w) write_within(w, "battery_w", s.battery_w, -1000000, 1000000, 0);
   if (s.pv_a_calculated) w.field("pv_a_source", "calculated");
@@ -320,17 +334,37 @@ inline void write_system(json::Writer& w, const pylontech::SystemSheet& s) {
   w.end_object();
 }
 
+// The chemistry of a battery port as its settings say it, with the cell voltages it warns and alarms at (in millivolts).
+struct BatteryChemistry {
+  std::string chemistry = "lfp";
+  int nominal_v = 0;
+  int low_alarm_mv = 0, low_warn_mv = 0, high_warn_mv = 0, high_alarm_mv = 0;
+};
+// Told only when it is not what every screen takes for granted (LFP with no nominal voltage set), so a node with the usual settings sends what it always sent.
+inline void write_chemistry(json::Writer& w, const BatteryChemistry& c) {
+  const bool known = c.chemistry == "lfp" || c.chemistry == "lto" || c.chemistry == "li-ion";
+  const bool nominal = c.nominal_v == 12 || c.nominal_v == 24 || c.nominal_v == 48;
+  if (!known || (c.chemistry == "lfp" && !nominal)) return;
+  w.field("chemistry", c.chemistry);
+  if (nominal) w.field("nominal_v", c.nominal_v);
+  const auto volts = [](int mv) { return mv > 0 && mv <= 10000; };
+  if (volts(c.low_alarm_mv) && volts(c.low_warn_mv) && volts(c.high_warn_mv) && volts(c.high_alarm_mv))
+    w.key("cell_limits").begin_object().key("low_alarm_v").number(c.low_alarm_mv / 1000.0, 3).key("low_warn_v").number(c.low_warn_mv / 1000.0, 3)
+        .key("high_warn_v").number(c.high_warn_mv / 1000.0, 3).key("high_alarm_v").number(c.high_alarm_mv / 1000.0, 3).end_object();
+}
+
 inline std::string battery_json(const std::string& node_id, const std::string& device, std::uint64_t timestamp_ms, const std::vector<pylontech::Module>& read, int keep_up_to = 0,
-                                const pylontech::SystemSheet* system = nullptr, int console_port = 0) {
+                                const pylontech::SystemSheet* system = nullptr, int console_port = 0, const BatteryChemistry* chemistry = nullptr) {
   std::vector<pylontech::Module> modules = read;   // whatever protocol they came by: no figure beyond the contract goes out
   for (pylontech::Module& m : modules) pylontech::keep_plausible(m);
   const pylontech::Stack s = pylontech::summarise(modules);
   json::Writer w;
   w.begin_object().field("kind", "battery").field("node_id", node_id).field("device", device).key("timestamp_ms").integer(static_cast<long long>(timestamp_ms));
   w.field("modules", s.modules);
+  if (chemistry != nullptr) write_chemistry(w, *chemistry);
   if (s.modules > 0 && !s.model.empty()) w.field("model", s.model);
   if (s.modules > 0) {
-    write_maker(w, s.manufacturer, s.manufacturer_deduced);
+    write_maker(w, s.manufacturer, s.manufacturer_deduced, s.manufacturer_configured);
     if (!s.state.empty()) w.field("state", s.state);
     if (s.has_voltage) w.key("voltage_v").number(s.voltage_v, 2);
     if (s.has_current) write_within(w, "current_a", s.current_a, -16000, 16000, 2);
@@ -363,7 +397,7 @@ inline std::string battery_json(const std::string& node_id, const std::string& d
     if (m.absent && !m.present) w.field("absent", true);
     if (m.present) {
       if (!m.model.empty()) w.field("model", m.model);
-      write_maker(w, m.manufacturer, m.manufacturer_deduced);
+      write_maker(w, m.manufacturer, m.manufacturer_deduced, m.manufacturer_configured);
       if (console_port >= 1 && console_port <= 10) w.field("console_port", console_port);   // the port a battery command for this module goes to
       if (m.has_voltage) w.key("voltage_v").number(m.voltage_v, 3);
       if (m.has_current) w.key("current_a").number(m.current_a, 3);
@@ -378,14 +412,20 @@ inline std::string battery_json(const std::string& node_id, const std::string& d
       if (!m.board_version.empty()) w.field("board_version", m.board_version);
       if (!m.main_soft_version.empty()) w.field("main_soft_version", m.main_soft_version);
       if (!m.soft_version.empty()) w.field("soft_version", m.soft_version);
-      if (m.plate.chip != nullptr) {   // the serial number is private: this message is never retained, and only signed-in people are shown it
-        w.field("chip", m.plate.chip);
-        if (!m.plate.serial.empty()) w.field("serial", m.plate.serial);
-        if (!m.plate.board.empty()) w.field("board", m.plate.board);
-        if (!m.plate.specification.empty()) w.field("specification", m.plate.specification);
-        if (!m.plate.boot_version.empty()) w.field("boot_version", m.plate.boot_version);
-        if (!m.plate.comm_version.empty()) w.field("comm_version", m.plate.comm_version);
-        if (!m.plate.release_date.empty()) w.field("release_date", m.plate.release_date);
+      if (m.plate.chip != nullptr) w.field("chip", m.plate.chip);
+      // the serial number is private: this message is never retained, and only signed-in people are shown it
+      if (!m.plate.serial.empty()) w.field("serial", m.plate.serial);
+      if (!m.plate.board.empty()) w.field("board", m.plate.board);
+      if (!m.plate.specification.empty()) w.field("specification", m.plate.specification);
+      if (!m.plate.boot_version.empty()) w.field("boot_version", m.plate.boot_version);
+      if (!m.plate.comm_version.empty()) w.field("comm_version", m.plate.comm_version);
+      if (!m.plate.release_date.empty()) w.field("release_date", m.plate.release_date);
+      if (!m.manufacture_date.empty()) w.field("manufacture_date", m.manufacture_date.view());
+      if (!m.battery_time.empty()) w.field("battery_time", m.battery_time.view());
+      if (!m.cells_mah.empty() && m.cells_mah.size() <= 32) {
+        w.key("cells_capacity_mah").begin_array();
+        for (const std::uint32_t mah : m.cells_mah) w.integer(mah > 1000000u ? 1000000 : mah);
+        w.end_array();
       }
       if (m.max_charge_a >= 0) w.key("max_charge_a").number(m.max_charge_a, 1);
       if (m.max_discharge_a >= 0) w.key("max_discharge_a").number(m.max_discharge_a, 1);

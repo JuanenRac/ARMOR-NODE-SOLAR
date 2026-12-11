@@ -191,6 +191,11 @@ struct Status {
   double grid_a = -1;              // the grid current, only when the equipment says it (-1: not told)
   bool has_grid_w = false;         // the grid power, only when the equipment says it: positive while taking from the grid
   double grid_w = 0;
+  int grid_flow = -1;              // which way the power goes at the grid when the equipment says it without a figure (PI18): 0 neither, 1 from the grid, 2 to the grid; -1: not told
+  double pv_today_wh = -1;         // the energy the panels have made today as the unit counts it (-1: not told)
+  struct Phase { double v = 0, a = 0, va = 0; };
+  Phase phase[3];
+  int phases = 0;                  // 3 for a unit that tells its three phases apart, 0 otherwise
   bool has_battery_w = false;      // the battery power the equipment says (positive while charging)
   double battery_w = 0;
   std::vector<const char*> not_reported;   // the required numbers of the message this equipment does not have (a grid-tie inverter has no battery): sent as 0 and named

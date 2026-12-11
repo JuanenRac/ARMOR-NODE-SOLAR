@@ -555,6 +555,8 @@ void port_task(void* argument) {
   poller.set_absent_after(cfg.absent_after_min);
   poller.set_grid_idle_w(cfg.grid_idle_w);
   poller.set_bus(cfg.addresses, cfg.rs485_profile);
+  poller.set_label(cfg.maker, cfg.model);
+  poller.set_chemistry(cfg.chemistry, cfg.nominal_v, cfg.limits);
   poller.set_console_port(static_cast<int>(slot.index + 1));   // told only while it reads a Pylontech console (core/poller.hpp)
   poller.set_capture(capture_sink(slot.index + 1));
   std::uint8_t buffer[256];
@@ -565,7 +567,7 @@ void port_task(void* argument) {
   bool usb_was_there = false;
   // an older console that starts at 1200 baud is woken when it stays silent, behind the port's switch (core/console_wake.hpp)
   std::unique_ptr<solar::ConsoleWake> wake;
-  if (cfg.wake_1200 && !usb && kind == config::Kind::kPylontech && cfg.dialect != "rs485") wake = std::make_unique<solar::ConsoleWake>();
+  if (cfg.wake_1200 && !usb && kind == config::Kind::kPylontech && !config::pylontech_on_rs485(cfg.dialect)) wake = std::make_unique<solar::ConsoleWake>();
   const int beat_id = nodeguard::watch_task(("port" + std::to_string(slot.index + 1)).c_str());   // the guard looks for a task that stays silent (core/task_beat.hpp)
   for (;;) {
     nodeguard::beat(beat_id);
@@ -689,6 +691,8 @@ void group_task(void* argument) {
     member.poller->set_absent_after(cfg.absent_after_min);
     member.poller->set_grid_idle_w(cfg.grid_idle_w);
     member.poller->set_bus(cfg.addresses, cfg.rs485_profile);
+    member.poller->set_label(cfg.maker, cfg.model);
+    member.poller->set_chemistry(cfg.chemistry, cfg.nominal_v, cfg.limits);
     member.poller->set_console_port(static_cast<int>(index + 1));   // the port of this channel: a battery command for these modules goes to it
     member.poller->set_capture(capture_sink(index + 1));
     members.push_back(std::move(member));
@@ -697,7 +701,7 @@ void group_task(void* argument) {
   std::vector<std::unique_ptr<solar::ConsoleWake>> wakes(job.ports.size());
   for (std::size_t k = 0; k < job.ports.size(); ++k) {
     const config::PortConfig& cfg = g_slots[job.ports[k]].config;
-    if (cfg.wake_1200 && cfg.kind == "pylontech" && cfg.dialect != "rs485") wakes[k] = std::make_unique<solar::ConsoleWake>();
+    if (cfg.wake_1200 && cfg.kind == "pylontech" && !config::pylontech_on_rs485(cfg.dialect)) wakes[k] = std::make_unique<solar::ConsoleWake>();
   }
   const std::unique_ptr<solar::MuxGroup> group = std::make_unique<solar::MuxGroup>(std::move(members));
   solar::MuxClock clock;
@@ -833,7 +837,7 @@ static void start_mux(const config::Settings& settings) {
     s.enabled = cfg.enabled && (in_profile || usb);
     s.soft = false;
     s.kind = cfg.kind; s.name = cfg.name;
-    s.rs485_frames = cfg.kind == "pylontech" && cfg.dialect == "rs485";
+    s.rs485_frames = cfg.kind == "pylontech" && config::pylontech_on_rs485(cfg.dialect);
     s.baud = config::effective_baud(cfg);
     s.invert = cfg.invert;
     s.poll_s = config::effective_poll_s(cfg);
@@ -878,7 +882,7 @@ void start(const config::Settings& settings, Publish publish) {
     s.enabled = enabled;
     s.soft = config::is_soft_port(i);
     s.kind = cfg.kind; s.name = cfg.name;
-    s.rs485_frames = cfg.kind == "pylontech" && cfg.dialect == "rs485";
+    s.rs485_frames = cfg.kind == "pylontech" && config::pylontech_on_rs485(cfg.dialect);
     s.baud = config::effective_baud(cfg);
     s.rx = cfg.rx; s.tx = cfg.tx; s.de = cfg.de; s.poll_s = config::effective_poll_s(cfg);
     s.invert = cfg.invert;

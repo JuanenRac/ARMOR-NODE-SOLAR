@@ -37,8 +37,10 @@ by this node, except as the compatibility page says.
 | `daly-uart` | daly | 9600 | 0x90, 0x93-0x96, 0x98 | decoded |
 | `jbd` | jbd | 9600 | 0x03, 0x04 | decoded |
 | `jk-rs485` | jk | 115200 | read all data | decoded |
-| `modbus-growatt` | modbus, growatt | 9600 | input registers (function 04) 0-41, 91-93 | decoded; simulator only |
-| `seplos-rs485` | seplos | 9600 | 0x42 (telemetry), address 0 | decoded; simulator only |
+| `modbus-growatt` | modbus, growatt | 9600 | input registers (function 04) 0-41, 42-64, 91-93, 105-107 | decoded; simulator only |
+| `seplos-rs485` | seplos | 9600 | 0x42 (telemetry), 0x44 (alarms), packs at addresses 0-15 | decoded; simulator only |
+| `pace-rs485` | pace | 9600 | 0x42, 0x44, 0xC1, 0xC2 | decoded; simulator only |
+| `pylontech-rs485-system` | pylontech, rs485-system | 9600 | 0x61, 0x62, 0x63 to the host address 0x12 | decoded; simulator only |
 
 **MOSFETs, protections and sensors of JK, JBD and Daly.** The state of the charge and discharge MOSFETs (`charge_mos`, `discharge_mos`: 1 on, 0 off) comes from JK `0x8C`, the FET byte (20) of the JBD basic information and Daly `0x93`. The alarm word of JK (`0x8B`: LowCapacity, MosOverTemp, ChgOverVolt, DsgUnderVolt, BattOverTemp, ChgOverCurrent, DsgOverCurrent, CellDiff, BoxOverTemp, BattLowTemp, CellOverVolt, CellUnderVolt, 309A, 309B) and the protection word of JBD (CellOverVolt, CellUnderVolt, PackOverVolt, PackUnderVolt, ChgOverTemp, ChgUnderTemp, DsgOverTemp, DsgUnderTemp, ChgOverCurrent, DsgOverCurrent, ShortCircuit, FrontEndError, MosLocked) become flags of the module in the column `system`, one per bit set, bit 0 first. The sensors are labelled: JK `0x80` the power tubes (`mos`), `0x81` and `0x82` the box and the battery (T1, T2); JBD NTC1 to NTC8. The Daly failure word (`0x98`) is still one "Alarm".
 
@@ -218,7 +220,18 @@ read and configure it); the node uses the cable, which is the more stable of the
 ## Growatt and Seplos
 
 - **Growatt** (`modbus`, variant `growatt`): function 04 only, the first group of input registers of the maker's "Inverter Modbus RTU Protocol II" V1.39. That revision lists the group for TL3-X (MAX, MID, MAC), MAX 1500V, MAX-X LV, MIX, SPH and WIT TL3. TL-X / TL-XH (MIN) keep theirs from register 3000, SPA from 1000, and the SPF off-grid family is not in the document: none of them is read. State, both panel inputs, output power, grid voltage and frequency, PV energy in all and temperature; no fault list.
-- **Seplos** (protocol 2.0): the telemetry of the battery at address 0, in the layout of the Apache-2.0 project syssi/esphome-seplos-bms; no alarms.
+- **Seplos** (protocol 2.0): the telemetry (`0x42`, in the layout of the Apache-2.0 project syssi/esphome-seplos-bms) and the alarms (`0x44`, from the maker's document) of the pack at address 0, or of the packs at the addresses of the port (1 to 15). The alarms are told by name, with the switches and the balancing cells.
+
+## PACE, the Pylontech system commands and what else the batteries say
+
+All read only, and none tried on equipment: the frames of the tests are made from the public descriptions.
+
+- **PACE** (`pace`, protocol 2.5): analogue values (`0x42`), status and alarms (`0x44`), hardware version (`0xC1`) and serial number (`0xC2`), of the pack at address 1 or of the addresses of the port.
+- **Pylontech as a system** (`pylontech`, variant `rs485-system`, US5000 and Force, protocol V3.5): `0x61` (values of the whole system; the two cells listed are the lowest and the highest), `0x62` (alarms and protections) and `0x63` (the voltages and currents asked of the charger).
+- **Daly** `0x98` bits by name (`core/bms_fault_names.hpp`) and its temperatures labelled; **JK** cycle capacity (`0x89`) and identity (`0xB4`, `0xBA`); **JBD** date of manufacture; **ANT-BMS** (newer protocol) model and software version from register `0x026C`, asked a few times until it answers. No ANT serial number register is known.
+- **Growatt**: phases 2 and 3 (registers 42-49), the PV energy of today (59-60 and 63-64) and the fault code and sub-code (105, 107), told as `fault_code_<n>`.
+- **PI18**: the line power direction of `GS` is told as `grid_direction`; the protocol gives no grid power.
+- **What the owner writes**: a port's `maker` and `model` stand for a battery that does not say them; the maker is then marked `configured`.
 
 Both are verified with the simulator only: no such equipment has been connected.
 

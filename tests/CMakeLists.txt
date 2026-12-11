@@ -37,6 +37,8 @@ add_executable(test_usb test_usb.cpp)
 add_executable(test_can test_can.cpp)
 # the further reading questions, the Seplos and Growatt readers and the guard that none of them writes
 add_executable(test_readonly test_readonly.cpp)
+# the fault names, identities and further battery protocols (PACE, Seplos alarms, the Pylontech system commands), the extremes of a CAN battery and the owner's own labels
+add_executable(test_equipment_more test_equipment_more.cpp)
 # the locks that are on by default
 add_executable(test_sensitive_lock test_sensitive_lock.cpp)
 # something on the USB socket that cannot be enumerated: which lines count, when they are hidden, the pause and its settings
@@ -89,6 +91,7 @@ enable_testing()
 add_test(NAME usb COMMAND test_usb)
 add_test(NAME can COMMAND test_can)
 add_test(NAME readonly COMMAND test_readonly)
+add_test(NAME equipment_more COMMAND test_equipment_more)
 add_test(NAME sensitive_lock COMMAND test_sensitive_lock)
 add_test(NAME battery_history COMMAND test_battery_history)
 add_test(NAME usb_guard COMMAND test_usb_guard)

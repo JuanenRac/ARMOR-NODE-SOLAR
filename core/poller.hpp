@@ -31,6 +31,7 @@
 #include <vector>
 
 #include "ant_bms.hpp"
+#include "ant_settings.hpp"
 #include "calibration.hpp"
 #include "module_absence.hpp"
 #include "port_diag.hpp"
@@ -206,10 +207,11 @@ class Poller {
   // The further readings, all of them questions that only read, off until the firmware turns them on: `pwrsys` of a Pylontech stack, the energy counters, flags, defaults,
   // current lists and battery of a Voltronic inverter (one of those questions per cycle), and register 184 of an SMG II (which says whether its other registers mean what we read).
   void set_extended(bool wanted) { extended_wanted_ = wanted; if (driver_) { driver_->set_layout_guard(wanted); driver_->set_extended(wanted); } }
-  // A battery on an RS485 bus: the port's addresses and profile (config::PortConfig addresses and rs485_profile); a list that does not read keeps the master at 2.
+  // A battery on an RS485 bus: the port's addresses and profile (config::PortConfig addresses and rs485_profile). No list, or one that does not read, leaves each protocol its
+  // usual address (the master at 2 of a Pylontech stack, the pack at 0 of a Seplos, at 1 of a PACE).
   void set_bus(const std::string& addresses, const std::string& profile) {
     std::vector<int> list;
-    if (!config::parse_addresses(addresses, list)) list = {2};
+    if (addresses.empty() || !config::parse_addresses(addresses, list)) list.clear();
     if (driver_) driver_->set_bus(list, profile == "dyness");
   }
   static constexpr std::uint64_t kExtendedEveryMs = 5ULL * 60ULL * 1000ULL;      // counters and the battery as the inverter sees it
@@ -242,7 +244,7 @@ class Poller {
     if (driver_) rx_driver(data, length, now_ms);
     else if (kind_ == config::Kind::kVoltronic) rx_voltronic(data, length, now_ms);
     else if (kind_ == config::Kind::kPylontech) rx_pylontech(data, length, now_ms);
-    else if (kind_ == config::Kind::kAnt) rx_ant(data, length, now_ms);
+    else if (kind_ == config::Kind::kAnt) { if (step_ == Step::kAntInfo) rx_ant_info(data, length, now_ms); else rx_ant(data, length, now_ms); }
   }
 
   // A whole reading, if one is ready: the topic and the JSON payload (timestamped with the node's clock, `wall_ms`). False when none is.
@@ -258,7 +260,7 @@ class Poller {
     else {   // a Pylontech stack or an ANT-BMS (one module)
       const int present = last_present(modules_);
       if (present > highest_seen_) highest_seen_ = present;
-      payload = battery_json(node_id_, device_, wall_ms, modules_, present > 0 ? highest_seen_ : 0, &system_, kind_ == config::Kind::kPylontech && !driver_ ? console_port_ : 0);   // with none there: the empty stack
+      payload = battery_json(node_id_, device_, wall_ms, modules_, present > 0 ? highest_seen_ : 0, &system_, kind_ == config::Kind::kPylontech && !driver_ ? console_port_ : 0, &chemistry_);   // with none there: the empty stack
     }
     ++stats_.readings;
     last_reading_ms_ = last_rx_ms_;
@@ -301,6 +303,16 @@ class Poller {
   const std::vector<pylontech::Module>& modules() const { return modules_; }
 
   // A battery module that is listed but stops answering for this many minutes is counted out of the stack and told as absent (0: never by itself); see core/module_absence.hpp.
+  // A battery that does not say who made it or what it is: the maker and model the owner wrote for the port (config::PortConfig maker and model). A maker the equipment says
+  // itself is kept.
+  void set_label(const std::string& maker, const std::string& model) {
+    label_maker_ = maker.size() <= 32 ? maker : std::string();
+    label_model_ = model.size() <= 24 ? model : std::string();
+  }
+  // A battery port: the chemistry of its cells and the limits it judges them by (config::PortConfig), told in the message.
+  void set_chemistry(const std::string& chemistry, int nominal_v, const config::CellLimits& limits) {
+    chemistry_ = {chemistry, nominal_v, limits.low_alarm_mv, limits.low_warn_mv, limits.high_warn_mv, limits.high_alarm_mv};
+  }
   void set_absent_after(int minutes) { absence_.set_after_minutes(minutes); }
   // An inverter: the grid power (in watts, either way) within which the message tells the grid as idle rather than taking or feeding (grid_direction). Held to 0 to 1000.
   void set_grid_idle_w(int watts) { grid_idle_w_ = watts < 0 ? 0 : watts > 1000 ? 1000 : watts; }
@@ -341,7 +353,7 @@ class Poller {
   std::uint64_t last_rx_ms() const { return last_rx_ms_; }
 
  private:
-  enum class Step { kIdle, kQpigs, kQmod, kQpiws, kQpigs2, kQpgs, kQid, kQvfw, kQpiri, kQet, kGs, kPs, kMod, kFws, kPwr, kBat, kInfo, kStat, kEvent, kSoh, kSheet, kSystem, kExtended, kAnt, kDriver };
+  enum class Step { kIdle, kQpigs, kQmod, kQpiws, kQpigs2, kQpgs, kQid, kQvfw, kQpiri, kQet, kGs, kPs, kMod, kFws, kPwr, kBat, kInfo, kStat, kEvent, kSoh, kSheet, kSystem, kExtended, kAnt, kAntInfo, kDriver };
   // The extra questions of an inverter, in the order they are asked. Those from kQed to kQlm need the date QT gives.
   enum class More { kQflag, kQdi, kQmchgcr, kQmuchgcr, kQbms, kQt, kQed, kQem, kQey, kQld, kQlm, kQly, kQlt, kQsid, kQmn, kQgmn, kQvfw3, kQbeqi, kCount };
   enum class Dialect { kPi30, kRevo, kPi18, kPi41, kPi34, kPi00, kPi17 };
@@ -354,7 +366,7 @@ class Poller {
   // The maker a protocol tells by itself: a protocol that only one maker's equipment speaks. The Voltronic dialects and the Modbus maps are sold under many names: nothing is said.
   static const char* protocol_maker(config::Kind kind) {
     return kind == config::Kind::kAnt ? "ANT" : kind == config::Kind::kDaly ? "Daly" : kind == config::Kind::kJbd ? "JBD" : kind == config::Kind::kJk ? "JK"
-           : kind == config::Kind::kVedirect ? "Victron Energy" : kind == config::Kind::kSeplos ? "Seplos" : nullptr;
+           : kind == config::Kind::kVedirect ? "Victron Energy" : kind == config::Kind::kSeplos ? "Seplos" : kind == config::Kind::kPace ? "PACE" : nullptr;
   }
   static void fill_from_kept(pylontech::Module& m, const Extras& e) {
     if (m.model.empty()) m.model = e.model;
@@ -479,9 +491,21 @@ class Poller {
     if (kind_ == config::Kind::kPylontech && !driver_) settle_absence(now_ms);
     if (kind_ == config::Kind::kPylontech) for (pylontech::Module& m : modules_) { pylontech::estimate_remaining(m); pylontech::deduce_maker(m); }
     else if (const char* maker = protocol_maker(kind_)) for (pylontech::Module& m : modules_) { m.manufacturer = maker; m.manufacturer_deduced = true; }
+    for (pylontech::Module& m : modules_) apply_label(m);
     next_cycle_ms_ = cycle_started_ms_ + poll_ms_;
     if (next_cycle_ms_ < now_ms) next_cycle_ms_ = now_ms;
     buffer_.clear();
+  }
+
+  // What the owner wrote of a battery: his maker stands for one that was only deduced from the protocol, his model for none or for the bare name of the protocol.
+  void apply_label(pylontech::Module& m) const {
+    if (!m.present) return;
+    if (!label_maker_.empty() && (m.manufacturer.empty() || m.manufacturer_deduced || m.manufacturer_configured)) {
+      m.manufacturer = label_maker_;
+      m.manufacturer_deduced = false;
+      m.manufacturer_configured = true;
+    }
+    if (!label_model_.empty() && (m.model.empty() || m.model == "ANT-BMS")) m.model = label_model_;
   }
 
   void fail(const char* error, std::uint64_t now_ms) {
@@ -872,6 +896,7 @@ class Poller {
       modules_[module_at_].cells_balancing = cache.balancing_cells;
       modules_[module_at_].cell_groups = cache.groups;
       modules_[module_at_].cells_coulomb = cache.coulomb;
+      modules_[module_at_].cells_mah = cache.mah;
       after_bat(now_ms);
       return;
     }
@@ -974,6 +999,7 @@ class Poller {
         modules_[module_at_].cells_balancing = kept.balancing_cells;
         modules_[module_at_].cell_groups = kept.groups;
         modules_[module_at_].cells_coulomb = kept.coulomb;
+        modules_[module_at_].cells_mah = kept.mah;
       } else if (read) {
         if (lit) absence_.answered(modules_[module_at_].number, now_ms);
         pylontech::attach_cells(modules_, modules_[module_at_].number, cells);
@@ -991,6 +1017,7 @@ class Poller {
         cache.balancing_cells = balancing_cells;
         modules_[module_at_].cell_groups = cache.groups = pylontech::cell_temperature_groups(bat_extras.temperatures_c, bat_extras.temperature_states);
         modules_[module_at_].cells_coulomb = cache.coulomb = bat_extras.coulomb;
+        modules_[module_at_].cells_mah = cache.mah = bat_extras.mah;
         ++stats_.replies_ok;
       }
       after_bat(now_ms);
@@ -1113,8 +1140,39 @@ class Poller {
       ant_seen_ = true;
       ant_reading_ = reading;
       modules_.assign(1, reading.module);
+      if (identity_wanted_ && protocol == ant::Protocol::kNew && ant_model_.empty() && ant_info_tries_ < kAntInfoTries && ant_cycles_++ % kAntInfoEvery == 0) {
+        ask_ant_info(now_ms);
+        return;
+      }
+      name_ant();
       finish(now_ms);
     }
+  }
+  // The newer protocol's device information (model and software version): asked a few times until it answers, then kept. Only the reading request of core/ant_settings.hpp.
+  void ask_ant_info(std::uint64_t now_ms) {
+    ++ant_info_tries_;
+    step_ = Step::kAntInfo;
+    ant_info_.clear();
+    pending_ = ant::settings_request(ant::kDeviceInfoAddress, ant::kDeviceInfoBytes);
+    deadline_ms_ = now_ms + kAntTimeoutMs;
+  }
+  void rx_ant_info(const std::uint8_t* data, std::size_t length, std::uint64_t now_ms) {
+    for (std::size_t i = 0; i < length; ++i) {
+      if ((ant_info_.empty() && data[i] != 0x7E) || (ant_info_.size() == 1 && data[i] != 0xA1)) { ant_info_.clear(); continue; }
+      ant_info_.push_back(data[i]);
+      if (ant_info_.size() < 38) continue;
+      std::string model, version;
+      if (ant::decode_device_info(ant_info_.data(), ant_info_.size(), model, version)) { ant_model_ = model; ant_version_ = version; }
+      std::vector<std::uint8_t>().swap(ant_info_);
+      name_ant();
+      finish(now_ms);
+      return;
+    }
+  }
+  void name_ant() {
+    if (modules_.empty()) return;
+    if (!ant_model_.empty() && ant_model_.size() <= 24) modules_.front().model = ant_model_;
+    modules_.front().soft_version = ant_version_;
   }
   // A frame that is not whole or does not check, or silence: while the protocol is not known, the other one is tried next, soon.
   void ant_misses_hint(std::uint64_t) {
@@ -1124,6 +1182,8 @@ class Poller {
   // A request nobody answered in time. The extras of a battery (`bat`, `info`) are not worth losing the reading for: it goes on without them. Anything
   // else gives the cycle up, and the next one starts at the next poll.
   void on_timeout(std::uint64_t now_ms) {
+    // the identity of an ANT-BMS is an extra: the reading that is already there goes out without it
+    if (step_ == Step::kAntInfo) { name_ant(); finish(now_ms); return; }
     ++stats_.timeouts;
     if (kind_ == config::Kind::kPylontech && !driver_) { settling_ = true; settle_started_ms_ = now_ms; }
     if (step_ == Step::kBat) {
@@ -1139,6 +1199,7 @@ class Poller {
       modules_[module_at_].cells_balancing = cache.balancing_cells;
       modules_[module_at_].cell_groups = cache.groups;
       modules_[module_at_].cells_coulomb = cache.coulomb;
+      modules_[module_at_].cells_mah = cache.mah;
       after_bat(now_ms);
       return;
     }
@@ -1183,6 +1244,8 @@ class Poller {
   }
 
   config::Kind kind_;
+  std::string label_maker_, label_model_;
+  BatteryChemistry chemistry_;
   std::string node_id_, device_;
   std::uint64_t poll_ms_;
   int max_modules_;
@@ -1194,7 +1257,7 @@ class Poller {
   // zeros: the cells that read 0 V in the last table of the module, published or not (see rx_pylontech)
   bool sheet_asked_ = false;   // the sheet of the module in turn has been asked (or given up on)
   struct CellsCache { std::vector<double> cells; double remaining_ah = -1; int balancing = -1; std::vector<int> balancing_cells; std::vector<pylontech::CellFlag> flags; std::vector<int> unread; std::uint32_t zeros = 0;
-                      std::vector<pylontech::TempSensor> groups; std::vector<std::uint8_t> coulomb; };
+                      std::vector<pylontech::TempSensor> groups; std::vector<std::uint8_t> coulomb; std::vector<std::uint32_t> mah; };
   std::array<CellsCache, 17> cells_cache_;   // by module number: the cells and remaining charge of the module's last turn
   Step step_ = Step::kIdle;
   std::uint64_t deadline_ms_ = 0, next_cycle_ms_ = 0, cycle_started_ms_ = 0, last_rx_ms_ = 0, last_reading_ms_ = 0;
@@ -1253,6 +1316,10 @@ class Poller {
   ant::Framer ant_framer_;
   ant::Protocol ant_protocol_ = ant::Protocol::kOld;
   ant::Reading ant_reading_;
+  static constexpr unsigned kAntInfoEvery = 20, kAntInfoTries = 3;
+  std::vector<std::uint8_t> ant_info_;
+  std::string ant_model_, ant_version_;
+  unsigned ant_cycles_ = 0, ant_info_tries_ = 0;
   bool ant_known_ = false, ant_seen_ = false;
   int ant_misses_ = 0;
   bool ready_ = false;
