@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The shared firmware base follows the contract of the battery service:** `armor_wire.hpp` and `firmware_base.lock` are the current ones written by `sync_firmware_base.py` of ARMOR-COMMON (the messages of the service sessions of a battery, with synthetic keys, serial conflicts and linked moves). Nothing changes in how the node behaves.
 - **The shared firmware base brings the question to the server's store of firmware packages (off by default):** `core/store_check.hpp` builds the request of `/api/v1/firmware/store/check`, reads and checks the answer, decides by the comparison of versions whether a newer one is kept and holds the notice in RAM, with its host test. It is not connected to the panel or the network client yet, so the node's behaviour does not change; the shared messages file also follows the contract.
 - The host test of the battery port settings found its header again (its include was relative to a folder that is not in the build).
 - The shared wire check knows the messages that change the settings of a battery port of a solar node.
