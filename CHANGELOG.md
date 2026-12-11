@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The shared firmware base brings the question to the server's store of firmware packages (off by default):** `core/store_check.hpp` builds the request of `/api/v1/firmware/store/check`, reads and checks the answer, decides by the comparison of versions whether a newer one is kept and holds the notice in RAM, with its host test. It is not connected to the panel or the network client yet, so the node's behaviour does not change; the shared messages file also follows the contract.
+- The host test of the battery port settings found its header again (its include was relative to a folder that is not in the build).
 - The shared wire check knows the messages that change the settings of a battery port of a solar node.
 - **The server can change the settings of a battery port:** the chemistry, the nominal voltage and the cell limits, on `armor/solar/NODE/settings/command`, answered on `.../settings/result`. Off unless the new setting `security.remote_port_settings` is turned on in the panel; signed like the other orders to the node; values are checked; only the node's own settings change, nothing is written to the battery. Applied after a restart.
 - The README says how far each equipment protocol has been proved (read on real equipment, from a capture published by others, or only with test frames) and carries the current number of host test programs.
