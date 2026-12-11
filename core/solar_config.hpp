@@ -411,6 +411,7 @@ struct Settings {
   // The orders of the server to the node itself (armor/control/...) are read only when signed with battery.command_key (on by default; it applies once the node has a key: without one
   // there is nothing to check a signature with, and the orders are taken as the broker delivers them).
   bool control_require_sig = true;
+  bool remote_port_settings = false;   // security.remote_port_settings: the server may change the chemistry and cell limits of a battery port (core/port_settings.hpp)
   // A firmware upload, a change or copy of the firmware slot, the download of the settings and a change that loosens a protection need HTTPS and the password again (core/sensitive_lock.hpp).
   bool sensitive_lock = true;
   // No longer used, and kept so that stored settings and what reads them stay as they are: an image that is refused, or whose writing was cut, is now always made unable to start
@@ -858,6 +859,7 @@ inline void read_settings(const json::Value& document, Settings& s, Problems& pr
     read_bool(*security, "ota_require_board_mark", s.ota_require_board_mark, "security.ota_require_board_mark", problems);
     read_bool(*security, "ota_require_sig", s.ota_require_sig, "security.ota_require_sig", problems);
     read_bool(*security, "control_require_sig", s.control_require_sig, "security.control_require_sig", problems);
+    read_bool(*security, "remote_port_settings", s.remote_port_settings, "security.remote_port_settings", problems);
     read_bool(*security, "sensitive_lock", s.sensitive_lock, "security.sensitive_lock", problems);
     read_bool(*security, "ota_invalidate_rejected", s.ota_invalidate_rejected, "security.ota_invalidate_rejected", problems);
   }
@@ -1265,7 +1267,7 @@ inline std::string to_json(const Settings& s, bool secrets, bool battery_secrets
   w.key("ui").begin_object().field("language", s.language).end_object();
   w.key("time").begin_object().field("ntp_enabled", s.time.ntp_enabled).field("ntp", s.time.ntp).field("zone", s.time.zone).end_object();
   w.key("system").begin_object().field("auto_restart_hours", s.auto_restart_hours).field("login_limit_per_minute", s.login_limit_per_minute).field("web_recovery", s.web_recovery).field("web_recovery_after_s", s.web_recovery_after_s).field("gateway_rescue", s.gateway_rescue).field("gateway_rescue_after_s", s.gateway_rescue_after_s).end_object();
-  w.key("security").begin_object().field("seal_secrets", s.seal_secrets).field("ota_check_board", s.ota_check_board).field("ota_require_board_mark", s.ota_require_board_mark).field("ota_require_sig", s.ota_require_sig).field("control_require_sig", s.control_require_sig).field("sensitive_lock", s.sensitive_lock).field("ota_invalidate_rejected", s.ota_invalidate_rejected).end_object();
+  w.key("security").begin_object().field("seal_secrets", s.seal_secrets).field("ota_check_board", s.ota_check_board).field("ota_require_board_mark", s.ota_require_board_mark).field("ota_require_sig", s.ota_require_sig).field("control_require_sig", s.control_require_sig).field("remote_port_settings", s.remote_port_settings).field("sensitive_lock", s.sensitive_lock).field("ota_invalidate_rejected", s.ota_invalidate_rejected).end_object();
   w.key("usb_host").begin_object().field("enabled", s.usb.enabled).field("vid", s.usb.vid).field("pid", s.usb.pid).field("quiet_log", s.usb.errors.quiet_log)
       .field("storm_after_s", s.usb.errors.storm_after_s).field("calm_s", s.usb.errors.calm_s).field("retry_pause_ms", s.usb.errors.retry_pause_ms).end_object();
   w.key("status_led").begin_object().field("enabled", s.status_led.enabled).field("purpose", s.status_led.purpose).field("pin", s.status_led.pin).field("brightness", s.status_led.brightness).end_object();

@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The server can change the settings of a battery port:** the chemistry, the nominal voltage and the cell limits, on `armor/solar/NODE/settings/command`, answered on `.../settings/result`. Off unless the new setting `security.remote_port_settings` is turned on in the panel; signed like the other orders to the node; values are checked; only the node's own settings change, nothing is written to the battery. Applied after a restart.
 - The README says how far each equipment protocol has been proved (read on real equipment, from a capture published by others, or only with test frames) and carries the current number of host test programs.
 - **Two more batteries are read, both read only:** a PACE management system (values, alarms by name, version and serial number) and a Pylontech system asked as a whole over RS485 (`rs485-system`, `0x61` to `0x63`, US5000 and Force). Tried with made-up frames only.
 - **Seplos says its alarms and reads several packs** (`0x44`, addresses 1 to 15), with its switches, balancing cells and labelled temperatures.
