@@ -1354,10 +1354,44 @@ static void test_the_signature_of_the_battery_orders_and_of_the_control_orders()
   CHECK(!command_sig::control_authorized(true, kBatteryKey, good, cache, 0, plain));   // a repeat
 }
 
+// The question to the server's store of firmware packages: off by default, kept with the settings, the token sealed away from the panel and never written back to it.
+static void test_firmware_store_settings() {
+  const config::Settings base = valid_settings();
+  CHECK(!base.firmware_store.check && base.firmware_store.url.empty() && base.firmware_store.token.empty());
+  const std::string panel_before = config::to_json(base, false);
+  CHECK(panel_before.find("\"firmware_store\":{\"check\":false,\"url\":\"\",\"token_set\":false}") != std::string::npos);
+  config::Settings out;
+  config::Problems problems;
+  const std::string token = "abcdefghij0123456789ABCDEF";
+  CHECK(config::load("{\"firmware_store\":{\"check\":true,\"url\":\"https://armor.example.org:8443\",\"token\":\"" + token + "\"}}", base, out, problems) && problems.empty());
+  CHECK(out.firmware_store.check && out.firmware_store.url == "https://armor.example.org:8443" && out.firmware_store.token == token);
+  // what is stored comes back the same, with the token; what the panel gets says only that a token is set
+  config::Settings back;
+  CHECK(config::load(config::to_json(out, true), base, back, problems) && back.firmware_store.check && back.firmware_store.token == token && back.firmware_store.url == out.firmware_store.url);
+  const std::string panel = config::to_json(out, false);
+  CHECK(panel.find(token) == std::string::npos && panel.find("\"token_set\":true") != std::string::npos);
+  // a document that does not mention the token keeps it; the switch alone changes only the switch
+  config::Settings kept;
+  CHECK(config::load("{\"firmware_store\":{\"check\":false}}", out, kept, problems) && !kept.firmware_store.check && kept.firmware_store.token == token && kept.firmware_store.url == out.firmware_store.url);
+  auto flagged = [](const config::Problems& list, const char* path, const char* code) {
+    for (const config::Problem& p : list) if (p.path == path && p.code == code) return true;
+    return false;
+  };
+  problems.clear();
+  CHECK(!config::load(R"({"firmware_store":{"check":true}})", base, out, problems) && flagged(problems, "firmware_store.url", "required"));
+  problems.clear();
+  CHECK(!config::load(R"({"firmware_store":{"url":"http://armor.example.org"}})", base, out, problems) && flagged(problems, "firmware_store.url", "invalid"));
+  problems.clear();
+  CHECK(!config::load(R"({"firmware_store":{"token":"short"}})", base, out, problems) && flagged(problems, "firmware_store.token", "invalid"));
+  problems.clear();
+  CHECK(!config::load(R"({"firmware_store":{"check":"yes"}})", base, out, problems) && flagged(problems, "firmware_store.check", "invalid"));
+}
+
 int main() {
   test_the_pairing_pin_the_access_point_key_and_the_slot_erase_options();
   test_the_signature_of_the_battery_orders_and_of_the_control_orders();
   test_stored_settings_after_an_update();
+  test_firmware_store_settings();
   test_abort_of_an_exchange();
   test_console_port_of_each_module();
   test_pylontech_wake();

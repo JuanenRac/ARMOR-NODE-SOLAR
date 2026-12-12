@@ -69,6 +69,7 @@ const config = {
   web: { mode: "both" },
   ble: { mode: "setup" },
   ui: { language: "en" },
+  firmware_store: { check: false, url: "", token_set: false },
 };
 
 const catalog = [];
@@ -347,6 +348,8 @@ const server = createServer(async (request, response) => {
   if (method === "POST" && route === "ota/copy") { if (!needAdmin()) return; return json(response, 200, { ok: true, started: true }); }
   if (method === "GET" && route === "ota/copy") { if (!needAdmin()) return; return json(response, 200, { state: "done", done: 1, total: 1, error: "", version: "0.0.3" }); }
   if (method === "POST" && route === "time") { if (!needAdmin()) return; return json(response, 200, { ok: true }); }
+  if (method === "POST" && route === "store/check") { if (!needAdmin()) return; return json(response, 200, { ok: true, started: false }); }   // the question to the server's store of firmware packages (asked only on request)
+  if (method === "GET" && route === "store/check") return json(response, 200, { asking: false, state: config.firmware_store.check ? "up_to_date" : "off" });
   if (method === "POST" && route === "ota/check") { if (!needAdmin()) return; return json(response, 200, { ok: true, started: true }); }   // the look for a release is started, then asked about
   if (method === "GET" && route === "ota/check") { if (!needAdmin()) return; return json(response, 200, { ok: true, current_version: "0.2.3", latest_version: "9.9.9", update_available: true }); }
   if (method === "POST" && route === "ota/install") { if (!needAdmin()) return; return json(response, 200, { ok: true, started: true }); }

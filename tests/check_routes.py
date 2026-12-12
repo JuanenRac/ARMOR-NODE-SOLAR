@@ -19,8 +19,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # What every node of the family serves, by method. A trailing * is a prefix (users/<name>).
 FAMILY = {
-    "GET": ["ble-pin", "config", "config/export", "coredump", "coredump/info", "log", "ota/check", "ota/copy", "ota/progress", "session", "status", "users", "wifi/scan"],
-    "POST": ["coredump/erase", "factory-reset", "login", "logout", "ota", "ota/check", "ota/copy", "ota/install", "ota/switch", "reboot", "setup", "time", "users"],
+    "GET": ["ble-pin", "config", "config/export", "coredump", "coredump/info", "log", "ota/check", "ota/copy", "ota/progress", "session", "status", "store/check", "users", "wifi/scan"],
+    "POST": ["coredump/erase", "factory-reset", "login", "logout", "ota", "ota/check", "ota/copy", "ota/install", "ota/switch", "reboot", "setup", "store/check", "time", "users"],
     "PUT": ["account", "config", "users/*"],
     "DELETE": ["users/*"],
 }

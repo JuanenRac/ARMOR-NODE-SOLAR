@@ -35,6 +35,7 @@ function el(tag, attrs, ...kids) {
 const S = {
   session: null, cfg: null, saved: "", channelAuto: 1, firmware: "", status: null, catalog: [], ports: [], readings: {}, open: {}, readingsDrawn: "", polling: false, users: [],
   page: "overview", problems: {}, message: null, restartNeeded: false, rawOpen: -1, raw: "", scan: { busy: false, list: null, error: "" }, log: { next: 0, text: "" }, busy: false, rebooting: false,
+  store: { busy: false, error: "", notice: null },
   github: { busy: false, checked: false, available: false, latest: "", error: "", installing: false, state: "", pct: 0 },
 };
 const isAdmin = () => S.session && S.session.role === "admin";
@@ -125,7 +126,7 @@ function field(labelKey, path, options = {}) {
   } else if (options.type === "textarea") {
     input = el("textarea", { rows: options.rows || 6, maxLength: options.max, spellcheck: false, disabled, placeholder: options.placeholder || "", oninput: e => setValue(path, e.target.value) }, current === undefined ? "" : String(current));
   } else if (options.type === "password") {
-    const stored = getValue(path.replace(/(password|pin|key)$/, "$1_set"));
+    const stored = getValue(path.replace(/(password|token|pin|key)$/, "$1_set"));
     input = el("input", { type: "password", value: "", autocomplete: "new-password", disabled, placeholder: stored ? "••••••••" : "", oninput: e => setValue(path, e.target.value) });
   } else {
     input = el("input", { type: "text", value: current === undefined ? "" : current, disabled, maxLength: options.max, placeholder: options.placeholder || "", oninput: e => setValue(path, e.target.value) });
@@ -510,6 +511,55 @@ function backupBrokers() {
       : null);
 }
 
+// ---- the question to the server's store of firmware packages (off by default; asked only when the button is pressed, never on a timer) ----------------------------------------
+
+// The settings of the question: the switch, the address of the server and the token of this node (never shown again once stored: the panel only learns that one is set).
+function storeSettingsCard() {
+  if (!S.cfg || !S.cfg.firmware_store) return null;
+  return card(t("storeSettingsTitle"), field("storeCheckEnable", "firmware_store.check", { type: "checkbox", rerender: true }),
+    S.cfg.firmware_store.check ? [field("storeUrl", "firmware_store.url", { placeholder: "https://armor.example.org:8443" }),
+      field("storeToken", "firmware_store.token", { type: "password" })] : null,
+    note(t("storeSettingsNote"), "info"));
+}
+
+// What the node found the last time it was asked (kept in its RAM only): from the answer of the button, or from the status the panel already reads.
+function storeNotice() { return S.store.notice || (S.status && S.status.firmware_store) || null; }
+
+function storeLine() {
+  if (S.store.error) return el("p", { class: "err" }, S.store.error);
+  if (S.store.busy) return el("p", { class: "muted" }, t("storeAsking"));
+  const n = storeNotice();
+  if (!n) return null;
+  if (n.state === "newer") return el("p", { class: "msg ok" }, t("storeNewer", n.version));
+  if (n.state === "up_to_date") return el("p", { class: "muted" }, t("storeUpToDate"));
+  if (n.state === "store_off") return el("p", { class: "muted" }, t("storeStoreOff"));
+  if (n.state === "off") return el("p", { class: "muted" }, t("storeOff"));
+  if (n.state === "failed") return el("p", { class: "err" }, t("storeFailed", L["storeReason_" + n.reason] ? t("storeReason_" + n.reason) : String(n.reason || "?")));
+  return null;
+}
+
+async function storeCheck() {
+  S.store.busy = true; S.store.error = ""; render();
+  // The question runs in the node in a task of its own (a TLS request takes seconds): it is started, and asked about every second or so.
+  const start = await api("POST", "store/check", {});
+  if (!start.ok) { S.store.busy = false; S.store.error = errorText((start.data && start.data.error) || "network"); render(); return; }
+  const poll = async (tries) => {
+    const r = await api("GET", "store/check");
+    if (r.ok && r.data.asking && tries < 40) { setTimeout(() => poll(tries + 1), 800); return; }
+    S.store.busy = false;
+    if (r.ok) S.store.notice = r.data; else S.store.error = errorText((r.data && r.data.error) || "network");
+    render();
+  };
+  setTimeout(() => poll(0), 800);
+}
+
+function storeCard() {
+  return card(t("storeTitle"),
+    el("div", { class: "actions" }, el("button", { class: "b", disabled: !isAdmin() || S.store.busy, onclick: storeCheck }, S.store.busy ? t("storeAsking") : t("storeAsk"))),
+    storeLine(),
+    note(t("storeNote"), "info"));
+}
+
 function brokerPage() {
   const cfg = S.cfg, mq = cfg.mqtt;
   return el("div", { class: "grid wide" },
@@ -522,7 +572,8 @@ function brokerPage() {
           isAdmin() ? el("div", { class: "actions" }, el("label", { class: "b", tip: "brokerCaUpload" }, t("brokerCaUpload"), el("input", { type: "file", accept: ".pem,.crt,.cer,.txt,text/plain", hidden: true, onchange: e => { if (e.target.files[0]) loadCaFile(e.target.files[0]); e.target.value = ""; } }))) : null,
           note(t("brokerTlsNote"), "info")] : null,
         backupBrokers()] : null,
-      note(t("brokerNote"), "info")));
+      note(t("brokerNote"), "info")),
+    storeSettingsCard());
 }
 
 // ---- the serial ports and the readings ------------------------------------------------------------------------------------------------
@@ -1508,6 +1559,7 @@ function updatePage() {
         });
       } }, t("upload")))),
     slotCard(),
+    storeCard(),
     card(t("githubUpdateTitle"),
       el("div", { class: "actions" }, el("button", { class: "b", tip: "checkGithub", disabled: !isAdmin() || S.github.busy, onclick: githubCheck }, S.github.busy ? t("checking") : t("checkGithub"))),
       S.github.checked && !S.github.error ? el("p", { class: "muted" }, S.github.available ? t("githubAvailable", S.github.latest) : t("githubUpToDate")) : null,

@@ -31,6 +31,7 @@
 #include "frame_capture.hpp"
 #include "mqtt_tls.hpp"
 #include "net_text.hpp"
+#include "store_check.hpp"
 #include "node_id.hpp"
 #include "stored_load.hpp"
 #include "usb_guard.hpp"
@@ -359,6 +360,8 @@ struct StatusLed {
 };
 
 struct Settings {
+  // The question to the server's store of firmware packages ("firmware_store": the switch, off by default, the address of the server and the node's token; see core/store_check.hpp).
+  store_check::Setup firmware_store;
   std::string node_id;
   std::string node_name;
   Uplink uplink = board::kHasEthernet ? Uplink::kEthernet : Uplink::kWifi;   // the board's own way in until the panel says otherwise
@@ -639,6 +642,7 @@ inline void write_limits(json::Writer& w, const CellLimits& l) {
 inline void read_settings(const json::Value& document, Settings& s, Problems& problems) {
   using namespace detail;
   if (!document.is_object()) { bad(problems, "", "invalid"); return; }
+  store_check::read_setup(document, s.firmware_store, [&](const std::string& path, const char* code) { bad(problems, path, code); });
   std::array<bool, kSlotCount> port_limits_given{};   // the ports of the document that carry limits of their own (see "cell_limits" below)
   if (const json::Value* node = document.get("node"); node != nullptr && node->is_object()) {
     read_text(*node, "id", s.node_id, kMaxNodeIdLength, "node.id", problems);
@@ -1199,6 +1203,7 @@ inline Problems validate(const Settings& s) {
     if (s.can.keepalive && s.can.listen_only) bad(problems, "can.keepalive", "invalid");
     if (s.can.led > 0 && s.ports[static_cast<std::size_t>(s.can.led - 1)].enabled) bad(problems, "can.led", "conflict");   // a LED shows one thing
   }
+  store_check::check_setup(s.firmware_store, [&](const std::string& path, const char* code) { detail::bad(problems, path, code); });
   return problems;
 }
 
@@ -1287,6 +1292,7 @@ inline std::string to_json(const Settings& s, bool secrets, bool battery_secrets
   if (!secrets) w.field("command_key_set", !s.battery.command_key.empty());
   else if (battery_secrets) w.field("command_key", s.battery.command_key);
   w.end_object();
+  store_check::write_setup(w, s.firmware_store, secrets);
   w.end_object();
   return w.str();
 }

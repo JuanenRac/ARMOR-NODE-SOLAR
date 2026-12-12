@@ -3,6 +3,7 @@
 // Nothing here touches hardware or a network.
 #include <cstdio>
 #include <string>
+#include <vector>
 
 #if __has_include("../core/store_check.hpp")
 #include "../core/store_check.hpp"
@@ -148,6 +149,131 @@ static void test_notice() {
   CHECK(n.state() == State::kIdle && n.version().empty());
 }
 
+static const std::string kToken = "abcdefghij0123456789ABCDEF";
+
+static void test_url() {
+  CHECK(url_is_valid("https://armor.example.org"));
+  CHECK(url_is_valid("https://192.168.1.2:8443"));
+  CHECK(url_is_valid("https://armor-server.local:443/"));
+  CHECK(!url_is_valid("http://armor.example.org"));              // never plain HTTP
+  CHECK(!url_is_valid("https://"));
+  CHECK(!url_is_valid("https://host/path"));                     // the request path is the node's own
+  CHECK(!url_is_valid("https://host?x=1"));
+  CHECK(!url_is_valid("https://user:pass@host"));                // no credentials in an address
+  CHECK(!url_is_valid("https://host:0"));
+  CHECK(!url_is_valid("https://host:65536"));
+  CHECK(!url_is_valid("https://host:"));
+  CHECK(!url_is_valid("https://host:80a"));
+  CHECK(!url_is_valid("https://.host"));
+  CHECK(!url_is_valid("https://host-"));
+  CHECK(!url_is_valid("https://ho st"));
+  CHECK(!url_is_valid("https://host#frag"));
+  CHECK(!url_is_valid(std::string("https://") + std::string(kMaxUrl, 'a')));
+  CHECK(base_url("https://armor.example.org:8443/") == "https://armor.example.org:8443");
+  CHECK(base_url("https://armor.example.org") == "https://armor.example.org");
+  CHECK(base_url("ftp://x").empty());
+}
+
+static void test_token() {
+  CHECK(token_is_valid(kToken));
+  CHECK(!token_is_valid("short"));
+  CHECK(!token_is_valid(std::string(kMaxToken + 1, 'a')));
+  CHECK(!token_is_valid("abcdefghij0123456789 ABCDEF"));         // a space cannot travel in a header
+  CHECK(!token_is_valid("abcdefghij0123456789\"ABCDEF"));
+  Setup own; own.token = kToken;
+  CHECK(token_to_use(own, "ffffffffffffffffffffffff") == kToken);
+  Setup none;
+  CHECK(token_to_use(none, "ffffffffffffffffffffffff") == "ffffffffffffffffffffffff");
+  CHECK(token_to_use(none, "").empty());
+}
+
+static std::string written(const Setup& s, bool secrets) {
+  json::Writer w;
+  w.begin_object();
+  write_setup(w, s, secrets);
+  w.end_object();
+  return w.str();
+}
+
+struct Wrong { std::string path, code; };
+static std::vector<Wrong> read_from(const std::string& text, Setup& s) {
+  std::vector<Wrong> wrong;
+  json::Value doc;
+  CHECK(json::parse(text, doc));
+  read_setup(doc, s, [&](const std::string& path, const char* code) { wrong.push_back({path, code}); });
+  return wrong;
+}
+
+static void test_setup() {
+  Setup s;
+  CHECK(!s.check && s.url.empty() && s.token.empty());                 // off by default, nothing set
+  CHECK(read_from("{}", s).empty() && !s.check);                       // an absent section changes nothing
+  CHECK(read_from("{\"firmware_store\":{\"check\":true,\"url\":\"https://srv.example.org:8443\",\"token\":\"" + kToken + "\"}}", s).empty());
+  CHECK(s.check && s.url == "https://srv.example.org:8443" && s.token == kToken);
+  CHECK(read_from("{\"firmware_store\":{\"check\":false}}", s).empty() && !s.check && s.url == "https://srv.example.org:8443");   // the rest stays
+  CHECK(read_from("{\"firmware_store\":{\"token\":\"\"}}", s).empty() && s.token == kToken);   // an empty token keeps the stored one
+  CHECK(read_from("{\"firmware_store\":{\"token_clear\":true}}", s).empty() && s.token.empty());
+  auto w1 = read_from("{\"firmware_store\":5}", s);
+  CHECK(w1.size() == 1 && w1[0].path == "firmware_store" && w1[0].code == "invalid");
+  auto w2 = read_from("{\"firmware_store\":{\"check\":1,\"url\":3,\"token\":true}}", s);
+  CHECK(w2.size() == 3 && w2[0].path == "firmware_store.check" && w2[1].path == "firmware_store.url" && w2[2].path == "firmware_store.token");
+  auto w3 = read_from("{\"firmware_store\":{\"url\":\"" + std::string(kMaxUrl + 1, 'a') + "\",\"token\":\"" + std::string(kMaxToken + 1, 'b') + "\"}}", s);
+  CHECK(w3.size() == 2 && w3[0].code == "too_long" && w3[1].code == "too_long");
+
+  // the whole is checked after it is read
+  std::vector<Wrong> problems;
+  auto bad = [&](const std::string& path, const char* code) { problems.push_back({path, code}); };
+  Setup ok; ok.check = true; ok.url = "https://srv.example.org"; ok.token = kToken;
+  check_setup(ok, bad);
+  CHECK(problems.empty());
+  Setup noaddress; noaddress.check = true;
+  check_setup(noaddress, bad);
+  CHECK(problems.size() == 1 && problems[0].path == "firmware_store.url" && problems[0].code == "required");
+  problems.clear();
+  Setup wrong; wrong.url = "http://srv"; wrong.token = "short";
+  check_setup(wrong, bad);
+  CHECK(problems.size() == 2 && problems[0].code == "invalid" && problems[1].code == "invalid");
+  problems.clear();
+  Setup off_and_empty;
+  check_setup(off_and_empty, bad);                                      // nothing set and off: nothing wrong
+  CHECK(problems.empty());
+}
+
+static void test_write() {
+  Setup s; s.check = true; s.url = "https://srv.example.org"; s.token = kToken;
+  const std::string panel = written(s, false);
+  CHECK(panel == "{\"firmware_store\":{\"check\":true,\"url\":\"https://srv.example.org\",\"token_set\":true}}");
+  CHECK(panel.find(kToken) == std::string::npos);                       // the token never goes to the panel
+  const std::string flash = written(s, true);
+  CHECK(flash.find("\"token\":\"" + kToken + "\"") != std::string::npos && flash.find("token_set") == std::string::npos);
+  Setup back;                                                            // what is written is what is read
+  CHECK(read_from(flash, back).empty() && back.check && back.url == s.url && back.token == s.token);
+  Setup unset;
+  CHECK(written(unset, false) == "{\"firmware_store\":{\"check\":false,\"url\":\"\",\"token_set\":false}}");
+}
+
+static void test_ready() {
+  Setup s; s.url = "https://srv.example.org"; s.token = kToken;
+  const std::string ca = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n";
+  CHECK(readiness(s, ca, "") == Ready::kOff);                           // the switch is off: nothing is asked
+  s.check = true;
+  CHECK(readiness(s, ca, "") == Ready::kReady);
+  CHECK(readiness(s, "", "") == Ready::kNoCa);                          // no authority to trust: nothing is asked (never an unchecked connection)
+  Setup no_url = s; no_url.url.clear();
+  CHECK(readiness(no_url, ca, "") == Ready::kNoUrl);
+  Setup no_token = s; no_token.token.clear();
+  CHECK(readiness(no_token, ca, "") == Ready::kNoToken);
+  CHECK(readiness(no_token, ca, "short") == Ready::kNoToken);
+  CHECK(readiness(no_token, ca, kToken) == Ready::kReady);             // the token of the direct API stands in
+  CHECK(std::string(not_ready_reason(Ready::kNoUrl)) == "no_url" && std::string(not_ready_reason(Ready::kNoCa)) == "no_ca" && std::string(not_ready_reason(Ready::kNoToken)) == "no_token");
+  Notice n;
+  n.not_ready(Ready::kOff);
+  CHECK(n.state() == State::kOff);
+  n.not_ready(Ready::kNoCa);
+  CHECK(n.state() == State::kFailed && n.reason() == "no_ca");
+  CHECK(kind_of_prefix("armor_radar") == "radar" && kind_of_prefix("armor_hmi") == "hmi" && kind_of_prefix("radar").empty() && kind_of_prefix("armor_").empty() && kind_of_prefix("armor_Radar").empty());
+}
+
 int main() {
   test_setting();
   test_path();
@@ -156,6 +282,11 @@ int main() {
   test_decide();
   test_failure_and_names();
   test_notice();
+  test_url();
+  test_token();
+  test_setup();
+  test_write();
+  test_ready();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

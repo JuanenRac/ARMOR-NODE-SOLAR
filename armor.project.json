@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "ecosystem": "A.R.M.O.R.",
   "name": "ARMOR-NODE-SOLAR",
-  "version": "0.8.0.8",
+  "version": "0.8.0.9",
   "role": "Solar gateway node: the firmware that reads inverters and batteries through up to ten serial ports, its web panel and the protocol library",
   "stack": "C++17 (host-tested core); ESP-IDF 5.5.5 firmware for the ESP32-S3-WROOM-1 N16R8 (Wi-Fi) and the Waveshare ESP32-S3-ETH (Ethernet); JavaScript web panel",
   "technologies": [
@@ -19,7 +19,7 @@
   "evidence_record": "Used by the maintainer on a real board: Pylontech batteries read through its ports, Wi-Fi, MQTT and the web panel. Inverters, writes to batteries and an update over the network were not tried.",
   "family": "Field Nodes",
   "parent": "ARMOR-COMMON",
-  "native_version": "0.8.0.8",
+  "native_version": "0.8.0.9",
   "build": "cmake -S tests -B build/host && cmake --build build/host && ctest --test-dir build/host",
   "notes": "The firmware builds in the ESP-IDF container and its core, node state machine and Ethernet board layer are tested on a computer with stand-in equipment: 5,412 checks across thirteen host test programs, all passing. Both the polled and the pushed messages it makes are accepted by ARMOR-COMMON's shared contract checker. On a real board it has been tried for reading Pylontech batteries through its ports, Wi-Fi, MQTT and the web panel; inverters and writes to batteries have not been tried. The ANT-BMS decoder is tested with frames captured by other people on real units, not by this project."
 }

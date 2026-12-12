@@ -232,7 +232,7 @@ static void test_the_check_after_the_start() {
 
 // ---- the diagnostic package never carries a secret ------------------------------------------------------------------------------------------------
 
-static const char* const kSecrets[] = {"hunter2hunter2", "Sup3rSecretWifiPass", "mqttpass-9917", "s3cr3t-token-abc123", "ana.administrator", "PEMKEYDATA-QWERTY", "cookie-value-77",
+static const char* const kSecrets[] = {"store-token-ZZ9988776655aabb", "hunter2hunter2", "Sup3rSecretWifiPass", "mqttpass-9917", "s3cr3t-token-abc123", "ana.administrator", "PEMKEYDATA-QWERTY", "cookie-value-77",
                                        "fleet-secret-0123456789abcdef", "0123456789abcdef0123456789abcdef0123", "Calle-Mayor-12-casa"};
 
 static const char* kSettings =
@@ -243,6 +243,7 @@ static const char* kSettings =
     "\"api\":{\"token\":\"s3cr3t-token-abc123\",\"session_cookie\":\"cookie-value-77\",\"pin\":\"4821\"},"
     "\"tls\":{\"enabled\":true,\"private_key\":\"PEMKEYDATA-QWERTY\",\"cert_pem\":\"PEMKEYDATA-QWERTY\"},"
     "\"fleet\":{\"secret\":\"fleet-secret-0123456789abcdef\",\"hash\":\"0123456789abcdef0123456789abcdef0123\"},"
+    "\"firmware_store\":{\"check\":true,\"url\":\"https://armor.example.org:8443\",\"token\":\"store-token-ZZ9988776655aabb\"},"
     "\"time\":{\"ntp\":\"pool.ntp.casa.local\",\"zone\":\"Europe/Madrid\"},"
     "\"users\":[{\"name\":\"ana.administrator\",\"salt\":\"aabbccdd\"}],"
     "\"radars\":[{\"enabled\":true,\"model\":\"ld2450\",\"baud\":256000,\"yaw_deg\":12.5,\"name\":\"Calle-Mayor-12-casa\"}]}";
