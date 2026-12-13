@@ -24,13 +24,23 @@ class ReplyBook {
       if (text.size() >= kMostText) break;
       if (c == '\n' || (c >= 0x20 && c < 0x7F)) text += c;
     }
-    for (Entry& e : entries_) {
-      if (e.ask != ask) continue;
-      if (e.answer != text) { e.answer = std::move(text); ++version_; }
+    for (std::size_t i = 0; i < entries_.size(); ++i) {
+      Entry& e = entries_[i];
+      if (ask_of(e) != ask) continue;
+      if (answer_of(e) == text) return;
+      const int grown = static_cast<int>(text.size()) - static_cast<int>(e.length);
+      all_.replace(e.at + e.ask, e.length, text);
+      e.length = static_cast<std::uint16_t>(text.size());
+      for (std::size_t j = i + 1; j < entries_.size(); ++j) entries_[j].at = static_cast<std::uint16_t>(entries_[j].at + grown);
+      ++version_;
       return;
     }
     if (entries_.size() >= kMost) return;
-    entries_.push_back({std::string(ask), std::move(text)});
+    // One block above 4 KB for all the answers: a block of that size goes to the external RAM of the board, many small strings would fill the internal one.
+    if (all_.capacity() < kBlock) all_.reserve(kBlock);
+    entries_.push_back({static_cast<std::uint16_t>(all_.size()), static_cast<std::uint16_t>(ask.size()), static_cast<std::uint16_t>(text.size())});
+    all_ += ask;
+    all_ += text;
     ++version_;
   }
 
@@ -42,14 +52,18 @@ class ReplyBook {
   std::string json() const {
     json::Writer w;
     w.begin_array();
-    for (const Entry& e : entries_) w.begin_object().field("ask", e.ask).field("answer", e.answer).end_object();
+    for (const Entry& e : entries_) w.begin_object().field("ask", ask_of(e)).field("answer", answer_of(e)).end_object();
     w.end_array();
     return w.str();
   }
 
  private:
-  struct Entry { std::string ask, answer; };
+  static constexpr std::size_t kBlock = 4608;
+  struct Entry { std::uint16_t at, ask, length; };   // where the question starts in all_, its length and the length of the answer after it
+  std::string_view ask_of(const Entry& e) const { return std::string_view(all_).substr(e.at, e.ask); }
+  std::string_view answer_of(const Entry& e) const { return std::string_view(all_).substr(e.at + e.ask, e.length); }
   std::vector<Entry> entries_;
+  std::string all_;
   std::uint32_t version_ = 0;
 };
 

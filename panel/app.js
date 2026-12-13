@@ -584,6 +584,7 @@ const kindOf = id => KINDS.find(k => k[0] === id) || KINDS[0];
 const BRANDS = [
   ["Pylontech US2000 / US3000 / US5000 (console)", "pylontech", "auto"], ["Pylontech (RS485)", "pylontech", "rs485"], ["Pylontech US5000 / Force (RS485, system)", "pylontech", "rs485-system"], ["Gobel Power RN (RS485)", "pylontech", "rs485"],
   ["Seplos (2.0, RS485 / RS232)", "seplos", "auto"], ["PACE BMS (RS485)", "pace", "auto"], ["ANT-BMS", "ant", "auto"], ["Daly", "daly", "auto"], ["JBD / Xiaoxiang / Overkill", "jbd", "auto"], ["JK BMS (RS485 / UART)", "jk", "auto"],
+  ["JK BMS (Modbus RTU)", "jk", "modbus"], ["Daly (Modbus RTU)", "daly", "modbus"], ["Seplos V3 (Modbus RTU)", "seplos", "v3"], ["PACE BMS (Modbus RTU)", "pace", "modbus"],
   ["Victron SmartShunt / BMV", "vedirect", "monitor"], ["Growatt TL3-X / MAX / MIX / SPH / WIT", "modbus", "growatt"]];
 function brandPicker(index, kindChanged) {
   const cfg = S.cfg.ports[index], base = "ports." + index + ".";
@@ -894,7 +895,7 @@ function portCard(index) {
       isUsb ? null : brandPicker(index, kindChanged),
       isUsb ? usbSpeedRow(base, bauds, kind) : el("div", { class: "row" },
         field("equipment", base + "kind", { type: "select", rerender: true, after: kindChanged, groups: KIND_GROUPS.map(([title, ids]) => [t(title), ids.map(id => [id, t(kindOf(id)[1])])]) }),
-        field("baudRate", base + "baud", { type: "select", number: true, options: [[0, t("baudKind", kind[2])]].concat(bauds.map(b => [b, String(b)])) })),
+        field("baudRate", base + "baud", { type: "select", number: true, options: [[0, t("baudKind", cfg.kind === "seplos" && cfg.dialect === "v3" ? 19200 : kind[2])]].concat(bauds.map(b => [b, String(b)])) })),
       cfg.kind === "pylontech" ? el("p", { class: "hint" }, t("pylontechBaudHint")) : null,
       cfg.kind === "pylontech" && st.enabled ? el("div", { class: "actions" }, el("button", { class: "b forget-absent", disabled: !isAdmin(), onclick: e => forgetAbsent(index, e.currentTarget) }, t("forgetAbsentButton")), el("span", { class: "hint" }, t("forgetAbsentHint"))) : null,
       el("div", { class: "row" }, field("deviceName", base + "name", { max: 32, hint: t("deviceNameHintSolar") }),
@@ -905,9 +906,14 @@ function portCard(index) {
         cfg.kind === "voltronic" ? field("dialectLabel", base + "dialect", { type: "select", options: [["auto", t("dialectAuto")], ["pi30", t("dialectPi30")], ["pi00", t("dialectPi00")], ["pi17", "PI17 (InfiniSolar 5K, LV6K, WP, TWIN)"], ["pi18", t("dialectPi18")], ["pi34", "PI34 (MPPT)"], ["pi41", "PI41 (LV5048)"], ["revo", t("dialectRevo")]], hint: t("dialectHint") }) : null,
         cfg.kind === "modbus" ? field("dialectLabel", base + "dialect", { type: "select", options: [["auto", t("dialectAuto")], ["smg2", "Easun / ISolar SMG II"], ["srne-hybrid", "SRNE hybrid"], ["srne-mppt", "SRNE MPPT"], ["srne-mppt-table", t("dialectSrneTable")], ["growatt", "Growatt (TL3-X, MAX, MIX, SPH, WIT)"]], hint: t("modbusHint") }) : null,
         cfg.kind === "modbus" && cfg.dialect === "growatt" ? el("p", { class: "hint" }, t("growattHint")) : null,
-        cfg.kind === "seplos" ? el("p", { class: "hint" }, t("seplosHint")) : null,
-        cfg.kind === "pace" ? el("p", { class: "hint" }, t("paceHint")) : null,
-        cfg.kind === "seplos" || cfg.kind === "pace" ? field("addressesLabel", base + "addresses", { max: 48, placeholder: cfg.kind === "pace" ? "1" : "", hint: t("packAddressesHint") }) : null,
+        cfg.kind === "daly" ? field("dialectLabel", base + "dialect", { type: "select", rerender: true, options: [["auto", "UART / RS485 (A5)"], ["modbus", "Modbus RTU"]] }) : null,
+        cfg.kind === "jk" ? field("dialectLabel", base + "dialect", { type: "select", rerender: true, options: [["auto", "RS485 / UART (4E 57)"], ["modbus", "Modbus RTU"]] }) : null,
+        cfg.kind === "seplos" ? field("dialectLabel", base + "dialect", { type: "select", rerender: true, options: [["auto", "2.0 (9600)"], ["v3", "V3, Modbus RTU (19200)"]] }) : null,
+        cfg.kind === "pace" ? field("dialectLabel", base + "dialect", { type: "select", rerender: true, options: [["auto", "RS485 2.5"], ["modbus", "Modbus RTU"]] }) : null,
+        cfg.kind === "seplos" && cfg.dialect !== "v3" ? el("p", { class: "hint" }, t("seplosHint")) : null,
+        cfg.kind === "pace" && cfg.dialect !== "modbus" ? el("p", { class: "hint" }, t("paceHint")) : null,
+        cfg.dialect === "modbus" && (cfg.kind === "daly" || cfg.kind === "jk" || cfg.kind === "pace") || cfg.kind === "seplos" && cfg.dialect === "v3" ? el("p", { class: "hint" }, t("bmsModbusHint")) : null,
+        cfg.kind === "seplos" && cfg.dialect !== "v3" || cfg.kind === "pace" && cfg.dialect !== "modbus" ? field("addressesLabel", base + "addresses", { max: 48, placeholder: cfg.kind === "pace" ? "1" : "", hint: t("packAddressesHint") }) : null,
         cfg.kind === "pylontech" ? field("dialectLabel", base + "dialect", { type: "select", rerender: true, options: [["auto", t("dialectPyConsole")], ["rs485", t("dialectPyRs485")], ["rs485-system", t("dialectPySystem")]], hint: t("pyRs485Hint") }) : null,
         cfg.kind === "pylontech" && cfg.dialect === "rs485" ? field("addressesLabel", base + "addresses", { max: 48, placeholder: "2", hint: t("addressesHint") }) : null,
         cfg.kind === "pylontech" && cfg.dialect === "rs485" ? field("rs485ProfileLabel", base + "rs485_profile", { type: "select", options: [["pylontech", t("rs485Profile_pylontech")], ["dyness", t("rs485Profile_dyness")]], hint: t("rs485ProfileHint") }) : null,

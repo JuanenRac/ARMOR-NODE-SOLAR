@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The answers kept for the copy of an equipment take one block of memory** (above 4 KB, so it goes to the external memory of the board) instead of many small strings; the refused and cut answers of the Seplos and Growatt readers are covered by tests.
+- **PACE, DALY, JK and Seplos V3 batteries over Modbus RTU**, reading only (functions 03 and 04), from public documents: the variant `modbus` of the port kinds `pace`, `daly` and `jk`, and `v3` of `seplos`. No such battery has been connected.
 - **No workflow runs on a timer any more:** the scheduled triggers (and the notice sent to the central dashboard, where there was one) are removed, so GitHub Actions only works on the software of this repository when it changes or when a person starts it.
 
 ## [0.8.0.9] - The question to the server's store of firmware packages

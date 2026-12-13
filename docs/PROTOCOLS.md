@@ -41,6 +41,10 @@ by this node, except as the compatibility page says.
 | `seplos-rs485` | seplos | 9600 | 0x42 (telemetry), 0x44 (alarms), packs at addresses 0-15 | decoded; simulator only |
 | `pace-rs485` | pace | 9600 | 0x42, 0x44, 0xC1, 0xC2 | decoded; simulator only |
 | `pylontech-rs485-system` | pylontech, rs485-system | 9600 | 0x61, 0x62, 0x63 to the host address 0x12 | decoded; simulator only |
+| `pace-modbus` | pace, modbus | 9600 | function 03, registers 0..36, address 1 | decoded; simulator only |
+| `daly-modbus` | daly, modbus | 9600 | function 03, registers 0x00..0x3D, address 0xD2 | decoded; simulator only |
+| `jk-modbus` | jk, modbus | 115200 | function 03, from 0x1200 and 0x128A, address 1 | decoded; simulator only |
+| `seplos-v3` | seplos, v3 | 19200 | function 04, from 0x1000 and 0x1100, address 0 | decoded; simulator only |
 
 **MOSFETs, protections and sensors of JK, JBD and Daly.** The state of the charge and discharge MOSFETs (`charge_mos`, `discharge_mos`: 1 on, 0 off) comes from JK `0x8C`, the FET byte (20) of the JBD basic information and Daly `0x93`. The alarm word of JK (`0x8B`: LowCapacity, MosOverTemp, ChgOverVolt, DsgUnderVolt, BattOverTemp, ChgOverCurrent, DsgOverCurrent, CellDiff, BoxOverTemp, BattLowTemp, CellOverVolt, CellUnderVolt, 309A, 309B) and the protection word of JBD (CellOverVolt, CellUnderVolt, PackOverVolt, PackUnderVolt, ChgOverTemp, ChgUnderTemp, DsgOverTemp, DsgUnderTemp, ChgOverCurrent, DsgOverCurrent, ShortCircuit, FrontEndError, MosLocked) become flags of the module in the column `system`, one per bit set, bit 0 first. The sensors are labelled: JK `0x80` the power tubes (`mos`), `0x81` and `0x82` the box and the battery (T1, T2); JBD NTC1 to NTC8. The Daly failure word (`0x98`) is still one "Alarm".
 
@@ -48,7 +52,7 @@ A value the equipment does not give is left out of the message where the contrac
 charge controller, which has no AC side.
 
 **Not implemented, and why:** PI00 (frames without a checksum), PI16 and PI17 (three-phase families whose fields do not fit the message; they need captures), DALY over CAN (the node
-has no CAN transceiver), the JK Modbus map, the Bluetooth link to a JK BMS (its frames are decoded, see below; nothing opens the link yet), the hexadecimal mode of VE.Direct (configuration; the text mode gives the readings), EASun SMT III (only reverse-engineered notes without a documented checksum).
+has no CAN transceiver), the Bluetooth link to a JK BMS (its frames are decoded, see below; nothing opens the link yet), the hexadecimal mode of VE.Direct (configuration; the text mode gives the readings), EASun SMT III (only reverse-engineered notes without a documented checksum).
 
 **JK BMS over Bluetooth LE (decoder only).** `core/jk_ble.hpp` puts together and decodes the frames that a JK BMS of software version 11 or later sends on its Bluetooth service: 300 bytes, cut in pieces by the packet size, starting with `55 AA EB 90`, with the sum of the other bytes at the end. It tells the three kinds apart (settings, cell information, device information), drops the text and the acknowledgements the module sends on its own, discards a frame whose checksum is wrong and turns the cell information into the same battery reading as the other BMS (the cells, the voltage, the current with its sign, the temperatures, the state of charge, the capacities, the cycles, the health and the battery's own errors). It never builds a command and it does not read the passcodes or the serial number of the device information. The layout is written from the public description of the protocol by the esphome-jk-bms project (Apache-2.0) and its places were checked once against a capture published there; boards with an older software version have the same frames with other places and are not decoded. There is no port setting for it yet: the node would need the Bluetooth stack in the central role, which costs memory that the configuration mode already uses. Not tried on a battery.
 
@@ -234,6 +238,17 @@ All read only, and none tried on equipment: the frames of the tests are made fro
 - **What the owner writes**: a port's `maker` and `model` stand for a battery that does not say them; the maker is then marked `configured`.
 
 Both are verified with the simulator only: no such equipment has been connected.
+
+## PACE, DALY, JK and Seplos V3 over Modbus
+
+One battery per port, reading functions only (03 and 04): the driver cannot build any other, and a test holds it to that. Sources of the registers:
+
+- **PACE** (`pace`, variant `modbus`): "PACE BMS Modbus Protocol for RS485" V1.3 (2017-06-27), as kept in the Apache-2.0 project syssi/esphome-pace-bms.
+- **DALY** (`daly`, variant `modbus`): the maker's Modbus protocol sheet kept in the Apache-2.0 project syssi/esphome-daly-bms. Positive current is taken as charging, as that project does. Fault registers only raise the alarm state.
+- **JK** (`jk`, variant `modbus`): "Jikong BMS RS485 Modbus general protocol" V1.1. A register address is the block base plus the byte offset. The document does not state the sign of the current: positive is taken as charging. The BMS port must be set to this protocol.
+- **Seplos V3** (`seplos`, variant `v3`): the pack and cell blocks as in syssi/esphome-seplos-bms and rolandfiege69-svg/seplos-v3-ha-modbus (MIT); the maker's document was not available. Alarms are not read.
+
+No such battery has been connected: simulator only.
 
 ## A battery on CAN
 

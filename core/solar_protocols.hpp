@@ -8,6 +8,7 @@
 #include <string_view>
 
 #include "driver_bms.hpp"
+#include "driver_bms_modbus.hpp"
 #include "driver_growatt.hpp"
 #include "driver_modbus.hpp"
 #include "driver_pace.hpp"
@@ -28,7 +29,7 @@ struct Protocol {
   const char* message;   // which message its readings become: "inverter" or "battery"
 };
 
-constexpr std::array<Protocol, 25> kProtocols{{
+constexpr std::array<Protocol, 29> kProtocols{{
     {"pi30", "voltronic", "pi30", 2400, "inverter"},
     {"pi00", "voltronic", "pi00", 2400, "inverter"},
     {"pi17", "voltronic", "pi17", 2400, "inverter"},
@@ -54,6 +55,10 @@ constexpr std::array<Protocol, 25> kProtocols{{
     {"modbus-growatt", "modbus", "growatt", 9600, "inverter"},
     {"seplos-rs485", "seplos", "", 9600, "battery"},
     {"pace-rs485", "pace", "", 9600, "battery"},
+    {"pace-modbus", "pace", "modbus", 9600, "battery"},
+    {"daly-modbus", "daly", "modbus", 9600, "battery"},
+    {"jk-modbus", "jk", "modbus", 115200, "battery"},
+    {"seplos-v3", "seplos", "v3", 19200, "battery"},
 }};
 
 // The driver of a binary or stream protocol, or none (the Voltronic, Pylontech console and ANT-BMS ports are handled by the poller itself). Two variants are opt-in, used only
@@ -61,6 +66,10 @@ constexpr std::array<Protocol, 25> kProtocols{{
 inline std::unique_ptr<drivers::Driver> make_driver(config::Kind kind, std::string_view dialect) {
   if (kind == config::Kind::kPylontech && dialect == "rs485") return std::make_unique<drivers::PylontechRs485Driver>();
   if (kind == config::Kind::kPylontech && dialect == "rs485-system") return std::make_unique<drivers::PylontechSystemDriver>();
+  if (kind == config::Kind::kPace && dialect == "modbus") return std::make_unique<drivers::BmsModbusDriver>(drivers::BmsMap::kPace);
+  if (kind == config::Kind::kDaly && dialect == "modbus") return std::make_unique<drivers::BmsModbusDriver>(drivers::BmsMap::kDaly);
+  if (kind == config::Kind::kJk && dialect == "modbus") return std::make_unique<drivers::BmsModbusDriver>(drivers::BmsMap::kJk);
+  if (kind == config::Kind::kSeplos && dialect == "v3") return std::make_unique<drivers::BmsModbusDriver>(drivers::BmsMap::kSeplosV3);
   if (kind == config::Kind::kSeplos) return std::make_unique<drivers::SeplosDriver>();
   if (kind == config::Kind::kPace) return std::make_unique<drivers::PaceDriver>();
   if (kind == config::Kind::kModbus && dialect == "growatt") return std::make_unique<drivers::GrowattDriver>();

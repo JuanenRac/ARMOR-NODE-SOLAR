@@ -501,7 +501,8 @@ inline bool valid_dialect(Kind kind, const std::string& dialect) {
 
 inline int effective_baud(const PortConfig& port) {
   Kind kind;
-  return port.baud != 0 || !kind_from_text(port.kind, kind) ? port.baud : info_of(kind).default_baud;
+  if (port.baud != 0 || !kind_from_text(port.kind, kind)) return port.baud;
+  return kind == Kind::kSeplos && port.dialect == "v3" ? 19200 : info_of(kind).default_baud;   // Seplos V3 (Modbus) is faster than 2.0
 }
 inline int effective_poll_s(const PortConfig& port) {
   Kind kind;

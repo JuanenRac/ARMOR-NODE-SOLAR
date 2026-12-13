@@ -486,6 +486,78 @@
         "firmware": "",
         "answers": ""
       }
+    },
+    {
+      "id": "pace-modbus",
+      "kind": "battery",
+      "name": "PACE BMS over Modbus RTU",
+      "port": "RS485, 9600 baud 8N1, address 1",
+      "reads": "registers 0..36 (function 03)",
+      "level": "protocol",
+      "evidence": "the maker's public document; verified with the simulator only",
+      "tests": [
+        "tests/test_bms_modbus.cpp"
+      ],
+      "bench": {
+        "status": "pending",
+        "model": "",
+        "firmware": "",
+        "answers": ""
+      }
+    },
+    {
+      "id": "daly-modbus",
+      "kind": "battery",
+      "name": "DALY BMS over Modbus RTU",
+      "port": "RS485, 9600 baud 8N1, address 0xD2",
+      "reads": "registers 0x00..0x3D (function 03)",
+      "level": "protocol",
+      "evidence": "the maker's protocol sheet; verified with the simulator only",
+      "tests": [
+        "tests/test_bms_modbus.cpp"
+      ],
+      "bench": {
+        "status": "pending",
+        "model": "",
+        "firmware": "",
+        "answers": ""
+      }
+    },
+    {
+      "id": "jk-modbus",
+      "kind": "battery",
+      "name": "JK BMS over Modbus RTU",
+      "port": "RS485, 115200 baud 8N1, address 1",
+      "reads": "blocks from 0x1200 and 0x128A (function 03)",
+      "level": "protocol",
+      "evidence": "the maker's public document; verified with the simulator only",
+      "tests": [
+        "tests/test_bms_modbus.cpp"
+      ],
+      "bench": {
+        "status": "pending",
+        "model": "",
+        "firmware": "",
+        "answers": ""
+      }
+    },
+    {
+      "id": "seplos-v3",
+      "kind": "battery",
+      "name": "Seplos BMS V3 over Modbus RTU",
+      "port": "RS485, 19200 baud 8N1, address 0",
+      "reads": "blocks from 0x1000 and 0x1100 (function 04)",
+      "level": "protocol",
+      "evidence": "register maps published by open projects; verified with the simulator only",
+      "tests": [
+        "tests/test_bms_modbus.cpp"
+      ],
+      "bench": {
+        "status": "pending",
+        "model": "",
+        "firmware": "",
+        "answers": ""
+      }
     }
   ]
 }

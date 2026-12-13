@@ -47,3 +47,7 @@ reports, note which of the commands in the *Reads* column answered, and write th
 | JBD / Jiabaida BMS | UART, 9600 baud 8N1 | 0x03, 0x04 | Protocol | the example frames of the document | pending |
 | JK BMS | RS485 or UART, 115200 baud 8N1 | read all data | Protocol | frames built from the document | pending |
 | Seplos BMS, protocol 2.0 | RS485 or RS232, 9600 baud 8N1 | telemetry (0x42), address 0 | Protocol | an answer published by another open project; verified with the simulator only | pending |
+| PACE BMS over Modbus RTU | RS485, 9600 baud 8N1, address 1 | registers 0..36 (function 03) | Protocol | the maker's public document; verified with the simulator only | pending |
+| DALY BMS over Modbus RTU | RS485, 9600 baud 8N1, address 0xD2 | registers 0x00..0x3D (function 03) | Protocol | the maker's protocol sheet; verified with the simulator only | pending |
+| JK BMS over Modbus RTU | RS485, 115200 baud 8N1, address 1 | blocks from 0x1200 and 0x128A (function 03) | Protocol | the maker's public document; verified with the simulator only | pending |
+| Seplos BMS V3 over Modbus RTU | RS485, 19200 baud 8N1, address 0 | blocks from 0x1000 and 0x1100 (function 04) | Protocol | register maps published by open projects; verified with the simulator only | pending |

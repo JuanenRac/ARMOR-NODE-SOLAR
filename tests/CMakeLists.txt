@@ -41,6 +41,8 @@ add_executable(test_readonly test_readonly.cpp)
 add_executable(test_equipment_more test_equipment_more.cpp)
 # the locks that are on by default
 add_executable(test_sensitive_lock test_sensitive_lock.cpp)
+# the PACE, DALY, JK and Seplos V3 batteries over Modbus, and the guard that none of them can build a write
+add_executable(test_bms_modbus test_bms_modbus.cpp)
 # something on the USB socket that cannot be enumerated: which lines count, when they are hidden, the pause and its settings
 add_executable(test_usb_guard test_usb_guard.cpp)
 add_executable(test_status_led test_status_led.cpp)
@@ -95,6 +97,7 @@ add_test(NAME readonly COMMAND test_readonly)
 add_test(NAME equipment_more COMMAND test_equipment_more)
 add_test(NAME sensitive_lock COMMAND test_sensitive_lock)
 add_test(NAME battery_history COMMAND test_battery_history)
+add_test(NAME bms_modbus COMMAND test_bms_modbus)
 add_test(NAME usb_guard COMMAND test_usb_guard)
 add_test(NAME status_led COMMAND test_status_led)
 add_test(NAME restart_hold COMMAND test_restart_hold)
