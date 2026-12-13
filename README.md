@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 or later">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Language">
   <img src="https://img.shields.io/badge/Devices-Voltronic%20%C2%B7%20Pylontech-ffb020.svg" alt="Devices">
-  <img src="https://img.shields.io/badge/Tests-58%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-62%20host%20programs-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.8.0.9-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturity">
 </p>
 
 ---
 
-**Honesty check - what runs today:** The firmware builds in the ESP-IDF 5.5.5 container, its core (the settings, the exchange with each kind of equipment, the arithmetic of the emulated UART, the Bluetooth channel, the release and signature checks: 33,000+ checks in 58 test programs) is tested on a computer with stand-in equipment, the messages it makes are accepted by ARMOR-COMMON and the panel was exercised in a browser against a stand-in node. **On a real board it has been tried only for this: reading Pylontech batteries through its ports, Wi-Fi, MQTT and the web panel.** No inverter has been connected and nothing has been written to a battery; everything else, the inverter formats among it, is not confirmed on hardware. The ANT-BMS frames in its tests were captured by other people on their own units: this project has not read one itself.
+**Honesty check - what runs today:** The firmware builds in the ESP-IDF 5.5.5 container, its core (the settings, the exchange with each kind of equipment, the arithmetic of the emulated UART, the Bluetooth channel, the release and signature checks: 33,000+ checks in 62 test programs) is tested on a computer with stand-in equipment, the messages it makes are accepted by ARMOR-COMMON and the panel was exercised in a browser against a stand-in node. **On a real board it has been tried only for this: reading Pylontech batteries through its ports, Wi-Fi, MQTT and the web panel.** No inverter has been connected and nothing has been written to a battery; everything else, the inverter formats among it, is not confirmed on hardware. The ANT-BMS frames in its tests were captured by other people on their own units: this project has not read one itself.
 
 ---
 
@@ -40,7 +40,7 @@
 | Maturity | Functional |
 | Role | Solar field node for ESP32-S3: inverters and batteries (family: Field Nodes, parent: ARMOR-COMMON) |
 | Stack | C++17, ESP-IDF 5.5.5, ESP32-S3 |
-| Tests | 58 host programs and 15 Python checks (`ctest`) |
+| Tests | 62 host programs and 15 Python checks (`ctest`) |
 | Equipment | Voltronic / MPP Solar inverters, Pylontech batteries, ANT-BMS; 10 serial ports |
 | Runs on | ESP32-S3-WROOM-1 N16R8 or Waveshare ESP32-S3-ETH; host tests on any computer |
 | On real hardware | Reading Pylontech batteries through its ports, Wi-Fi, MQTT and the web panel. Inverters and writes to batteries: not tried |
@@ -57,7 +57,7 @@ Each line is one part of this repository and the light says how far it is today.
 | Area | State | What it means here |
 |---|---|---|
 | Software | 🟢 | The firmware builds in the ESP-IDF 5.5.5 container for both boards (Wi-Fi and Ethernet). |
-| Tests | 🟢 | 33,000+ checks in 58 host programs pass (`ctest`): the settings, the exchange with each kind of equipment, the emulated UART, the Bluetooth channel and the release checks. |
+| Tests | 🟢 | 33,000+ checks in 62 host programs pass (`ctest`): the settings, the exchange with each kind of equipment, the emulated UART, the Bluetooth channel and the release checks. |
 | Protocols and data | 🟡 | The Voltronic, Pylontech and ANT-BMS frames, checksums and readings are checked against the documented frames and recorded samples; Pylontech batteries have been read on a board, a real inverter has not. |
 | Interface | 🟡 | The web panel has been used on a board, and is also exercised in a browser against a mock of the node. |
 | Hardware | 🟡 | Tried on a board: reading Pylontech batteries through its ports, Wi-Fi, MQTT and the web panel. Inverters and writes to batteries have not been tried. |
@@ -75,6 +75,7 @@ Each line is one part of this repository and the light says how far it is today.
 * **Readings page of the panel:** the whole system added up, a section for each port and a card for each battery with its 15 or 16 cells as bars coloured by voltage, state of charge, current, temperatures, health and a soft blink on an alarm. The readings are asked for one port at a time, and the data of the ports is kept in the external memory, so that four stacks of batteries leave the internal memory free (checked on the host only).
 * **Voltronic / MPP Solar inverters** (Axpert, PIP, InfiniSolar and clones), RS232 at 2400 baud: the frames and their CRC, and the readings `QPIGS` (grid, output, battery, PV, status bits), `QMOD` (mode), `QPIWS` (warnings and faults by name) and `QPIRI` (ratings). Only reading commands can be built: a setting changes how the house is fed. Three dialects, chosen on the port or found by it (*auto*): PI30, REVO (another `QPIGS`, checksum replies) and PI18 (`^P005GS`: InfiniSolar V, LV5048, SunGoldPower), read only.
 * **Other protocols, one catalogue:** Modbus inverters and chargers (EASun SMG II, SRNE), DALY, JBD and JK battery boards, Victron VE.Direct and the PI41 and PI34 variants of the Voltronic family, each a port type of its own ([protocols](docs/PROTOCOLS.md)). Written from the public documents and tried on a computer only. An inverter that never answers its mode or warnings is still read, and the raw view of a port shows what was sent and the last error. A Modbus port can also read a charge controller from a register table ("SRNE MPPT (register table)", off by default; not tried on a controller).
+* **Batteries over Modbus RTU, Seplos and Growatt:** PACE, DALY, JK and Seplos V3 batteries (functions 03 and 04 only, registers from public documents), Seplos 2.0 telemetry and Growatt inverters (input registers). The node only reads them; none of this equipment has been connected (simulator only).
 * **Probe a silent port:** a diagnosis launched from the panel that sweeps speeds, formats and polarities with reading questions only (never an order that writes), keeps every byte sent and received, and tells an echo from an answer and from silence. Not tried on a board.
 * **An unreadable port says why:** the *Ports* page tells whether only zeros arrive, the node's own question comes back, the bytes are unreadable (speed, level or polarity), another equipment writes readable text or a frame is never whole, with the speed, pins, polarity, byte count and last bytes; the console of a slave Pylontech battery is said so, and a module that does not answer its data sheet is marked on the *Readings* page. Tested on a computer; not tried on a board.
 * **A web request that does not end is said:** after 20 seconds on the same request the log names it, with the internal memory at that moment, and the health report takes it to the server although the panel does not answer; a request of 5 seconds or more is a warning. Tested on a computer; not tried on a board.
@@ -178,7 +179,7 @@ No frame has been read from a real inverter (Pylontech batteries have been read 
 |---|---|
 | Read on real equipment by this project | `pylontech-console` |
 | Decodes a capture of real equipment published by somebody else; this project has not connected it | `pylontech-rs485`, `ant-bms`, `seplos-rs485` |
-| Written from public documents, tried only with test frames | `pi30`, `pi00`, `pi17`, `pi30-revo`, `pi18`, `pi41`, `pi34`, `modbus-smg2`, `modbus-srne-hybrid`, `modbus-srne-mppt`, `modbus-srne-mppt-table`, `vedirect-mppt`, `vedirect-inverter`, `vedirect-monitor`, `vedirect-monitor-hex`, `pylontech-rs485-system`, `daly-uart`, `jbd`, `jk-rs485`, `modbus-growatt`, `pace-rs485` |
+| Written from public documents, tried only with test frames | `pi30`, `pi00`, `pi17`, `pi30-revo`, `pi18`, `pi41`, `pi34`, `modbus-smg2`, `modbus-srne-hybrid`, `modbus-srne-mppt`, `modbus-srne-mppt-table`, `vedirect-mppt`, `vedirect-inverter`, `vedirect-monitor`, `vedirect-monitor-hex`, `pylontech-rs485-system`, `daly-uart`, `jbd`, `jk-rs485`, `modbus-growatt`, `pace-rs485` , `pace-modbus`, `daly-modbus`, `jk-modbus`, `seplos-v3` |
 
 ## ⚙️ Configuration
 
@@ -214,7 +215,7 @@ cmake -S tests -B build/host && cmake --build build/host && ctest --test-dir bui
 python -I tools/armor_ci_validate.py
 ```
 
-58 host test programs and 15 Python checks run under `ctest`, built with `-Werror`.
+62 host test programs and 15 Python checks run under `ctest`, built with `-Werror`.
 
 Python checks: the panel texts in eight languages, the tasks, the save paths, the Bluetooth session under its lock and the routes the panel calls (and, in some nodes, the HTTP codes or the glyphs of the fonts)
 

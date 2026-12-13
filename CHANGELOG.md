@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- The README files were regenerated: the figures and the descriptions follow the code.
 - **Battery service sessions (off by default):** with `security.remote_service` on, the server can open, follow and close a session on a battery port (`armor/solar/NODE/service/command`, answered on `.../service/result`, the state on `.../service/session`). While it is open no module of that group is counted out as absent, the node raises no alert for it, no battery order is carried out on it and its port settings stay. Sessions are kept across a restart; nothing is written to any battery. Figures in the new `service` settings; see [docs/SOLAR_MESSAGES.md](docs/SOLAR_MESSAGES.md). Tried on a computer with a simulated group only.
 - **The answers kept for the copy of an equipment take one block of memory** (above 4 KB, so it goes to the external memory of the board) instead of many small strings; the refused and cut answers of the Seplos and Growatt readers are covered by tests.
 - **PACE, DALY, JK and Seplos V3 batteries over Modbus RTU**, reading only (functions 03 and 04), from public documents: the variant `modbus` of the port kinds `pace`, `daly` and `jk`, and `v3` of `seplos`. No such battery has been connected.

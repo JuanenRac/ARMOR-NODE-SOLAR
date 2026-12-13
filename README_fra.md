@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 ou ultérieure">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Langage">
   <img src="https://img.shields.io/badge/Devices-Voltronic%20%C2%B7%20Pylontech-ffb020.svg" alt="Devices">
-  <img src="https://img.shields.io/badge/Tests-58%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-62%20host%20programs-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.8.0.9-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturité">
 </p>
 
 ---
 
-**Vérification d'honnêteté - ce qui fonctionne aujourd'hui :** Le firmware se compile dans le conteneur ESP-IDF 5.5.5, son cœur (les réglages, l'échange avec chaque type d'équipement, l'arithmétique de l'UART émulée, le canal Bluetooth, les contrôles de version et de signature : 33 000+ vérifications dans 58 programmes de test) est testé sur un ordinateur avec des équipements factices, les messages qu'il produit sont acceptés par ARMOR-COMMON et le panneau a été exercé dans un navigateur contre un nœud factice. **Sur une vraie carte, seul ceci a été essayé : la lecture de batteries Pylontech par ses ports, le Wi-Fi, MQTT et le panneau web.** Aucun onduleur n'a été connecté et rien n'a été écrit sur une batterie ; tout le reste, dont les formats des onduleurs, n'est pas confirmé sur matériel. Les trames ANT-BMS de ses tests ont été capturées par d'autres personnes sur leurs propres unités : ce projet n'en a lu aucune lui-même.
+**Vérification d'honnêteté - ce qui fonctionne aujourd'hui :** Le firmware se compile dans le conteneur ESP-IDF 5.5.5, son cœur (les réglages, l'échange avec chaque type d'équipement, l'arithmétique de l'UART émulée, le canal Bluetooth, les contrôles de version et de signature : 33 000+ vérifications dans 62 programmes de test) est testé sur un ordinateur avec des équipements factices, les messages qu'il produit sont acceptés par ARMOR-COMMON et le panneau a été exercé dans un navigateur contre un nœud factice. **Sur une vraie carte, seul ceci a été essayé : la lecture de batteries Pylontech par ses ports, le Wi-Fi, MQTT et le panneau web.** Aucun onduleur n'a été connecté et rien n'a été écrit sur une batterie ; tout le reste, dont les formats des onduleurs, n'est pas confirmé sur matériel. Les trames ANT-BMS de ses tests ont été capturées par d'autres personnes sur leurs propres unités : ce projet n'en a lu aucune lui-même.
 
 ---
 
@@ -40,7 +40,7 @@
 | Maturité | Fonctionnel |
 | Rôle | Nœud de terrain solaire pour ESP32-S3 : onduleurs et batteries (famille : Field Nodes, parent : ARMOR-COMMON) |
 | Technologie | C++17, ESP-IDF 5.5.5, ESP32-S3 |
-| Tests | 58 programmes hôte et 15 contrôles Python (`ctest`) |
+| Tests | 62 programmes hôte et 15 contrôles Python (`ctest`) |
 | Équipements | Onduleurs Voltronic / MPP Solar, batteries Pylontech, ANT-BMS ; 10 ports série |
 | Fonctionne sur | ESP32-S3-WROOM-1 N16R8 ou Waveshare ESP32-S3-ETH ; tests sur hôte sur n'importe quel ordinateur |
 | Sur matériel réel | Lecture de batteries Pylontech par ses ports, Wi-Fi, MQTT et panneau web. Onduleurs et écritures sur les batteries : non essayés |
@@ -57,7 +57,7 @@ Chaque ligne est une partie de ce dépôt et le feu dit où elle en est aujourd'
 | Domaine | État | Ce que cela veut dire ici |
 |---|---|---|
 | Logiciel | 🟢 | Le firmware compile dans le conteneur ESP-IDF 5.5.5 pour les deux cartes (Wi-Fi et Ethernet). |
-| Tests | 🟢 | 33 000+ vérifications dans 58 programmes d'hôte réussissent (`ctest`) : les réglages, l'échange avec chaque type d'équipement, l'UART émulée, le canal Bluetooth et les contrôles de version. |
+| Tests | 🟢 | 33 000+ vérifications dans 62 programmes d'hôte réussissent (`ctest`) : les réglages, l'échange avec chaque type d'équipement, l'UART émulée, le canal Bluetooth et les contrôles de version. |
 | Protocoles et données | 🟡 | Les trames, sommes de contrôle et lectures de Voltronic, Pylontech et ANT-BMS sont vérifiées par rapport aux trames documentées et à des échantillons enregistrés ; des batteries Pylontech ont été lues sur une carte, pas encore un vrai onduleur. |
 | Interface | 🟡 | Le panneau web a été utilisé sur une carte, et il est aussi exercé dans un navigateur contre une simulation du nœud. |
 | Matériel | 🟡 | Essayé sur une carte : la lecture de batteries Pylontech par ses ports, le Wi-Fi, MQTT et le panneau web. Les onduleurs et les écritures sur les batteries n'ont pas été essayés. |
@@ -75,6 +75,7 @@ Chaque ligne est une partie de ce dépôt et le feu dit où elle en est aujourd'
 * **Page des mesures du panneau :** l'ensemble du système additionné, une section par port et une carte par batterie avec ses 15 ou 16 cellules en barres colorées selon la tension, état de charge, courant, températures, santé et un clignotement doux en cas d'alarme. Les relevés sont demandés port par port et les données des ports sont gardées dans la mémoire externe, pour que quatre piles de batteries laissent la mémoire interne libre (vérifié sur l'hôte seulement).
 * **Onduleurs Voltronic / MPP Solar** (Axpert, PIP, InfiniSolar et clones), RS232 à 2400 bauds : les trames et leur CRC, et les relevés `QPIGS` (réseau, sortie, batterie, PV, bits d'état), `QMOD` (mode), `QPIWS` (avertissements et pannes par nom) et `QPIRI` (valeurs nominales). Seules les commandes de lecture peuvent être construites : un réglage change la façon dont la maison est alimentée. Trois dialectes, choisis sur le port ou trouvés par lui (*auto*) : PI30, REVO (un autre `QPIGS`, réponses avec somme de contrôle) et PI18 (`^P005GS` : InfiniSolar V, LV5048, SunGoldPower), en lecture seule.
 * **Autres protocoles, un seul catalogue :** onduleurs et chargeurs Modbus (EASun SMG II, SRNE), cartes de batterie DALY, JBD et JK, Victron VE.Direct et les variantes PI41 et PI34 de la famille Voltronic, chacun avec son type de port ([protocoles](docs/PROTOCOLS.md)). Écrits d'après les documents publics et essayés seulement sur un ordinateur. Un onduleur qui ne répond jamais au mode ou aux avertissements est tout de même lu, et la vue brute d'un port montre ce qui a été envoyé et la dernière erreur. Un port Modbus peut aussi lire un régulateur de charge à partir d'une table de registres (« SRNE MPPT (register table) », désactivé par défaut ; non essayé sur un régulateur).
+* **Batteries en Modbus RTU, Seplos et Growatt :** batteries PACE, DALY, JK et Seplos V3 (fonctions 03 et 04 uniquement, registres issus de documents publics), télémétrie Seplos 2.0 et onduleurs Growatt (registres d'entrée). Le nœud ne fait que les lire ; aucun de ces équipements n'a été branché (simulateur uniquement).
 * **Sonder un port muet :** un diagnostic lancé depuis le panneau, qui parcourt vitesses, formats et polarités avec des questions de lecture seulement (jamais d'ordre d'écriture), garde chaque octet envoyé et reçu et distingue un écho d'une réponse et du silence. Pas essayé sur une carte.
 * **Un port illisible dit pourquoi :** la page *Ports* indique si seuls des zéros arrivent, si la question du nœud revient, si les octets sont illisibles (vitesse, niveau ou polarité), si un autre équipement écrit un texte lisible ou si aucune trame n'est jamais complète, avec la vitesse, les broches, la polarité, le nombre d'octets et les derniers ; la console d'une batterie Pylontech esclave est signalée comme telle, et un module qui ne répond pas à sa fiche est marqué sur la page *Lectures*. Testé sur ordinateur ; pas sur une carte.
 * **Une requête web qui ne se termine pas est signalée :** après 20 secondes sur la même requête, le journal la nomme, avec la mémoire interne à ce moment, et le rapport d'état la porte au serveur même si le panneau ne répond pas ; une requête de 5 secondes ou plus est un avertissement. Testé sur ordinateur, pas sur une carte.
@@ -178,7 +179,7 @@ Aucune trame n'a été lue d'un vrai onduleur (des batteries Pylontech ont été
 |---|---|
 | Lu sur un appareil réel par ce projet | `pylontech-console` |
 | Décode une capture d'un appareil réel publiée par quelqu'un d'autre ; ce projet ne l'a pas branché | `pylontech-rs485`, `ant-bms`, `seplos-rs485` |
-| Écrit d'après des documents publics, essayé seulement avec des trames de test | `pi30`, `pi00`, `pi17`, `pi30-revo`, `pi18`, `pi41`, `pi34`, `modbus-smg2`, `modbus-srne-hybrid`, `modbus-srne-mppt`, `modbus-srne-mppt-table`, `vedirect-mppt`, `vedirect-inverter`, `vedirect-monitor`, `vedirect-monitor-hex`, `pylontech-rs485-system`, `daly-uart`, `jbd`, `jk-rs485`, `modbus-growatt`, `pace-rs485` |
+| Écrit d'après des documents publics, essayé seulement avec des trames de test | `pi30`, `pi00`, `pi17`, `pi30-revo`, `pi18`, `pi41`, `pi34`, `modbus-smg2`, `modbus-srne-hybrid`, `modbus-srne-mppt`, `modbus-srne-mppt-table`, `vedirect-mppt`, `vedirect-inverter`, `vedirect-monitor`, `vedirect-monitor-hex`, `pylontech-rs485-system`, `daly-uart`, `jbd`, `jk-rs485`, `modbus-growatt`, `pace-rs485` , `pace-modbus`, `daly-modbus`, `jk-modbus`, `seplos-v3` |
 
 ## ⚙️ Configuration
 
@@ -214,7 +215,7 @@ cmake -S tests -B build/host && cmake --build build/host && ctest --test-dir bui
 python -I tools/armor_ci_validate.py
 ```
 
-58 programmes de test sur hôte et 15 contrôles Python tournent sous `ctest`, compilés avec `-Werror`.
+62 programmes de test sur hôte et 15 contrôles Python tournent sous `ctest`, compilés avec `-Werror`.
 
 Contrôles Python : les textes du panneau en huit langues, les tâches, les chemins de sauvegarde, la session Bluetooth sous son verrou et les routes appelées par le panneau (et, dans certains nœuds, les codes HTTP ou les glyphes des polices)
 
