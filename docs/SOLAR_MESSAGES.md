@@ -100,3 +100,24 @@ Nothing of this has run on a board: the host tests (`tests/test_system.cpp`) dri
 ## The serial number and the chip of a battery module
 
 They come from one answer of the console's `info` and are kept together. `chip` is `older` or `newer` only when the model, the `Board` line and the 8th and 9th characters of the serial number agree (US2000C, US3000C and UP5000: `E2` or `C3` with Board `NF4.E2` is newer; US5000: `C5` with Board `NF4.E3`); a serial number that cannot be read, a Board that does not agree with it or a model with no rule give `unknown`. The field is absent while `info` has not been read. The serial number is private data: the message is not retained, the broker asks every client for its account, and the node's panel and the server show it only to signed-in users. A module that is reported absent loses what it had said; a module swapped between two readings of the table keeps the old plate until `info` is asked again (half an hour at most).
+
+## Battery service sessions
+
+Off unless `security.remote_service` is on in the node's settings (panel: Security). While somebody works on a battery group, the server tells the node, and the node keeps that group quiet: a module that does not answer is not counted out as absent, the node raises no alert of its own for that port, no battery order is carried out on it (`busy`) and its port settings are not changed (`busy`). The mode never writes anything to a battery.
+
+| Topic | Direction | What it is |
+|---|---|---|
+| `armor/solar/NODE/service/command` | server to node | `start`, `step`, `answer`, `extend`, `close`, `cancel`. Signed like the other orders when the node asks for it. |
+| `armor/solar/NODE/service/result` | node to server | Accepted or refused, with the reason. An order repeated by the network gets the same answer. |
+| `armor/solar/NODE/service/session` | node to server | The state of a session: at every change, every 60 s while open and once when it ends. |
+
+The shapes are in ARMOR-COMMON (`schemas/solar_service_*.schema.json`, `contracts/service_phases.json`). Sessions are kept in flash, so a restart does not end them. A session closes by itself when the group reports again and every battery is the expected one; a `close` order before that is refused with `not_ready`. The figures are in the settings file:
+
+| Setting | Default | What it is |
+|---|---|---|
+| `service.max_voltage_delta_mv` | 500 | A battery that comes back with more difference than this to its group is told (it only warns). |
+| `service.cable_check_after_s` | 120 | The group is given this long to answer again before the cable is asked about. |
+| `service.default_minutes` | 60 | The time of a session whose order names none. |
+| `service.max_minutes` | 10080 | A session this old is a long one. |
+
+The panel of the node does not open sessions by itself; they are opened from the server or from a screen. Tried on a computer with a simulated group only.

@@ -314,6 +314,18 @@ class Poller {
     chemistry_ = {chemistry, nominal_v, limits.low_alarm_mv, limits.low_warn_mv, limits.high_warn_mv, limits.high_alarm_mv};
   }
   void set_absent_after(int minutes) { absence_.set_after_minutes(minutes); }
+  // While its group is in a service session no module is counted out for not answering; when it ends every module starts afresh.
+  void hold_absence(bool on) {
+    if (on == held_) return;
+    held_ = on;
+    if (on) {
+      held_minutes_ = absence_.after_minutes();
+      absence_.set_after_minutes(0);
+    } else {
+      absence_.reset();
+      absence_.set_after_minutes(held_minutes_);
+    }
+  }
   // An inverter: the grid power (in watts, either way) within which the message tells the grid as idle rather than taking or feeding (grid_direction). Held to 0 to 1000.
   void set_grid_idle_w(int watts) { grid_idle_w_ = watts < 0 ? 0 : watts > 1000 ? 1000 : watts; }
   // The node port (1 to 10) whose Pylontech console these modules answer on: each module of the message says it (console_port), so a screen can order one without asking. 0: not
@@ -1250,6 +1262,8 @@ class Poller {
   std::uint64_t poll_ms_;
   int max_modules_;
   ModuleAbsence absence_;   // which modules of a console stack stopped answering (core/module_absence.hpp)
+  bool held_ = false;
+  int held_minutes_ = 0;
   int highest_seen_ = 0;   // the highest place a battery has been in since the port started: one that goes away is still told as not there
   int cells_per_cycle_ = 0;
   int bat_cursor_ = 1;                // the module whose cells come next in the rotation

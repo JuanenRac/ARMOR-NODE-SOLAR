@@ -38,6 +38,7 @@ extern "C" {
 #include "status_led_hw.hpp"
 #include "psram_mem.hpp"
 #include "psram_new.hpp"
+#include "service_mode.hpp"
 #include "uart_ports.hpp"
 #include "usb_port.hpp"
 
@@ -108,9 +109,38 @@ std::atomic<int> g_can_led{0};   // the port LED of the battery on CAN (1 to 10)
 
 void summary_note(const solar::Poller& poller, std::size_t port, std::uint64_t now_ms) {
   if (!g_summary_wanted.load()) return;
+  const bool in_service = !poller.is_inverter() && service_mode::blocked(poller.device());
   std::lock_guard<std::mutex> guard(g_summary_lock);
-  if (poller.is_inverter()) g_summary.note_inverter(port, poller.device(), poller.pv_power_w(), poller.out_power_w(), now_ms);
+  if (in_service) g_summary.forget(port);   // its alerts wait until the work is over
+  else if (poller.is_inverter()) g_summary.note_inverter(port, poller.device(), poller.pv_power_w(), poller.out_power_w(), now_ms);
   else if (poller.kind() != config::Kind::kRaw) g_summary.note_battery(port, poller.device(), poller.modules(), now_ms);
+}
+
+// What the service mode needs to know of a battery port, about once a second (also while it hears nothing), and what the port does about a session of its group.
+void service_note(solar::Poller& poller, std::size_t port, std::uint64_t now_ms) {
+  if (poller.is_inverter() || poller.kind() == config::Kind::kRaw || port >= config::kSlotCount) return;
+  static std::array<std::atomic<std::uint64_t>, config::kSlotCount> next{};
+  if (now_ms < next[port].load()) return;
+  next[port].store(now_ms + 1000);
+  solar::service::GroupView view;
+  const std::vector<solar::pylontech::Module>& modules = poller.modules();
+  view.known = !modules.empty();
+  view.stale = poller.state(now_ms) != "reporting";
+  double current = 0;
+  bool have_current = false;
+  for (const solar::pylontech::Module& m : modules) {
+    if (!m.present || m.absent || m.number < 1 || m.number > solar::service::kMaxModules) continue;
+    view.seen.push_back(solar::service::Seen{m.number, m.plate.serial, m.has_voltage ? static_cast<int>(m.voltage_v * 1000.0 + 0.5) : -1});
+    if (m.has_current) { current += m.current_a; have_current = true; }
+  }
+  if (have_current) view.current_a = current;
+  service_mode::observe(poller.device(), view);
+  const bool held = service_mode::blocked(poller.device());
+  poller.hold_absence(held);
+  if (held && g_summary_wanted.load()) {
+    std::lock_guard<std::mutex> guard(g_summary_lock);
+    g_summary.forget(port);
+  }
 }
 
 void summary_tick(std::uint64_t now_ms) {
@@ -630,6 +660,7 @@ void port_task(void* argument) {
     const std::uint64_t after = uptime_ms();
     if (ready || after - last_fill_ms >= 1000) {
       last_fill_ms = after;
+      service_note(poller, slot.index, after);
       fill(slot, poller, port->overruns(), port->framing_errors(), ready ? std::move(payload) : std::string());
       if (usb) {
         const std::string id = usbhost::device_id();
@@ -803,6 +834,7 @@ void group_task(void* argument) {
     summary_tick(uptime_ms());
     if (!turn.active) continue;
     Slot& slot = g_slots[turn.port];
+    service_note(*group->members()[turn.member].poller, turn.port, uptime_ms());
     const solar::Poller& poller = *group->members()[turn.member].poller;
     const std::uint64_t after = uptime_ms();
     if (turn.reading || turn.ended || after - last_fill[turn.member] >= 1000) {
@@ -1030,6 +1062,7 @@ std::string start_battery_job(std::size_t index, std::shared_ptr<BatteryJob> job
   if (index >= config::kSlotCount) return "no_port";
   if (!job) return "no_port";
   Slot& slot = g_slots[index];
+  if (service_mode::blocked(slot.config.name)) return "busy";   // the batteries of a group in a service session are not written to
   std::lock_guard<std::mutex> guard(slot.lock);
   if (!slot.status.enabled || slot.status.kind != "pylontech" || slot.status.rs485_frames) return "not_pylontech";
   if (slot.battery_running || slot.battery_job || g_probe_port.load() == static_cast<int>(index)) return "busy";

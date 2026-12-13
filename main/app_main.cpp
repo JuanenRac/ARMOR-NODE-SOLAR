@@ -28,6 +28,7 @@ extern "C" {
 }
 #include "core/command_sig.hpp"
 #include "port_settings.hpp"
+#include "service_mode.hpp"
 #include "core/image_board.hpp"
 #include "core/netplan.hpp"
 #include "log_buffer.hpp"
@@ -207,6 +208,7 @@ extern "C" void app_main() {
   armor::webrecovery::start(panel_ok && !setup && settings.web_recovery, settings.web_recovery_after_s);
   if (!setup) armor::maintenance::start(settings);   // subscribes before the broker link starts
   if (!setup) armor::batteryhistory::start(settings);   // the history a battery keeps itself, only when the server asks (subscribes before the broker link starts)
+  if (!setup) armor::service_mode::start(settings);    // the battery service mode (off by default); before the ports and the broker link start
   if (!setup) armor::port_settings::start(settings);   // the settings of a battery port the server may change (off by default); subscribes before the broker link starts
   armor::mqtt_link::start(settings);
   // The health report every node says about itself (uptime, why it restarted, memory, link, broker reconnects, the last error): armor/health/<node>, see ARMOR-COMMON node_health.schema.json.

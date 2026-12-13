@@ -19,6 +19,7 @@ int main() {
   portsettings::Order o;
   const std::string lto = ",\"chemistry\":\"lto\",\"nominal_v\":24";
   assert(!s.remote_port_settings);
+  assert(!s.remote_service);
   assert(std::string(portsettings::apply(order(lto), s, false, o)) == "disabled" && s.ports[0].chemistry == "lfp");
   s.remote_port_settings = true;
   assert(std::string(portsettings::apply(order(lto), s, true, o)) == "busy");

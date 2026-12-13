@@ -17,6 +17,7 @@ extern "C" {
 #include "github_update.hpp"
 #include "mqtt_link.hpp"
 #include "node_store.hpp"
+#include "service_mode.hpp"
 
 namespace armor::port_settings {
 namespace {
@@ -35,6 +36,8 @@ void work(void*) {
       portsettings::Order order;
       const char* refusal = portsettings::apply(g_order, *s, maintenance::busy() || github_update::writing(), order);
       if (refusal != nullptr) {
+        // the port of a group in a service session is left as it is
+        if (std::string_view(refusal) == "none" && service_mode::blocked(order.device)) refusal = "busy";
         if (std::string_view(refusal) == "none" && !store::save_settings(*s)) refusal = "storage";
         const unsigned long long stamp = mqtt_link::clock_is_set() ? mqtt_link::wall_clock_ms() : static_cast<unsigned long long>(esp_timer_get_time()) / 1000ULL;
         mqtt_link::publish("armor/solar/" + g_node + "/settings/result", portsettings::result_json(g_node, stamp, order, refusal));

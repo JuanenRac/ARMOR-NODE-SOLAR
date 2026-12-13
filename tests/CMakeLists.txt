@@ -43,6 +43,9 @@ add_executable(test_equipment_more test_equipment_more.cpp)
 add_executable(test_sensitive_lock test_sensitive_lock.cpp)
 # the PACE, DALY, JK and Seplos V3 batteries over Modbus, and the guard that none of them can build a write
 add_executable(test_bms_modbus test_bms_modbus.cpp)
+# the battery service mode: the machine against ARMOR-COMMON's table of phases, and the messages of the contract
+add_executable(test_service_session test_service_session.cpp)
+add_executable(test_service_node test_service_node.cpp)
 # something on the USB socket that cannot be enumerated: which lines count, when they are hidden, the pause and its settings
 add_executable(test_usb_guard test_usb_guard.cpp)
 add_executable(test_status_led test_status_led.cpp)
@@ -197,3 +200,8 @@ find_program(NODE_PROGRAM node)
 if(NODE_PROGRAM)
   add_test(NAME login_panel COMMAND ${NODE_PROGRAM} ${CMAKE_CURRENT_SOURCE_DIR}/check_login_panel.mjs)
 endif()
+foreach(name test_service_session test_service_node)
+  target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core)
+  target_compile_definitions(${name} PRIVATE SOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+  add_test(NAME ${name} COMMAND ${name})
+endforeach()

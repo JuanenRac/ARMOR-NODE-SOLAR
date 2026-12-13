@@ -421,6 +421,7 @@ function setupPage() {
       field("otaRequireMark", "security.ota_require_board_mark", { type: "checkbox" }), note(t("otaBoardNote"), "info"),
       field("otaRequireSig", "security.ota_require_sig", { type: "checkbox" }), note(t("otaSigNote"), "info"),
       field("remotePortSettings", "security.remote_port_settings", { type: "checkbox" }),
+      field("remoteService", "security.remote_service", { type: "checkbox" }),
       field("controlRequireSig", "security.control_require_sig", { type: "checkbox" }), field("commandKey", "battery.command_key", { type: "password" }), field("batteryRequireSig", "battery.require_sig", { type: "checkbox" })),
     isAdmin() ? card(t("batteryTitle"), field("batteryWrite", "battery.write_enabled", { type: "checkbox" }),
       field("batteryPassword", "battery.service_password", { type: "password", hint: t("batteryPasswordHint") }),

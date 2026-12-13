@@ -359,6 +359,14 @@ struct StatusLed {
   int brightness = 10;
 };
 
+// The figures of the battery service mode (core/service_session.hpp).
+struct ServiceSettings {
+  int max_voltage_delta_mv = 500;   // a battery that comes back with more difference than this to its group is told (it only warns)
+  int cable_check_after_s = 120;    // the group is given this long to answer again before the cable is asked about
+  int default_minutes = 60;         // the time of a session whose order names none
+  int max_minutes = 10080;          // a session this old is a long one
+};
+
 struct Settings {
   // The question to the server's store of firmware packages ("firmware_store": the switch, off by default, the address of the server and the node's token; see core/store_check.hpp).
   store_check::Setup firmware_store;
@@ -415,6 +423,9 @@ struct Settings {
   // there is nothing to check a signature with, and the orders are taken as the broker delivers them).
   bool control_require_sig = true;
   bool remote_port_settings = false;   // security.remote_port_settings: the server may change the chemistry and cell limits of a battery port (core/port_settings.hpp)
+  // security.remote_service: the server may open and close battery service sessions on this node (core/service_node.hpp). The "service" object holds their figures.
+  bool remote_service = false;
+  ServiceSettings service;
   // A firmware upload, a change or copy of the firmware slot, the download of the settings and a change that loosens a protection need HTTPS and the password again (core/sensitive_lock.hpp).
   bool sensitive_lock = true;
   // No longer used, and kept so that stored settings and what reads them stay as they are: an image that is refused, or whose writing was cut, is now always made unable to start
@@ -865,8 +876,15 @@ inline void read_settings(const json::Value& document, Settings& s, Problems& pr
     read_bool(*security, "ota_require_sig", s.ota_require_sig, "security.ota_require_sig", problems);
     read_bool(*security, "control_require_sig", s.control_require_sig, "security.control_require_sig", problems);
     read_bool(*security, "remote_port_settings", s.remote_port_settings, "security.remote_port_settings", problems);
+    read_bool(*security, "remote_service", s.remote_service, "security.remote_service", problems);
     read_bool(*security, "sensitive_lock", s.sensitive_lock, "security.sensitive_lock", problems);
     read_bool(*security, "ota_invalidate_rejected", s.ota_invalidate_rejected, "security.ota_invalidate_rejected", problems);
+  }
+  if (const json::Value* service = document.get("service"); service != nullptr && service->is_object()) {
+    read_int(*service, "max_voltage_delta_mv", s.service.max_voltage_delta_mv, 50, 5000, "service.max_voltage_delta_mv", problems);
+    read_int(*service, "cable_check_after_s", s.service.cable_check_after_s, 10, 3600, "service.cable_check_after_s", problems);
+    read_int(*service, "default_minutes", s.service.default_minutes, 1, 43200, "service.default_minutes", problems);
+    read_int(*service, "max_minutes", s.service.max_minutes, 60, 525600, "service.max_minutes", problems);
   }
   if (const json::Value* can = document.get("can"); can != nullptr && can->is_object()) {
     read_bool(*can, "enabled", s.can.enabled, "can.enabled", problems);
@@ -1273,10 +1291,12 @@ inline std::string to_json(const Settings& s, bool secrets, bool battery_secrets
   w.key("ui").begin_object().field("language", s.language).end_object();
   w.key("time").begin_object().field("ntp_enabled", s.time.ntp_enabled).field("ntp", s.time.ntp).field("zone", s.time.zone).end_object();
   w.key("system").begin_object().field("auto_restart_hours", s.auto_restart_hours).field("login_limit_per_minute", s.login_limit_per_minute).field("web_recovery", s.web_recovery).field("web_recovery_after_s", s.web_recovery_after_s).field("gateway_rescue", s.gateway_rescue).field("gateway_rescue_after_s", s.gateway_rescue_after_s).end_object();
-  w.key("security").begin_object().field("seal_secrets", s.seal_secrets).field("ota_check_board", s.ota_check_board).field("ota_require_board_mark", s.ota_require_board_mark).field("ota_require_sig", s.ota_require_sig).field("control_require_sig", s.control_require_sig).field("remote_port_settings", s.remote_port_settings).field("sensitive_lock", s.sensitive_lock).field("ota_invalidate_rejected", s.ota_invalidate_rejected).end_object();
+  w.key("security").begin_object().field("seal_secrets", s.seal_secrets).field("ota_check_board", s.ota_check_board).field("ota_require_board_mark", s.ota_require_board_mark).field("ota_require_sig", s.ota_require_sig).field("control_require_sig", s.control_require_sig).field("remote_port_settings", s.remote_port_settings).field("remote_service", s.remote_service).field("sensitive_lock", s.sensitive_lock).field("ota_invalidate_rejected", s.ota_invalidate_rejected).end_object();
   w.key("usb_host").begin_object().field("enabled", s.usb.enabled).field("vid", s.usb.vid).field("pid", s.usb.pid).field("quiet_log", s.usb.errors.quiet_log)
       .field("storm_after_s", s.usb.errors.storm_after_s).field("calm_s", s.usb.errors.calm_s).field("retry_pause_ms", s.usb.errors.retry_pause_ms).end_object();
   w.key("status_led").begin_object().field("enabled", s.status_led.enabled).field("purpose", s.status_led.purpose).field("pin", s.status_led.pin).field("brightness", s.status_led.brightness).end_object();
+  w.key("service").begin_object().field("max_voltage_delta_mv", s.service.max_voltage_delta_mv).field("cable_check_after_s", s.service.cable_check_after_s)
+      .field("default_minutes", s.service.default_minutes).field("max_minutes", s.service.max_minutes).end_object();
   w.key("capture").begin_object().field("enabled", s.capture_enabled).field("frames", s.capture_frames).end_object();
   w.key("cell_limits").begin_object().field("low_alarm_mv", s.cell_limits.low_alarm_mv).field("low_warn_mv", s.cell_limits.low_warn_mv).field("high_warn_mv", s.cell_limits.high_warn_mv)
       .field("high_alarm_mv", s.cell_limits.high_alarm_mv).field("delta_warn_mv", s.cell_limits.delta_warn_mv).field("delta_bad_mv", s.cell_limits.delta_bad_mv)
