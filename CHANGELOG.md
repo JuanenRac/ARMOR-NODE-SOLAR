@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **No workflow runs on a timer any more:** the scheduled triggers (and the notice sent to the central dashboard, where there was one) are removed, so GitHub Actions only works on the software of this repository when it changes or when a person starts it.
+
 ## [0.8.0.9] - The question to the server's store of firmware packages
 
 - **The node can ask the server's store of firmware packages whether a newer version exists (off by default):** new settings `firmware_store.check` (the switch), `firmware_store.url` (an `https://` address, nothing else) and `firmware_store.token` (sealed like the other secrets; the panel, the log, the status and the diagnostic package only learn that one is set). The broker page has the box and the two fields, the Update page has the button "Look for an update" (`POST /api/v1/store/check`, asked about with `GET`) and the notice "version X available" (also in `firmware_store` of the status). It asks only when the button is pressed, never on a timer, over HTTPS and trusting only the authority kept for the broker; it installs nothing (the installation stays on the update path that is there, with its signature and hash checked on the node). Texts in the eight languages. Tested on a computer; not tried on a board.
