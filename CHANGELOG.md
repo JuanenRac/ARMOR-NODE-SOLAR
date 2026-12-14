@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.8.1.0] - Shared firmware base and latest changes
+
 - **The shared firmware base follows the contract of the server alerts:** the wire check of the messages knows the new cases; `firmware_base.lock` and the shared files are the ones written by `sync_firmware_base.py` of ARMOR-COMMON. Not tried on a board.
 - The README files were regenerated: the figures and the descriptions follow the code.
 - **Battery service sessions (off by default):** with `security.remote_service` on, the server can open, follow and close a session on a battery port (`armor/solar/NODE/service/command`, answered on `.../service/result`, the state on `.../service/session`). While it is open no module of that group is counted out as absent, the node raises no alert for it, no battery order is carried out on it and its port settings stay. Sessions are kept across a restart; nothing is written to any battery. Figures in the new `service` settings; see [docs/SOLAR_MESSAGES.md](docs/SOLAR_MESSAGES.md). Tried on a computer with a simulated group only.
