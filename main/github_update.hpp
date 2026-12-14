@@ -5,6 +5,8 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
+#include <cstdint>
+#include <functional>
 #include <string>
 
 #include "esp_partition.h"
@@ -46,6 +48,16 @@ struct Progress {
   std::string version;
 };
 Progress progress();
+
+// Up to `size` bytes of an image into `out`; the number read, 0 at the end, negative on an error.
+using Reader = std::function<int(std::uint8_t* out, std::size_t size)>;
+
+// Installs an image of `total` bytes that does not come from GitHub (the ARMOR server, the microSD card) into the other slot. It is set to boot only when it is of this program, newer than the one that
+// runs (and of `expected_version` when one is given) and `signature` is the one of its manifest for this board, with the key of the releases. Does not restart.
+InstallResult install_stream(const std::string& board, const std::string& signature, std::size_t total, const Reader& read, const std::string& expected_version);
+
+// Runs such an install in a task of its own, shown by progress() like one from GitHub. False when an install or a copy is already running.
+bool start_install(std::function<InstallResult()> run);
 
 // Copies the firmware that runs into the other slot (ota_0 <-> ota_1), so both hold the same version: a copy to fall back to, or to keep when the other
 // slot is about to be used for something else. It runs in a task of its own like an install; the running slot is only read, the other one is erased and

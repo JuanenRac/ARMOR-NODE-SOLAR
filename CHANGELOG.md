@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The shared update code can also install an image that does not come from GitHub** (`sync_firmware_base.py` of ARMOR-COMMON); only the panel uses it. Not tried on a board.
+
 ## [0.8.1.0] - Shared firmware base and latest changes
 
 - **The shared firmware base follows the contract of the server alerts:** the wire check of the messages knows the new cases; `firmware_base.lock` and the shared files are the ones written by `sync_firmware_base.py` of ARMOR-COMMON. Not tried on a board.

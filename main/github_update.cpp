@@ -2,6 +2,7 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #include "github_update.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <cctype>
 #include <memory>
@@ -402,6 +403,103 @@ InstallResult install(const CheckResult& offer) {
   result.version = description.version;
   result.bytes = total;
   return result;
+}
+
+InstallResult install_stream(const std::string& board, const std::string& signature, std::size_t total, const Reader& read, const std::string& expected_version) {
+  InstallResult result;
+  std::uint8_t parsed[64];
+  if (!fw_trust::parse_signature(signature, parsed)) { result.error = "no_signature"; return result; }
+  const esp_partition_t* target = esp_ota_get_next_update_partition(nullptr);
+  if (target == nullptr) { result.error = "no_partition"; return result; }
+  if (total < kMinFirmware || total > target->size) { result.error = "bad_size"; return result; }
+  if (g_installing.exchange(true)) { result.error = "ota_busy"; return result; }
+  struct Done { ~Done() { g_installing = false; } } done;
+  if (on_probation()) { result.error = "on_probation"; return result; }
+  { std::lock_guard<std::mutex> guard(g_lock); g_progress.total = total; g_progress.got = 0; g_progress.state = "downloading"; }
+  esp_ota_handle_t handle = 0;
+  ++g_generation;
+  if (esp_ota_begin(target, OTA_WITH_SEQUENTIAL_WRITES, &handle) != ESP_OK) { result.error = "ota_begin"; return result; }
+  SlotWrite written(target);
+  std::unique_ptr<std::uint8_t[]> buffer(new (std::nothrow) std::uint8_t[4096]);
+  if (!buffer) { esp_ota_abort(handle); result.error = "no_memory"; return result; }
+  mbedtls_sha256_context sha;
+  mbedtls_sha256_init(&sha);
+  mbedtls_sha256_starts(&sha, 0);
+  std::size_t got = 0;
+  unsigned pieces = 0;
+  while (got < total && result.error.empty()) {
+    if (++pieces % 16 == 0) vTaskDelay(1);
+    const int n = read(buffer.get(), std::min<std::size_t>(4096, total - got));
+    if (n <= 0) result.error = n < 0 ? "read_error" : "short_read";
+    else if (got == 0 && buffer[0] != 0xE9) result.error = "not_firmware";
+    else if (esp_ota_write(handle, buffer.get(), static_cast<std::size_t>(n)) != ESP_OK) result.error = "ota_write";
+    else {
+      mbedtls_sha256_update(&sha, buffer.get(), static_cast<std::size_t>(n));
+      got += static_cast<std::size_t>(n);
+      std::lock_guard<std::mutex> guard(g_lock);
+      g_progress.got = got;
+    }
+  }
+  std::uint8_t digest[32];
+  mbedtls_sha256_finish(&sha, digest);
+  mbedtls_sha256_free(&sha);
+  if (!result.error.empty()) { esp_ota_abort(handle); return result; }
+  { std::lock_guard<std::mutex> guard(g_lock); g_progress.state = "verifying"; }
+  if (esp_ota_end(handle) != ESP_OK) { result.error = "image_invalid"; return result; }
+  esp_app_desc_t description{};
+  if (esp_ota_get_partition_description(target, &description) != ESP_OK || std::strcmp(description.project_name, esp_app_get_description()->project_name) != 0) { result.error = "wrong_firmware"; return result; }
+  const std::string version = description.version;
+  if (!expected_version.empty() && version != expected_version) { result.error = "version_mismatch"; return result; }
+  if (!semver::is_newer(version, esp_app_get_description()->version)) { result.error = "not_newer"; return result; }
+  const std::string hash = to_hex(digest, sizeof digest);
+  if (!fw_trust::manifest_signature_ok(description.project_name, board, version, hash, signature)) { result.error = "bad_signature"; return result; }
+  if (esp_ota_set_boot_partition(target) != ESP_OK) { result.error = "ota_boot"; return result; }
+  written.accept(hash, signature);
+  ESP_LOGW(kTag, "firmware %s (%u bytes) installed in %s", description.version, static_cast<unsigned>(total), target->label);
+  result.ok = true;
+  result.version = version;
+  result.bytes = total;
+  return result;
+}
+
+namespace {
+void stream_task(void* raw) {
+  std::unique_ptr<std::function<InstallResult()>> run(static_cast<std::function<InstallResult()>*>(raw));
+  nodeguard::note_firmware_write(true);
+  store::snapshot_settings(esp_app_get_description()->version);
+  node_control::announce_maintenance("update", 900);
+  const InstallResult result = (*run)();
+  if (!result.ok) node_control::announce_maintenance_done("update");
+  run.reset();
+  {
+    std::lock_guard<std::mutex> guard(g_lock);
+    g_progress.state = result.ok ? "done" : "failed";
+    g_progress.error = result.error;
+    g_progress.version = result.version;
+    g_running = false;
+  }
+  nodeguard::note_firmware_write(false);
+  vTaskDelete(nullptr);
+}
+}  // namespace
+
+bool start_install(std::function<InstallResult()> run) {
+  {
+    std::lock_guard<std::mutex> guard(g_lock);
+    if (g_running || g_checking) return false;
+    g_running = true;
+    g_progress = Progress{};
+    g_progress.state = "downloading";
+  }
+  auto* job = new std::function<InstallResult()>(std::move(run));
+  if (xTaskCreate(stream_task, "stream-ota", 12288, job, 4, nullptr) != pdPASS) {   // it writes the flash: the stack stays in the internal memory
+    delete job;
+    std::lock_guard<std::mutex> guard(g_lock);
+    g_running = false;
+    g_progress.state = "failed";
+    g_progress.error = "no_task";
+  }
+  return true;
 }
 
 namespace {
