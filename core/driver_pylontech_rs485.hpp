@@ -52,7 +52,8 @@ class PylontechRs485Driver final : public Driver {
     identity_due_ = cycle_ % kIdentityEvery == 0;
     ++cycle_;
     // the whole stack of the master ("FF"), or each battery at its own address
-    const bool whole = addresses_.size() == 1;
+    // (a battery of the "dyness" profile knows only the question with its OWN address as the info, also when it is the only one)
+    const bool whole = addresses_.size() == 1 && !lite_;
     for (const unsigned a : addresses_) queue_.push_back(Ask{kAnalog, a, whole ? std::string("FF") : pylontech::hex(a, 2), -1});
     return ask_current();
   }
@@ -238,7 +239,7 @@ class PylontechRs485Driver final : public Driver {
 
   Rx take_analog(const pylontech::Frame& frame, std::vector<std::uint8_t>& next) {
     if (frame.cid2 != 0) return analog_failed("nak", next);
-    const bool whole = addresses_.size() == 1;
+    const bool whole = addresses_.size() == 1 && !lite_;   // asked with FF (see begin())
     std::vector<pylontech::AnalogModule> read;
     if (!pylontech::read_analog(frame.info, whole, read)) return analog_failed("format", next);
     for (std::size_t i = 0; i < read.size() && out_.modules.size() < 16; ++i) {
