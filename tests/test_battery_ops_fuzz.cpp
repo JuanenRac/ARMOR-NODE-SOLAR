@@ -210,7 +210,9 @@ int main() {
   CHECK(std::string(bt::to_text(bt::ExpertMode::kOff)) == "off" && std::string(bt::to_text(bt::ExpertMode::kStrict)) == "strict");
   for (const bt::OpInfo& info : bt::catalog()) {
     bt::Op back = bt::Op::kPreflight;
-    CHECK(bt::op_from_name(info.name, back) && back == info.op && bt::op_info(info.op) == &info);
+    CHECK(bt::op_info(info.op) == &info);
+    if (info.op != bt::Op::kPreflight) CHECK(bt::op_from_name(info.name, back) && back == info.op);
+    else CHECK(!bt::op_from_name(info.name, back));
     CHECK(std::string(bt::risk_name(info.risk)).size() > 0);
   }
   bt::Op unknown = bt::Op::kPreflight;

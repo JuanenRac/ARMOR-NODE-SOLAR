@@ -25,6 +25,7 @@ struct Rng {
     return state;
   }
   std::uint32_t below(std::uint32_t n) { return static_cast<std::uint32_t>(next() % n); }
+  bool coin() { return (next() & 1) != 0; }
 };
 
 Bytes text_bytes(const std::string& s) { return Bytes(s.begin(), s.end()); }
