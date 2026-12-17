@@ -62,7 +62,7 @@ has no CAN transceiver), the Bluetooth link to a JK BMS (its frames are decoded,
 2. It starts only after the set-up channel has closed (the build allows one connection), and only with the free internal memory over the 40 KB Bluetooth needs plus a margin set in the settings; otherwise it says why and does not start. After a restart the guard asked for, it stays off like the rest of Bluetooth.
 3. It connects, subscribes to the module's notifications and hands every piece to the decoder above; whether the module sends anything without being asked is to be checked, and a request for the cell information, if one is needed, is the only thing it would ever write.
 4. It lets the radio go (and says so) when the memory falls under the guard's levels, and waits longer each time before connecting again.
-5. First step on a board: build with the central role and write down the size of the image (it must fit the 3 MB slot) and the internal memory with the link up, with the panel in use and during an update.
+5. First step on a board: build with the central role and write down the size of the image (it must fit the 5 MB slot) and the internal memory with the link up, with the panel in use and during an update.
 
 **An inverter that answers only part.** `QPIGS` is essential. `QMOD` and `QPIWS` are too while the inverter has answered them: a missed one loses that cycle. One that has never
 answered them is read without them from the third try (mode `unknown`, `warnings_known` false) instead of never being published.

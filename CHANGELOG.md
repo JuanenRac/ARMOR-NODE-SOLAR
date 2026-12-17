@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The two application slots are 5 MB (were 3 MB) and the partition table has room to grow:** settings store 128 KB, core dump 256 KB, `ota_0` and `ota_1` of 5 MB each and a data reserve up to the end of the 16 MB flash (`partitions.csv`, shared with the other nodes). The panel upload and the update from GitHub no longer carry a fixed limit: the size of the slot is read from the partition and an image that does not fit is refused with `image_too_big_for_slot` (told in the panel in eight languages, with the size of the slots in the help of the update). The offsets move, so the first installation of this table is by cable with the complete image on an erased flash, after saving the settings with `config/export` and importing them again; the steps are in the documentation. A node that keeps the old table still takes an update over the air that fits its 3 MB slots.
+
 ## [0.8.1.1] - Stack of the start-up task
 
 - **The start-up task has a bigger stack (24 KB instead of 16 KB):** a node with six battery ports restarted by itself right after an update with 'A stack overflow in task main' and went back to the previous image, so the update never stayed. The task is deleted when the start-up ends, so the memory is free again afterwards. Not tried on a board.

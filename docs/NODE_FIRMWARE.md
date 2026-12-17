@@ -6,7 +6,7 @@ messages of ARMOR-COMMON). It has the same web panel as the radar nodes' (setup,
 over HTTPS) and the pages of its own: the ports and the readings.
 
 **Nothing here has run on a board, and no inverter or battery has been connected.** What has been done: the firmware builds for both boards in the ESP-IDF 5.5.5 container
-(a 1.3 MB image in a 3 MB slot), its core (settings, the exchange with each kind of equipment, the emulated UART's arithmetic) is tested on a computer with
+(a 1.3 MB image in a 5 MB slot), its core (settings, the exchange with each kind of equipment, the emulated UART's arithmetic) is tested on a computer with
 stand-ins for the equipment, the messages it makes are accepted by ARMOR-COMMON, and the panel was exercised in a browser against a stand-in node. The host tests are 2,550 checks.
 
 ## Configuration from a phone over Bluetooth
@@ -370,3 +370,20 @@ As a last resort hold BOOT for 8 seconds in the first 30 seconds after power-up 
 ## Backup networks and brokers that are switched off
 
 Each saved backup Wi-Fi network (*Wi-Fi* page) and backup broker (*Broker* page) has a switch. Switched off, the entry stays saved with its password, also in the copy of the settings, and the node neither tries it nor checks it. The `enabled` member of `sta.backup[]` and `mqtt.backup[]` is on when a document or the stored settings do not say.
+
+## Partition table with 5 MB slots, and the first installation by cable
+
+The flash (16 MB) is divided so that the two application slots are 5 MB each (they were 3 MB) and the rest has room to grow: settings store `nvs` 128 KB at 0x9000, `otadata` 0x29000,
+`phy_init` 0x2b000, `nvs_keys` 0x2c000, core dump 256 KB at 0x30000, `ota_0` at 0x70000, `ota_1` at 0x570000 and a data reserve `storage` (5.5 MB at 0xa70000, not mounted by any code).
+The table is `partitions.csv`, shared by the nodes (see the base in ARMOR-COMMON); the code never assumes the size of a slot: it reads it from the partition and refuses an image that is
+bigger with `image_too_big_for_slot` before anything is written.
+
+The offsets of the first table (3 MB slots) are different, so an update over the air cannot move them: a node changes to this table only by cable, once, in this order:
+
+1. Save the settings from the panel (the export of the settings, `config/export`).
+2. Erase the flash: `python -m esptool --chip esp32s3 -p COMx erase_flash`.
+3. Write the complete image (boot loader, partition table and application in one file, the `dist/<name>.bin` that `tools/build_node.sh` makes, or the `-complete.bin` of a release) at address 0:
+   `python -m esptool --chip esp32s3 -p COMx write_flash 0x0 <image>.bin`.
+4. Do the first set-up again and import the saved settings in the panel. The secrets that the node keeps sealed are sealed again with the new key, which the node makes by itself the first time it needs it.
+
+A node that still has the old table keeps working and takes updates over the air as long as the image fits its 3 MB slots; a bigger image is refused with `image_too_big_for_slot`.
