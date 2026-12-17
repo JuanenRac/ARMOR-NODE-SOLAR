@@ -16,6 +16,7 @@ extern "C" {
 }
 #include "mqtt_link.hpp"
 #include "psram_mem.hpp"
+#include "psram_new.hpp"
 
 namespace armor::solar_out {
 namespace {
