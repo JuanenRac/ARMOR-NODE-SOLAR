@@ -950,7 +950,7 @@ inline void read_settings(const json::Value& document, Settings& s, Problems& pr
     // An older document names the serial port the inverter used to take ("port", 1 to 10) and carries no port 11. Its settings move to port 11 and that serial port is free again; the
     // number itself is never kept nor written. A document that carries port 11 is the new form: the number is only checked.
     int legacy_port = 0;
-    read_int(*usb, "port", legacy_port, 1, static_cast<long long>(kSlotCount), "usb_host.port", problems);
+    read_int(*usb, "port", legacy_port, 1, static_cast<long long>(kUsbSlot + 1), "usb_host.port", problems);
     const json::Value* ports = document.get("ports");
     const bool carries_slot = ports != nullptr && ports->is_array() && ports->items.size() > kUsbSlot;
     if (legacy_port >= 1 && legacy_port <= static_cast<int>(kPortCount) && s.usb.enabled && !carries_slot) {

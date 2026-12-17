@@ -88,7 +88,7 @@ int main() {
   chosen.sta.ssid = "bench";
   CHECK(chosen.can.maker.empty() && chosen.can.model.empty());
   chosen.can.maker = "Dyness / Turbo Energy";
-  chosen.can.model = "B4850 / Lithium Series 2.4 kWh";
+  chosen.can.model = "B4850 / Series 2.4 kWh";
   CHECK(config::validate(chosen).empty());
   config::Settings back;
   config::Problems problems;

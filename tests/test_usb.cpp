@@ -231,8 +231,8 @@ static void setting() {
   CHECK(refused(R"({"usb_host":{"enabled":true},"ports":[{},{},{},{},{},{},{},{},{},{},{"poll_s":1}]})", "ports.10.poll_s"));
   // its name may not be the name of another port that is on
   CHECK(refused(R"({"usb_host":{"enabled":true},"ports":[{"enabled":true,"kind":"voltronic","name":"inverter-usb"}]})", "ports.10.name"));
-  // port 11 is the inverter of the USB and nothing else: more than eleven ports are no document
-  CHECK(refused(R"({"ports":[{},{},{},{},{},{},{},{},{},{},{},{}]})", "ports"));
+  // port 11 is the inverter of the USB and port 12 the board's own RS-485: more than twelve ports are no document
+  CHECK(refused(R"({"ports":[{},{},{},{},{},{},{},{},{},{},{},{},{}]})", "ports"));
   CHECK(refused(R"({"usb_host":{"port":12}})", "usb_host.port"));
 }
 
