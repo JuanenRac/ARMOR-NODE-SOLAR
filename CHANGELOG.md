@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The readings of the ports go to the broker one at a time and only the newest of each device** (new `publish` group of the settings file: `pace`, `big_message_bytes`, `rest_ms`, `wait_ms`, `hold_kb`; `core/publish_pacer.hpp`, `main/solar_pacer.cpp`): six battery ports with up to thirteen modules make messages of 10 to 25 KB, and on a link with a lot of jitter one of them took 4 to 5 s to be written, the client of the broker could not answer its keep-alive, and the connection was lost every few minutes with the message. The next reading is now handed on when the link has dealt with the last one, a big message is followed by a rest as long as it took (500 ms to 5 s), a reading that has not gone yet is replaced by a newer one of the same device instead of piling up in memory, and while the broker is away the newest reading of each device is held and goes first when it is back. Every other message goes at once, as before; with `pace` off the old behaviour is back. The contract of the messages is unchanged. The 10 s the client waits for one write is in the code shared with ARMOR-NODE-ELECTRICAL and is not changed here. Tested on a computer; not tried on a board.
+
 ## [0.8.1.1] - Stack of the start-up task
 
 - **The start-up task has a bigger stack (24 KB instead of 16 KB):** a node with six battery ports restarted by itself right after an update with 'A stack overflow in task main' and went back to the previous image, so the update never stayed. The task is deleted when the start-up ends, so the memory is free again afterwards. Not tried on a board.

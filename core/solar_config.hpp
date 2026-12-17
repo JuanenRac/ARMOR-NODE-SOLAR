@@ -30,6 +30,7 @@
 #include "json.hpp"
 #include "frame_capture.hpp"
 #include "mqtt_tls.hpp"
+#include "publish_pacer.hpp"
 #include "net_text.hpp"
 #include "store_check.hpp"
 #include "node_id.hpp"
@@ -392,6 +393,8 @@ struct Settings {
   ImprovMode improv = ImprovMode::kSetup;
   // The waits before a retry. The defaults are the waits the firmware has always used (1 s growing to 30 s for the Wi-Fi, to 60 s for the broker, 20 % scatter).
   int retry_wifi_first_ms = 1000, retry_wifi_max_ms = 30000, retry_mqtt_first_ms = 1000, retry_mqtt_max_ms = 60000, retry_scatter_percent = 20;
+  // How the readings of the ports go to the broker ("publish"): one at a time, only the newest of each device, with a rest after a big message. See core/publish_pacer.hpp.
+  pacer::Settings publish;
   // The weak-signal watch of the Wi-Fi station ("wifi_watch"): off by default. See core/link_watch.hpp.
   linkwatch::SignalSettings wifi_watch;
   std::string language = "en";
@@ -845,6 +848,13 @@ inline void read_settings(const json::Value& document, Settings& s, Problems& pr
     read_int(*retry, "mqtt_max_ms", s.retry_mqtt_max_ms, 200, 600000, "retry.mqtt_max_ms", problems);
     read_int(*retry, "scatter_percent", s.retry_scatter_percent, 0, 90, "retry.scatter_percent", problems);
   }
+  if (const json::Value* publish = document.get("publish"); publish != nullptr && publish->is_object()) {
+    read_bool(*publish, "pace", s.publish.enabled, "publish.pace", problems);
+    read_int(*publish, "big_message_bytes", s.publish.big_message_bytes, 0, pacer::kMaxBigBytes, "publish.big_message_bytes", problems);
+    read_int(*publish, "rest_ms", s.publish.rest_ms, 0, pacer::kMaxRestMs, "publish.rest_ms", problems);
+    read_int(*publish, "wait_ms", s.publish.wait_ms, pacer::kMinWaitMs, pacer::kMaxWaitMs, "publish.wait_ms", problems);
+    read_int(*publish, "hold_kb", s.publish.hold_kb, pacer::kMinHoldKb, pacer::kMaxHoldKb, "publish.hold_kb", problems);
+  }
   if (const json::Value* watch = document.get("wifi_watch"); watch != nullptr && watch->is_object()) {
     read_bool(*watch, "enabled", s.wifi_watch.enabled, "wifi_watch.enabled", problems);
     read_int(*watch, "weak_dbm", s.wifi_watch.weak_dbm, linkwatch::kMinWeakDbm, linkwatch::kMaxWeakDbm, "wifi_watch.weak_dbm", problems);
@@ -1287,6 +1297,7 @@ inline std::string to_json(const Settings& s, bool secrets, bool battery_secrets
   w.end_object();
   w.key("improv").begin_object().field("mode", to_text(s.improv)).end_object();
   w.key("retry").begin_object().field("wifi_first_ms", s.retry_wifi_first_ms).field("wifi_max_ms", s.retry_wifi_max_ms).field("mqtt_first_ms", s.retry_mqtt_first_ms).field("mqtt_max_ms", s.retry_mqtt_max_ms).field("scatter_percent", s.retry_scatter_percent).end_object();
+  w.key("publish").begin_object().field("pace", s.publish.enabled).field("big_message_bytes", s.publish.big_message_bytes).field("rest_ms", s.publish.rest_ms).field("wait_ms", s.publish.wait_ms).field("hold_kb", s.publish.hold_kb).end_object();
   w.key("wifi_watch").begin_object().field("enabled", s.wifi_watch.enabled).field("weak_dbm", s.wifi_watch.weak_dbm).field("weak_minutes", s.wifi_watch.weak_minutes).end_object();
   w.key("ui").begin_object().field("language", s.language).end_object();
   w.key("time").begin_object().field("ntp_enabled", s.time.ntp_enabled).field("ntp", s.time.ntp).field("zone", s.time.zone).end_object();
