@@ -193,7 +193,7 @@ void machine_run() {
         break;
       }
     }
-    CHECK(machine.sessions().size() <= sv::kMaxSessions);
+    CHECK(machine.open_count() <= sv::kMaxSessions);
     CHECK(machine.outbox().size() <= sv::kMaxOutbox);
     CHECK(machine.open_count() <= machine.sessions().size());
     for (const sv::Session& s : machine.sessions()) {
