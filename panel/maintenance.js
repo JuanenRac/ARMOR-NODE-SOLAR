@@ -12,7 +12,6 @@ const BM_GROUPS = [
   ["limits", ["limits_set", "limits_default", "protections_set", "protections_default"]],
   ["outputs", ["output_set"]],
   ["eeprom", ["eeprom_erase", "write_barcode", "pcb_setup"]],
-  ["firmware", ["firmware_update"]],
   ["expert", ["expert_command"]],
 ];
 // The groups of limits: their keys, the bounds in thousandths and the unit shown (volts or degrees).
@@ -75,27 +74,6 @@ async function bmOrder(path, body) {
   await bmRefresh(true);
 }
 
-function bmUpload(file) {
-  const request = new XMLHttpRequest();
-  request.open("POST", "api/v1/battery/image");
-  request.setRequestHeader("X-Requested-With", "armor");
-  request.upload.onprogress = e => {
-    const line = document.getElementById("bm-upload");
-    if (e.lengthComputable && line) line.textContent = t("uploading", Math.round(e.loaded * 100 / e.total));
-  };
-  request.onload = () => {
-    let data = {};
-    try { data = JSON.parse(request.responseText); } catch (error) { /* keep {} */ }
-    B.upload = "";
-    if (request.status !== 200) bmSay(bmText(data.error || "network"), "bad"); else bmSay(t("bmn_image_kept"), "info");
-    bmRefresh(true);
-  };
-  request.onerror = () => { B.upload = ""; bmSay(bmText("upload_interrupted"), "bad"); bmRefresh(true); };
-  B.upload = t("bm_image_sending");
-  request.send(file);
-  render();
-}
-
 // The values of the chosen operation, or the sentence that says what is missing. The node checks them all again.
 function bmParams() {
   const f = B.form, p = {};
@@ -106,7 +84,6 @@ function bmParams() {
       if (!/^[A-Za-z0-9_-]{10,24}$/.test(f.label.trim())) return { problem: "bm_prob_label" };
       p.serial = f.label.trim(); break;
     case "eeprom_erase": p.restore_barcode = f.restore; break;
-    case "firmware_update": if (f.clearEeprom) p.clear_eeprom = true; if (f.resume) p.resume = true; break;
     case "limits_set": {
       const group = BM_LIMITS.find(g => g.name === f.group), values = {};
       for (const key of group.keys) {
@@ -155,7 +132,6 @@ function bmValues() {
       bmSelect(t("bm_state"), f.state, [["on", t("bm_state_on")], ["off", t("bm_state_off")]], v => { f.state = v; })];
     case "write_barcode": case "pcb_setup": return [note(t("bm_serial_warning"), "bad"), bmFormInput(t("bm_label"), "label", { maxLength: 24 })];
     case "eeprom_erase": return [bmCheck(t("bm_restore_barcode"), "restore"), f.restore ? null : note(t("bm_serial_warning"), "bad")];
-    case "firmware_update": return [note(t("bmn_image_note")), bmCheck(t("bm_clear_eeprom"), "clearEeprom"), bmCheck(t("bc_resume"), "resume")];
     case "limits_set": {
       const group = BM_LIMITS.find(g => g.name === f.group);
       return [note(t("bm_limits_note"), "info"), bmSelect(t("bm_limit_group"), f.group, BM_LIMITS.map(g => [g.name, t("bm_lg_" + g.name)]), v => { f.group = v; }),
@@ -208,43 +184,9 @@ function bmOperationCard() {
     o.stage === "final" ? [r.code ? note(bmText(r.code), r.outcome === "ok" ? "info" : "bad") : null, bmPre(t("bm_before"), r.before), bmPre(t("bm_after"), r.after), bmPre(t("bm_transcript_title"), r.transcript)] : null);
 }
 
-function bmImageCard() {
-  const image = B.st.image;
-  const file = el("input", { type: "file", accept: ".bin" });
-  return card(t("bm_image_file"), el("p", { class: "muted" }, t("bmn_image_note")), el("p", { class: "muted" }, t("bmn_image_where")),
-    image ? el("p", {}, t("bm_image_read", image.board, image.version, Math.round(image.size / 1024))) : el("p", { class: "muted" }, t("bmn_image_none")),
-    el("label", { class: "field" }, el("span", {}, t("chooseFile")), file), el("p", { class: "muted", id: "bm-upload" }, B.upload),
-    el("div", { class: "actions" }, el("button", { class: "b", disabled: B.busy || !!B.upload, onclick: () => { if (file.files[0]) bmUpload(file.files[0]); } }, t("bmn_upload"))));
-}
-
-function bmCampaignCard() {
-  const c = B.st.campaign, o = B.st.operation;
-  const open = c && (c.state === "active" || c.state === "stopped" || c.state === "return_cable");
-  const step = (action, extra) => bmOrder("battery/campaign", Object.assign({ action, password: B.password }, extra || {}));
-  const table = c ? el("table", {}, el("tr", {}, ["#", t("bm_serial"), t("bc_model"), t("bc_chip"), t("bmn_result")].map(h => el("th", {}, h))),
-    c.modules.map((m, i) => el("tr", { class: i === c.current && open ? "current" : "" }, el("td", {}, m.n), el("td", {}, m.serial), el("td", {}, m.model + (m.board ? " " + m.board : "")),
-      el("td", {}, t("bc_chip_" + m.chip)), el("td", {}, t("bc_module_" + m.status) + (m.code ? ": " + bmText(m.code) : ""))))) : null;
-  const parts = [el("p", { class: "muted" }, t("bc_help")), c ? el("p", {}, el("span", { class: "pill" }, t("bc_state_" + c.state)), " " + t("bmn_port", c.port) + " · " + c.image.board + " " + c.image.version) : null, table];
-  const module = open ? c.modules[c.current] : null;
-  if (!open) {
-    parts.push(bmPassword(), el("div", { class: "actions" }, el("button", { class: "b primary", disabled: B.busy || !B.st.image, onclick: () => step("create") }, t("bc_start"))));
-  } else if (c.port !== B.port) {
-    parts.push(el("div", { class: "actions" }, bmButton(t("bmn_port", c.port), () => { B.port = c.port; bmRefresh(true); })));
-  } else if (c.state === "active" && module) {
-    if (module.status === "ready" && o && o.campaign && o.stage === "armed" && o.mine) {
-      parts.push(note(t("bc_confirm", module.n, module.serial, c.image.version), "bad"), bmInput(t("bm_serial_again"), "serialAgain", { maxLength: 24 }), bmPassword(),
-        el("div", { class: "actions" }, bmButton(t("bm_execute"), () => step("execute", { serial: B.serialAgain.trim() }), "danger")));
-    } else if (module.status === "updating") parts.push(note(t("bc_updating"), "bad"));
-    else if (module.status === "checking") parts.push(el("p", { class: "muted" }, t("bc_checking")));
-    else parts.push(note(t("bc_connect", module.n, module.serial), "info"), module.resume ? note(t("bc_resume_note")) : null, el("p", { class: "muted" }, t("bmn_image_again")), bmPassword(),
-      el("div", { class: "actions" }, bmButton(t("bc_check"), () => step("check"), "primary")));
-  } else if (c.state === "stopped") {
-    parts.push(note(t("bc_stopped"), "bad"), note(bmText(c.stop_reason), "bad"), bmPassword(), el("div", { class: "actions" }, bmButton(t("bc_retry"), () => step("retry"))));
-  } else if (c.state === "return_cable") {
-    parts.push(note(t("bc_return"), "info"), bmPassword(), el("div", { class: "actions" }, bmButton(t("bc_finish"), () => step("finish"), "primary")));
-  }
-  if (open) parts.push(el("div", { class: "actions" }, bmButton(t("bc_cancel"), () => { if (confirm(t("confirmAsk"))) bmOrder("battery/campaign", { action: "cancel" }); })));
-  return card(t("bc_title"), parts);
+// Sending firmware to a battery is blocked in the node: there is no operation, no image to keep and no campaign, only the reason.
+function bmFirmwareBlockedCard() {
+  return card(t("bm_group_firmware"), note(t("bm_firmware_blocked"), "info"));
 }
 
 function bmAuditCard() {
@@ -266,13 +208,12 @@ function batteryPage() {
   if (!st.password) return el("div", { class: "grid wide" }, head, card(null, note(t("e_no_password"))));
   const ports = bmPorts();
   if (!ports.length) return el("div", { class: "grid wide" }, head, card(null, note(t("bm_ref_not_pylontech"), "info")));
-  const campaignHere = st.campaign && st.campaign.state === "active" && st.campaign.port === B.port;
   const busy = st.operation && ["arming", "armed", "starting", "started", "running"].includes(st.operation.stage);
   const facts = st.facts || {};
   return el("div", { class: "grid wide" }, head,
     card(t("bmn_battery"), bmSelect(t("bmn_choose_port"), B.port, ports.map(p => [p.port, t("bmn_port", p.port) + " · " + p.name]), v => { B.port = Number(v); B.serial = ""; B.message = ""; bmRefresh(true); }),
       kv([[t("bmn_answers"), facts.present ? t("bmn_yes") : t("bmn_no")], [t("bmn_current"), ((facts.current_ma || 0) / 1000).toFixed(1) + " A"]])),
-    bmOperationCard(), busy || campaignHere ? null : bmNewOperationCard(), bmImageCard(), bmCampaignCard(), bmAuditCard());
+    bmOperationCard(), busy ? null : bmNewOperationCard(), bmFirmwareBlockedCard(), bmAuditCard());
 }
 
 // ---- the texts, [en, es, de, fr, it, ja, zh, pt] ----------------------------------------------------------------------------------------------
@@ -405,7 +346,9 @@ Object.assign(L, {
   bm_opd_eeprom_erase: ["Erases the battery's EEPROM and restarts it; by default the serial number is written back. Learned data, settings and the barcode are lost. Never cut halfway.", "Borra la EEPROM de la batería y la reinicia; por defecto se vuelve a escribir el número de serie. Se pierden los datos aprendidos, los ajustes y el código de barras. Nunca se corta a medias.", "Löscht das EEPROM der Batterie und startet sie neu; standardmäßig wird die Seriennummer wieder geschrieben. Gelernte Daten, Einstellungen und der Barcode gehen verloren. Wird nie auf halbem Weg unterbrochen.", "Efface l'EEPROM de la batterie et la redémarre ; par défaut le numéro de série est réécrit. Données apprises, réglages et code-barres sont perdus. Jamais interrompue en cours de route.", "Cancella l'EEPROM della batteria e la riavvia; per impostazione predefinita il numero di serie viene riscritto. Dati appresi, impostazioni e codice a barre vanno persi. Mai interrotta a metà.", "バッテリーのEEPROMを消去して再起動します。既定ではシリアル番号を書き戻します。学習データ、設定、バーコードは失われます。途中で中断されることはありません。", "擦除电池的 EEPROM 并重启；默认会重新写入序列号。学习数据、设置和条码都会丢失。绝不会中途中断。", "Apaga a EEPROM da bateria e reinicia-a; por omissão volta a escrever-se o número de série. Perdem-se os dados aprendidos, as definições e o código de barras. Nunca é cortada a meio."],
   bm_opd_expert_command: ["Sends one console line that no typed operation covers, after the password is asked again and the serial number typed. The answer is shown, recorded and the service password always hidden.", "Envía una línea de consola que ninguna operación tipada cubre, tras pedir de nuevo la contraseña y escribir el número de serie. La respuesta se muestra y se registra, con la contraseña de servicio siempre oculta.", "Sendet eine Konsolenzeile, die keine Operation abdeckt, nachdem das Passwort erneut abgefragt und die Seriennummer eingetippt wurde. Die Antwort wird angezeigt und aufgezeichnet, das Service-Passwort bleibt stets verborgen.", "Envoie une ligne de console qu'aucune opération typée ne couvre, après avoir redemandé le mot de passe et saisi le numéro de série. La réponse est affichée et enregistrée, le mot de passe de service toujours masqué.", "Invia una riga di console che nessuna operazione tipizzata copre, dopo aver richiesto di nuovo la password e digitato il numero di serie. La risposta viene mostrata e registrata, con la password di servizio sempre nascosta.", "どの定型操作にも当てはまらないコンソール行を、パスワードの再入力とシリアル番号の入力のうえで送信します。応答は表示・記録され、サービスパスワードは常に伏せられます。", "发送任何定型操作都不涵盖的一行控制台命令，需重新输入密码并输入序列号。回复会显示并记录，服务密码始终隐藏。", "Envia uma linha de consola que nenhuma operação tipificada cobre, depois de pedir de novo a palavra-passe e de escrever o número de série. A resposta é mostrada e registada, com a palavra-passe de serviço sempre oculta."],
   bm_opd_fault_clear: ["Clears the fuse-fault flag after the cause has been fixed. Allowed even with an alarm active.", "Borra la marca de fallo de fusible tras haber arreglado la causa. Permitido incluso con una alarma activa.", "Löscht die Sicherungsfehler-Markierung, nachdem die Ursache behoben wurde. Auch bei aktivem Alarm erlaubt.", "Efface l'indicateur de défaut de fusible une fois la cause corrigée. Permis même avec une alarme active.", "Cancella l'indicazione di guasto al fusibile dopo aver risolto la causa. Consentito anche con un allarme attivo.", "原因を解消した後、ヒューズ故障フラグを消去します。アラーム中でも実行できます。", "在排除原因后清除保险丝故障标志。即使有告警也允许。", "Limpa a marca de falha de fusível depois de corrigida a causa. Permitido mesmo com um alarme ativo."],
-  bm_opd_firmware_update: ["Blocked: this node never sends firmware to a battery. An image can only be loaded and checked.", "Bloqueado: este nodo nunca envía firmware a una batería. Solo se puede cargar y comprobar una imagen.", "Gesperrt: Dieser Knoten sendet nie Firmware an eine Batterie. Ein Abbild kann nur geladen und geprüft werden.", "Bloqué : ce nœud n'envoie jamais de firmware à une batterie. Une image peut seulement être chargée et vérifiée.", "Bloccato: questo nodo non invia mai firmware a una batteria. Un'immagine si può solo caricare e controllare.", "ブロック中：このノードはバッテリーにファームウェアを送りません。イメージは読み込みと確認だけができます。", "已阻止：本节点绝不向电池发送固件。镜像只能加载和检查。", "Bloqueado: este nó nunca envia firmware a uma bateria. Só se pode carregar e verificar uma imagem."],
+  bm_opd_firmware_update: ["Blocked: no node and no server sends firmware to a battery.", "Bloqueado: ningún nodo ni servidor envía firmware a una batería.", "Gesperrt: Kein Knoten und kein Server sendet Firmware an eine Batterie.", "Bloqué : aucun nœud ni serveur n'envoie de firmware à une batterie.", "Bloccato: nessun nodo né server invia firmware a una batteria.", "ブロック中：どのノードもサーバーもバッテリーにファームウェアを送りません。", "已阻止：任何节点和服务器都不会向电池发送固件。", "Bloqueado: nenhum nó nem servidor envia firmware para uma bateria."],
+  bm_ref_disabled: ["Sending firmware to a battery is blocked: no node and no server does it, and no setting turns it on.", "El envío de firmware a una batería está bloqueado: ningún nodo ni servidor lo hace y ningún ajuste lo activa.", "Das Senden von Firmware an eine Batterie ist gesperrt: Kein Knoten und kein Server tut es, und keine Einstellung schaltet es ein.", "L'envoi de firmware à une batterie est bloqué : aucun nœud ni serveur ne le fait et aucun réglage ne l'active.", "L'invio di firmware a una batteria è bloccato: nessun nodo né server lo fa e nessuna impostazione lo attiva.", "バッテリーへのファームウェア送信はブロックされています。どのノードもサーバーも行わず、設定でも有効にできません。", "向电池发送固件已被阻止：任何节点和服务器都不会执行，也没有任何设置可以开启。", "O envio de firmware para uma bateria está bloqueado: nenhum nó nem servidor o faz e nenhuma definição o ativa."],
+  bm_firmware_blocked: ["Updating the firmware of a battery is not offered: the transfer did not match what the maker's tool does and could leave a battery dead, so no node and no server sends it. Update a battery with the maker's own tool.", "La actualización del firmware de una batería no se ofrece: la transferencia no coincidía con la de la herramienta del fabricante y podría dejar una batería inutilizada, así que ningún nodo ni servidor la envía. Actualiza la batería con la herramienta del propio fabricante.", "Die Aktualisierung der Batterie-Firmware wird nicht angeboten: Die Übertragung entsprach nicht dem Werkzeug des Herstellers und könnte eine Batterie unbrauchbar machen, daher sendet sie kein Knoten und kein Server. Aktualisiere die Batterie mit dem Werkzeug des Herstellers.", "La mise à jour du firmware d'une batterie n'est pas proposée : le transfert ne correspondait pas à celui de l'outil du fabricant et pourrait rendre une batterie inutilisable ; aucun nœud ni serveur ne l'envoie. Mettez la batterie à jour avec l'outil du fabricant.", "L'aggiornamento del firmware di una batteria non è offerto: il trasferimento non corrispondeva a quello dello strumento del produttore e potrebbe rendere inutilizzabile una batteria, quindi nessun nodo né server lo invia. Aggiorna la batteria con lo strumento del produttore.", "バッテリーのファームウェア更新は提供していません。転送がメーカーのツールと一致せず、バッテリーが使えなくなる恐れがあるため、どのノードもサーバーも送信しません。バッテリーの更新はメーカー純正のツールで行ってください。", "不提供电池固件更新：该传输与厂商工具不一致，可能导致电池无法使用，因此任何节点和服务器都不会发送。请使用厂商自己的工具更新电池。", "A atualização do firmware de uma bateria não é oferecida: a transferência não correspondia à da ferramenta do fabricante e podia deixar uma bateria inutilizável, por isso nenhum nó nem servidor a envia. Atualize a bateria com a ferramenta do próprio fabricante."],
   bm_opd_limits_default: ["Restores every threshold to the maker's default and saves. Your own values are lost (they stay in the record of this operation).", "Restaura todos los umbrales a los del fabricante y guarda. Tus valores se pierden (quedan en el registro de esta operación).", "Stellt alle Schwellen auf die Herstellerwerte zurück und speichert. Deine eigenen Werte gehen verloren (sie bleiben im Protokoll dieser Operation).", "Rétablit tous les seuils aux valeurs du fabricant et enregistre. Vos propres valeurs sont perdues (elles restent dans l'enregistrement de cette opération).", "Ripristina tutte le soglie ai valori del produttore e salva. I tuoi valori si perdono (restano nel registro di questa operazione).", "すべてのしきい値をメーカー既定値に戻して保存します。独自の値は失われます（この操作の記録には残ります）。", "把所有阈值恢复为厂商默认值并保存。您自己的数值会丢失（仍保留在本次操作的记录中）。", "Repõe todos os limiares nos valores do fabricante e guarda. Os seus valores perdem-se (ficam no registo desta operação)."],
   bm_opd_limits_set: ["Writes a whole group of thresholds (module voltages, cell voltages or temperatures) and saves them. Wrong values can make the battery stop protecting itself.", "Escribe un grupo entero de umbrales (tensiones del módulo, de celda o temperaturas) y los guarda. Valores erróneos pueden hacer que la batería deje de protegerse.", "Schreibt eine ganze Gruppe von Schwellen (Modulspannungen, Zellspannungen oder Temperaturen) und speichert sie. Falsche Werte können dazu führen, dass sich die Batterie nicht mehr schützt.", "Écrit un groupe entier de seuils (tensions du module, des cellules ou températures) et les enregistre. De mauvaises valeurs peuvent empêcher la batterie de se protéger.", "Scrive un intero gruppo di soglie (tensioni del modulo, delle celle o temperature) e le salva. Valori errati possono far smettere alla batteria di proteggersi.", "しきい値のグループ全体（モジュール電圧、セル電圧、温度）を書き込んで保存します。誤った値はバッテリーの自己保護を損なう恐れがあります。", "写入并保存一整组阈值（模组电压、单体电压或温度）。错误的数值可能让电池失去自我保护。", "Escreve um grupo inteiro de limiares (tensões do módulo, das células ou temperaturas) e guarda-os. Valores errados podem fazer a bateria deixar de se proteger."],
   bm_opd_mosfail_test: ["The 'Set Mosfail test' step of the maker's procedure for a replaced board. Use it only as part of that procedure.", "El paso 'Set Mosfail test' del procedimiento del fabricante para una placa sustituida. Úsalo solo dentro de ese procedimiento.", "Der Schritt 'Set Mosfail test' aus dem Herstellerverfahren für eine ersetzte Platine. Nur im Rahmen dieses Verfahrens verwenden.", "L'étape 'Set Mosfail test' de la procédure du fabricant pour une carte remplacée. À n'utiliser que dans cette procédure.", "Il passo 'Set Mosfail test' della procedura del produttore per una scheda sostituita. Usalo solo all'interno di quella procedura.", "基板交換後のメーカー手順にある「Set Mosfail test」の手順です。その手順の一部としてのみ使用してください。", "厂商更换电路板流程中的“Set Mosfail test”步骤。仅作为该流程的一部分使用。", "O passo 'Set Mosfail test' do procedimento do fabricante para uma placa substituída. Use-o só dentro desse procedimento."],
