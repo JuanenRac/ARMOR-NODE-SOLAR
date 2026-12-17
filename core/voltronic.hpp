@@ -558,6 +558,14 @@ inline bool parse_qvfw(const std::string& text, std::string& firmware) {
   return true;
 }
 
+// QMN answers the model name of the inverter, "VMIII-3000": 1 to 24 letters, digits, dashes, dots or underscores. The refusal "NAK" is not a name.
+inline bool parse_qmn(const std::string& text, std::string& model) {
+  if (text.empty() || text.size() > 24 || text == "NAK") return false;
+  for (const char c : text) if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '.' || c == '-' || c == '_')) return false;
+  model = text;
+  return true;
+}
+
 // QET answers the energy the panels have made since the unit was new: up to 12 digits, in Wh (the protocol's own unit; not confirmed on a real inverter).
 inline bool parse_qet(const std::string& text, double& watt_hours) {
   if (text.empty() || text.size() > 12) return false;
@@ -582,6 +590,7 @@ struct Bms {
 struct Extended {
   std::string day;                                  // the inverter's own date (QT), "20261128": the counters of the day, month and year are those of this date
   std::array<double, 7> energy_wh{-1, -1, -1, -1, -1, -1, -1};   // -1: not told
+  std::string model_name;                           // QMN: the model name the inverter gives, "" until it has said it
   bool has_flags = false, has_defaults = false, has_bms = false;
   std::vector<const char*> on, off;                 // the flags that are switched on and off (QFLAG)
   Ratings defaults;                                 // QDI: only the members a default has

@@ -743,7 +743,8 @@ class Poller {
     bool good = crc_ok && text != "NAK";
     if (good) {
       const More which = static_cast<More>(more_at_);
-      if (which >= More::kQsid) good = !text.empty();   // who the unit is and how it equalizes: kept as it came, for the copy
+      if (which == More::kQmn) good = voltronic::parse_qmn(text, more_.model_name);   // the name goes in the message too
+      else if (which >= More::kQsid) good = !text.empty();   // who the unit is and how it equalizes: kept as it came, for the copy
       else if (which == More::kQflag) { good = voltronic::parse_qflag(text, more_.on, more_.off); if (good) more_.has_flags = true; }
       else if (which == More::kQdi) { good = voltronic::parse_qdi(text, more_.defaults); if (good) more_.has_defaults = true; }
       else if (which == More::kQmchgcr) good = voltronic::parse_current_list(text, more_.charge_options);

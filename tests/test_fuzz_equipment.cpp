@@ -312,6 +312,7 @@ static void voltronic_fields() {
     (void)voltronic::parse_qpiri(text, ratings);
     (void)voltronic::parse_qid(text, word);
     (void)voltronic::parse_qvfw(text, word);
+    (void)voltronic::parse_qmn(text, word);
     (void)voltronic::parse_qet(text, energy);
     CHECK(true);
   }

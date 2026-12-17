@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The model name of a Voltronic inverter is read and shown:** the answer to `QMN` is now checked (1 to 24 letters, digits, dashes, dots or underscores; `NAK`, a wrong CRC, a wrong length or a damaged start are dropped) and goes into the inverter's message as `model_name`, and the web panel shows it as the model in the inverter's details in the eight languages of the panel. Read only; checked with simulated replies and not yet tried on a real inverter. The Pylontech readings `0x92`, `0x44`, `0x47`, `0x51` and `0x93` were already asked and shown.
 - **The base marker of the node follows the shared base:** the shared base now lists the `mqtt-pace` task in its task-stack guard, so the copy of this node is identical to it.
 - **The brand and model list of the panel covers the inverters, not only the batteries and Growatt:** a port can now be set in one step to Voltronic / MPP Solar (PI30, the older PI00 / PI16, PI17, PI18, PI34, PI41), Revo, Easun / ISolar SMG II or SRNE (hybrid, MPPT, MPPT register table), as it could already for Growatt, Victron and the battery brands; each choice sets only the equipment and the protocol that the firmware already has. A guard fails if a brand names a protocol the firmware does not know or a protocol of an inverter has no brand. Tried in the panel's tests only, not on real equipment.
 

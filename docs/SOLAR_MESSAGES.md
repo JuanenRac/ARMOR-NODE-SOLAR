@@ -25,7 +25,7 @@ A number the inverter sends beyond what is possible (a load of 255 %, a heat sin
 
 If the port has calibration factors (`current_factor`, `power_factor`; see NODE_FIRMWARE.md), the currents and powers of the message are already multiplied by them, once, by the node: a client must show them as they are. With the factors at 1.00 the message is exactly the reading.
 
-Optional, when the port asks for them (see PROTOCOLS.md): `pv2_v`, `pv2_a` and `pv2_w` (a second PV input; `pv_w` is then the sum of both), and for a parallel system `units` (up to ten entries with `unit`, `mode` and, when known, `serial`, `fault_code`, `grid_v`, `out_v`, `out_va`, `out_w`, `load_percent`, `battery_v`, `battery_percent`, `pv_v` and `charging_a`) with `total_out_w`, `total_out_va`, `total_load_percent` and `total_charging_a`.
+Optional, when the port asks for them (see PROTOCOLS.md): `model_name` (the model name the inverter gives to `QMN`; simulator only until tried on an inverter), `pv2_v`, `pv2_a` and `pv2_w` (a second PV input; `pv_w` is then the sum of both), and for a parallel system `units` (up to ten entries with `unit`, `mode` and, when known, `serial`, `fault_code`, `grid_v`, `out_v`, `out_va`, `out_w`, `load_percent`, `battery_v`, `battery_percent`, `pv_v` and `charging_a`) with `total_out_w`, `total_out_va`, `total_load_percent` and `total_charging_a`.
 
 ## Battery stack
 
