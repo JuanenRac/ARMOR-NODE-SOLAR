@@ -45,6 +45,23 @@ def main():
         have = re.findall(r'\["([\w-]+)",', offered.group(1))
         if sorted(have) != sorted(want) or have[0] != "auto":
             problems.append(f"the protocol list of {kind} {have} must start with auto and hold {want}")
+    # the brand and model list: every entry is a kind and a protocol the firmware knows, and every protocol of an inverter has a brand to choose
+    brands = re.findall(r'\["([^"]+)", "(\w+)", "([\w-]+)"\]', app[app.find("const BRANDS = ["):app.find("function brandPicker")])
+    if not brands:
+        problems.append("the brand list was not found")
+    for kind, enum in (("voltronic", "kVoltronic"), ("modbus", "kModbus")):
+        valid = re.search(rf"Kind::{enum}\) return among\(\{{([^}}]*)\}}\)", config)
+        known = set(re.findall(r'"([\w-]+)"', valid.group(1))) if valid else set()
+        offered = {dialect for _, k, dialect in brands if k == kind}
+        for dialect in sorted(offered - known - {"auto"}):
+            problems.append(f"the brand list offers {kind} with the protocol {dialect}, which the firmware does not know")
+        for dialect in sorted(known - {"auto"} - offered):
+            problems.append(f"the brand list has no brand for the {kind} protocol {dialect}")
+    for name, kind, _ in brands:
+        if kind not in firmware:
+            problems.append(f"the brand {name} is of the kind {kind}, which the firmware does not know")
+    if not any(name.startswith("Growatt") and (kind, dialect) == ("modbus", "growatt") for name, kind, dialect in brands):
+        problems.append("the brand list has no Growatt")
     for problem in problems:
         print("FAIL:", problem)
     print("equipment options: " + ("FAILED" if problems else "OK"))

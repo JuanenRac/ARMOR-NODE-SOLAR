@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The brand and model list of the panel covers the inverters, not only the batteries and Growatt:** a port can now be set in one step to Voltronic / MPP Solar (PI30, the older PI00 / PI16, PI17, PI18, PI34, PI41), Revo, Easun / ISolar SMG II or SRNE (hybrid, MPPT, MPPT register table), as it could already for Growatt, Victron and the battery brands; each choice sets only the equipment and the protocol that the firmware already has. A guard fails if a brand names a protocol the firmware does not know or a protocol of an inverter has no brand. Tried in the panel's tests only, not on real equipment.
+
 ## [0.8.1.2] - 5 MB update slots, paced MQTT and the serial menus split
 
 - **The publish pacer includes the header of the external-memory helper it calls,** so the image builds again after the pacer and the serial menus were merged.
