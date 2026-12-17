@@ -181,6 +181,8 @@ try {
   await pick("RS-485 profile", 2, "B4850 / Lithium Series 2.4 kWh"); await sleep(400);
   const prof = JSON.parse(await ev(`(() => { const p = S.cfg.ports[rs485ProfilePort()]; const c = [...document.querySelectorAll('section.card')].find(x => x.querySelector('h2')?.textContent === 'RS-485 profile'); return JSON.stringify([p.kind, p.dialect, p.rs485_profile, p.tx, p.rx, p.de, [...c.querySelectorAll('select')].map(s => s.selectedOptions[0].text)]); })()`));
   check("the RS-485 profile sets the equipment, the dyness answers and the pins of the SP3485, and shows the maker and model", prof[0] === "pylontech" && prof[1] === "rs485" && prof[2] === "dyness" && prof[3] === 9 && prof[4] === 10 && prof[5] === 11 && prof[6][1] === "Dyness / Turbo Energy" && prof[6][3] === "Dyness (RS485)", JSON.stringify(prof));
+  const named = JSON.parse(await ev(`(() => { const p = S.cfg.ports[rs485ProfilePort()]; return JSON.stringify([p.maker, p.model]); })()`));
+  check("the Dyness RS-485 profile also writes the maker and the model of the port (the battery does not say them), so the readings are not of an unknown maker", named[0] === "Dyness / Turbo Energy" && named[1] === "B4850 / Series 2.4 kWh" && named[1].length <= 24, JSON.stringify(named));
   await clickButton("Discard changes"); await sleep(400);
   await goto("can");
   await pick("CAN profile", 0, "Pylontech"); await sleep(400);

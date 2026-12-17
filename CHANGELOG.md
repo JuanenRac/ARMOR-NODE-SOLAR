@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A Dyness B4850 / Turbo Energy chosen in the panel now carries its maker and model:** the Dyness entry of the brand list and of the RS-485 profile writes `maker` ("Dyness / Turbo Energy") and `model` ("B4850 / Series 2.4 kWh", 22 characters, within the 24 the settings keep) in the port when they are empty, as the CAN profile already did. Such a battery knows only 0x42 and 0x47 and never says who made it, so before this the server, Studio and the screen showed an unknown maker; what the owner already wrote is kept, and the maker goes out marked as configured. New guard in `tests/check_panel_text.py` and a browser check in `tools/panel_browser_test.mjs`.
+- **The RS-485 reading tells how many cells the battery has (`cell_count`):** it is the number of cell voltages the battery sends (15 or 16 alike), so Studio and the screen show "cells in series" for a Pylontech-like pack on RS-485 as they do for the Modbus ones. New host test `test_dyness_message` follows a simulated Dyness answer (0x42 and 0x47, packs of 15 and 16 cells) to the published message and checks what such a battery never says (model, maker, serial number, chip, alarms).
+
 ## [0.8.1.3] - Menus for RS-485 and CAN, the board's own RS-485 and the maker lists
 
 - **In short:** ports (the RS-485 of the base board as port 12, and the CAN maker and model kept in the settings); the panel (a CAN menu, the Board card in Configuration, and a profile with a maker, a model and a protocol on the RS-485 and CAN pages); equipment lists (the brands and models of the inverters, Dyness B4850 / Turbo Energy, and the model name of a Voltronic inverter); the CAN bus (every frame sent goes through one gate that is off by default); tests and CI (more host tests of `core/`, the branch table of the coverage floor, and the shared base marker).

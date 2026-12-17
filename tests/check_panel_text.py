@@ -143,6 +143,9 @@ def check_brands_and_profile(table, problems):
         problems.append("the list of brands has no Dyness B4850 / Turbo Energy (RS485) with the dyness answers and address 2")
     if '(b[3] || "pylontech") === (cfg.rs485_profile || "pylontech")' not in app:
         problems.append("a brand of an RS485 battery is not read back with its rs485_profile")
+    # a Dyness does not say its maker or model: both the brand list and the RS-485 profile must write them in the port (the model is kept to 24 characters)
+    if app.count("nameDyness(base, cfg);") != 2 or 'DYNESS_MAKER = "Dyness / Turbo Energy", DYNESS_MODEL = "B4850 / Series 2.4 kWh"' not in app:
+        problems.append("the Dyness brand or its RS-485 profile does not write the maker and the model of the port")
     for needle in ('["Dyness / Turbo Energy", "B4850 / Lithium Series 2.4 kWh", "Dyness (RS485)", "pylontech", "rs485", "dyness", "2", 9600]', "const CAN_PROFILES = [", "function profileCascade(", "rs485ProfilePorts().length ? rs485ProfileCard() : null", "const RS485_PORT = 11", "canProfileCard(), canCard()", 'setValue("can.maker", r[0]); setValue("can.model", r[1])'):
         if needle not in app:
             problems.append(f"the maker, model and protocol profiles of the RS-485 and CAN pages are incomplete: {needle[:50]} is missing")
