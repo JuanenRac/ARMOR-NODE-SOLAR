@@ -236,6 +236,7 @@ class GrowattBmsDriver final : public Driver {
   std::array<std::uint8_t, 5 + 2 * kCount> frame_{};
   const char* last_error_ = "timeout";
   unsigned cycle_ = 0;
+  int misses_ = 0;
   bool more_wanted_ = true;
   bool status_known_ = false;
   int charge_allowed_ = -1, discharge_allowed_ = -1, force_charge_ = -1;
