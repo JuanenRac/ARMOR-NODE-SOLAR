@@ -143,6 +143,12 @@ def check_brands_and_profile(table, problems):
         problems.append("the list of brands has no Dyness B4850 / Turbo Energy (RS485) with the dyness answers and address 2")
     if '(b[3] || "pylontech") === (cfg.rs485_profile || "pylontech")' not in app:
         problems.append("a brand of an RS485 battery is not read back with its rs485_profile")
+    for needle in ('["Dyness / Turbo Energy", "B4850 / Lithium Series 2.4 kWh", "Dyness (RS485)", "pylontech", "rs485", "dyness", "2"]', "const CAN_PROFILES = [", "function profileCascade(", "mux ? null : rs485ProfileCard()", "canProfileCard(), canCard()"):
+        if needle not in app:
+            problems.append(f"the maker, model and protocol profiles of the RS-485 and CAN pages are incomplete: {needle[:50]} is missing")
+    for key in ("rs485ProfileTitle", "rs485ProfileIntro", "rs485ProfileHint", "canProfileTitle", "canProfileIntro", "canProfileHint", "profMaker", "profModel", "profProtocol", "profPort", "profChoose"):
+        if key not in table:
+            problems.append(f"the panel has no text {key}")
     if '["direct", t("profileDirect")], ["mux", t("profileMux")]' not in app:
         problems.append("the board profile is not offered as direct or mux")
 

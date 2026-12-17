@@ -164,6 +164,21 @@ try {
   await goto("rs485");
   body = await text();
   check("the RS-485 page tells the pins of the SP3485 module", body.includes("SP3485") && body.includes("GPIO 9") && body.includes("GPIO 11"));
+  // the profile of the RS-485 page: maker, then model, then protocol, set on one port with the board's pins
+  const pick = (cardTitle, index, value) => ev(`(() => { const c = [...document.querySelectorAll('section.card')].find(x => x.querySelector('h2')?.textContent === ${JSON.stringify(cardTitle)}); const sel = c.querySelectorAll('select')[${index}]; sel.value = ${JSON.stringify(value)}; sel.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await ev("S.cfg.profile = 'direct'; render();"); await sleep(300);   // the profile of this page is for the direct wiring (the mux board has no RS-485 port yet)
+  await pick("RS-485 profile", 1, "Dyness / Turbo Energy"); await sleep(400);
+  await pick("RS-485 profile", 2, "B4850 / Lithium Series 2.4 kWh"); await sleep(400);
+  const prof = JSON.parse(await ev(`(() => { const p = S.cfg.ports[rs485ProfilePort()]; const c = [...document.querySelectorAll('section.card')].find(x => x.querySelector('h2')?.textContent === 'RS-485 profile'); return JSON.stringify([p.kind, p.dialect, p.rs485_profile, p.tx, p.rx, p.de, [...c.querySelectorAll('select')].map(s => s.selectedOptions[0].text)]); })()`));
+  check("the RS-485 profile sets the equipment, the dyness answers and the pins of the SP3485, and shows the maker and model", prof[0] === "pylontech" && prof[1] === "rs485" && prof[2] === "dyness" && prof[3] === 9 && prof[4] === 10 && prof[5] === 11 && prof[6][1] === "Dyness / Turbo Energy" && prof[6][3] === "Dyness (RS485)", JSON.stringify(prof));
+  await clickButton("Discard changes"); await sleep(400);
+  await goto("can");
+  await pick("CAN profile", 0, "Pylontech"); await sleep(400);
+  const canProf = JSON.parse(await ev(`JSON.stringify([S.cfg.can.bitrate, S.cfg.can.tx, S.cfg.can.rx, S.cfg.can.silent])`));
+  check("the CAN profile sets the bitrate of its protocol and the pins of the TJA1057", canProf[0] === 500000 && canProf[1] === 12 && canProf[2] === 13 && canProf[3] === 14, JSON.stringify(canProf));
+  await clickButton("Discard changes"); await sleep(400);
+  await goto("rs485");
+  await ev("S.cfg.profile = 'direct'; render();"); await sleep(300);
   await ev(`(() => { const sel = document.querySelector('.brand-picker'); const o = [...sel.options].find(x => x.text.startsWith('Dyness B4850')); sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await sleep(500);
   const dyness = JSON.parse(await ev(`(() => { const sel = document.querySelector('.brand-picker'); const h = sel.closest('section.card').querySelector('h2').textContent; const p = S.cfg.ports[Number(/^Port (\\d+)/.exec(h)[1]) - 1]; return JSON.stringify([sel.selectedOptions[0].text, p.kind, p.dialect, p.rs485_profile, String(p.addresses)]); })()`));
