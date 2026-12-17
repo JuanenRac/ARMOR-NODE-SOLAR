@@ -35,6 +35,8 @@ add_executable(test_battery_history test_battery_history.cpp)
 add_executable(test_usb test_usb.cpp)
 # a battery on the CAN bus, with made-up frames
 add_executable(test_can test_can.cpp)
+# what the node may send on that bus: the switch, the closed list, the pace and the audit, with a recording bus
+add_executable(test_can_transmit test_can_transmit.cpp)
 # the further reading questions, the Seplos and Growatt readers and the guard that none of them writes
 add_executable(test_readonly test_readonly.cpp)
 # the fault names, identities and further battery protocols (PACE, Seplos alarms, the Pylontech system commands), the extremes of a CAN battery and the owner's own labels
@@ -107,6 +109,7 @@ target_compile_definitions(test_image_board_alt PRIVATE ARMOR_BOARD_S3_ETH=1)
 enable_testing()
 add_test(NAME usb COMMAND test_usb)
 add_test(NAME can COMMAND test_can)
+add_test(NAME can_transmit COMMAND test_can_transmit)
 add_test(NAME readonly COMMAND test_readonly)
 add_test(NAME equipment_more COMMAND test_equipment_more)
 add_test(NAME sensitive_lock COMMAND test_sensitive_lock)
