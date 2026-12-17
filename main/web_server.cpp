@@ -89,7 +89,7 @@ constexpr char kCookie[] = "armor_session";
 // so with one shared name a login over HTTP after one over HTTPS looked as if it did nothing.
 constexpr char kCookieTls[] = "armor_session_tls";
 constexpr std::size_t kMaxBody = 12 * 1024;
-constexpr std::size_t kMaxFirmware = 0x2E0000;   // a slot of the partition table is 0x300000
+constexpr std::size_t kFirmwareSafetyCap = 0x800000;   // a sanity cap only: the real limit is the size of the slot, read from the partition (image_too_big_for_slot)
 
 std::mutex g_lock;
 std::mutex g_setup_lock;
@@ -1064,13 +1064,14 @@ esp_err_t post_ota(httpd_req_t* r) {
   if (maintenance::busy()) return send_error(r, 409, "battery_busy");   // a battery operation is not cut
   const node_control::UploadGuard upload_guard;   // the node does not restart, pause or go to standby in the middle of an upload
   const std::size_t total = r->content_len;
-  if (total < 100 * 1024 || total > kMaxFirmware) return send_error(r, 413, "bad_size");
+  if (total < 100 * 1024 || total > kFirmwareSafetyCap) return send_error(r, 413, "bad_size");
   store::snapshot_settings(esp_app_get_description()->version);   // a copy of the settings, for the start to use if the new firmware cannot read them
   // One writer of the slot at a time: an installation from GitHub, a copy of the slot or another upload would write the same flash.
   if (!github_update::begin_manual_write()) return send_error(r, 409, "ota_busy");
   struct Release { ~Release() { github_update::end_manual_write(); } } release;
   const esp_partition_t* target = esp_ota_get_next_update_partition(nullptr);
   if (target == nullptr) return send_error(r, 500, "no_partition");
+  if (total > target->size) return send_error(r, 413, "image_too_big_for_slot");   // the slot is the partition table's to size
   esp_ota_handle_t handle = 0;
   if (esp_ota_begin(target, total, &handle) != ESP_OK) return send_error(r, 500, "ota_begin");
   github_update::SlotWrite written(target);   // an upload that is cut or refused does not stay able to start

@@ -5,7 +5,8 @@
 #   2. the clock still applies the zone only at start;
 #   3. the panel can no longer tell the person that a restart is needed (the restart_required answer, the note in eight languages and the Restart button);
 #   4. put_config keeps a whole config::Settings on the stack (the web, Bluetooth and serial set-up paths all run it in a task with a small stack);
-#   5. the settings are no longer read tolerantly, a serial set-up no longer sets the Wi-Fi as the way in, or the update check loses its answer for a release without an image for the board.
+#   5. the settings are no longer read tolerantly, a serial set-up no longer sets the Wi-Fi as the way in, or the update check loses its answer for a release without an image for the board;
+#   6. the size of an application slot is fixed in the code instead of read from the partition, or partitions.csv overlaps, leaves the flash, misaligns an application or has a slot under 5 MB.
 # Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 from __future__ import annotations
 
@@ -63,11 +64,44 @@ def problems_of() -> list[str]:
         problems.append("the status LED is not told that a firmware is being written (main/status_led_hw.cpp, github_update::writing)")
     if update and "no_asset_for_board" not in update:
         problems.append("main/github_update.cpp does not answer no_asset_for_board when a newer release has no image for this board (the panel would say \"up to date\")")
-    limit = re.search(r"kMaxFirmware\s*=\s*(0x[0-9a-fA-F]+|\d+)", update)
-    slots = [int(size, 0) for size in re.findall(r"^ota_\d,\s*app,\s*ota_\d,\s*\w+,\s*(0x[0-9a-fA-F]+|\d+)", read("partitions.csv"), re.M)]
-    if update and limit and slots and int(limit.group(1), 0) > min(slots):
-        problems.append("main/github_update.cpp: kMaxFirmware is larger than an application slot of partitions.csv, so an image that fits nowhere would start to download")
+    # the size of an application slot is the table's to say: a fixed limit in the code would stay behind when the table grows (or let a bigger image start to download when it shrinks)
+    for name, text in (("main/github_update.cpp", update), ("main/web_server.cpp", web)):
+        if text and re.search(r"\bkMaxFirmware\s*=", text):
+            problems.append(name + ": the largest image is a fixed constant (kMaxFirmware); read the size of the slot from esp_ota_get_next_update_partition()->size and keep only a safety cap")
+    if update and ("image_too_big_for_slot" not in update or "target->size" not in update):
+        problems.append("main/github_update.cpp does not refuse an image that is bigger than the slot with image_too_big_for_slot (the size of the slot is read from the partition)")
+    if "post_ota" in web and ("image_too_big_for_slot" not in web or "target->size" not in web):
+        problems.append("main/web_server.cpp: the upload of an image does not compare its size with the slot (target->size) and answer image_too_big_for_slot")
+    problems.extend(table_problems(read("partitions.csv")))
     return problems
+
+
+FLASH_END = 0x1000000      # the 16 MB flash of the boards
+FIRST_FREE = 0x9000        # the boot loader and the partition table come first
+MIN_SLOT = 0x500000        # an application slot is 5 MB
+
+
+def table_problems(text: str) -> list[str]:
+    """What the partition table must keep: no overlap, applications on a 0x10000 boundary, inside the flash, two slots of at least 5 MB."""
+    rows = []
+    for line in text.splitlines():
+        cells = [c.strip() for c in line.split("#")[0].split(",")]
+        if len(cells) >= 5 and re.fullmatch(r"0x[0-9a-fA-F]+", cells[3]) and re.fullmatch(r"0x[0-9a-fA-F]+", cells[4]):
+            rows.append((cells[0], cells[1], int(cells[3], 0), int(cells[4], 0)))
+    found: list[str] = []
+    ordered = sorted(rows, key=lambda row: row[2])
+    for (name, _kind, offset, size), later in zip(ordered, ordered[1:] + [None], strict=True):
+        if later is not None and offset + size > later[2]:
+            found.append(f"partitions.csv: {name} overlaps {later[0]}")
+        if offset < FIRST_FREE or offset + size > FLASH_END:
+            found.append(f"partitions.csv: {name} is outside the flash (or on the boot loader / the table)")
+    for name, kind, offset, size in rows:
+        if kind == "app" and (offset % 0x10000 or size % 0x10000):
+            found.append(f"partitions.csv: the application {name} is not on a 0x10000 boundary")
+    slots = [size for _name, kind, _offset, size in rows if kind == "app"]
+    if slots and (len(slots) < 2 or min(slots) < MIN_SLOT):
+        found.append("partitions.csv: the table needs two application slots of at least 5 MB")
+    return found
 
 
 def main() -> int:
