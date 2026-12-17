@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The ports have three menus in the panel: Serial ports (RS-232), USB and RS-485.** *Serial ports* is now only for RS-232 (the board profile, the ports that are not RS-485, the capture of the exchanges and the battery that talks CAN); the new *USB* page holds the inverter on the native USB socket and its port 11; the new *RS-485* page holds the ports with a DE pin or with an RS-485 protocol of a battery (Pylontech over RS-485, PACE, Modbus RTU of Daly or JK, Seplos V3), and says that the multiplexer board has none. A port that is not switched on is offered on both serial pages. Nothing is renamed and no setting moves: the same keys in the same place of the settings file and the same API, so a saved configuration loads as before. The help has a new RS-485 topic and the other two say which ports they are for; every new text is in the eight languages. The check of the panel texts (`tests/check_panel_text.py`) and the browser test follow the three pages. Checked by the panel-text test; not tried in a browser on a board.
+
 ## [0.8.1.1] - Stack of the start-up task
 
 - **The start-up task has a bigger stack (24 KB instead of 16 KB):** a node with six battery ports restarted by itself right after an update with 'A stack overflow in task main' and went back to the previous image, so the update never stayed. The task is deleted when the start-up ends, so the memory is free again afterwards. Not tried on a board.

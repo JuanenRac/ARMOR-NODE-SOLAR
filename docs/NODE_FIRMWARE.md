@@ -79,6 +79,14 @@ an emulated port...). Each enabled port has:
 - **Speed**, **seconds between readings**, and for a battery how many modules to read cell by cell.
 - **RX, TX and DE pins.** DE is the direction pin of an RS485 transceiver (high while the node sends; tie DE and RE together).
 
+**Where the ports are in the panel.** The ports are shown in three menus; the settings are the same ones, in the same place of the settings file (`ports`, `usb_host`, `can`, `profile`, `mux`, `capture`), and only the page that shows each of them changes:
+
+- **Serial ports (RS-232):** the board profile (direct or multiplexer) with its groups and lights, the ports that are not RS-485 (every port of the multiplexer board is RS-232), the capture of the exchanges and the battery that talks CAN.
+- **RS-485:** the ports with a DE pin or with an RS-485 protocol of a battery (Pylontech over RS-485, PACE, Modbus RTU of Daly or JK, Seplos V3). The multiplexer board has no RS-485 ports. A port that is not switched on is offered on both pages: one switched on from a page stays on it until the person leaves the page, and afterwards it is shown on the page its DE pin and protocol say.
+- **USB:** the inverter on the native USB socket (`usb_host`: its switch, vendor and product, the recovery from a lost link) and its own port 11. On the Ethernet board the page only says the socket is not available.
+
+The help of the panel has a topic for each of the three.
+
 **Emulated ports** time the line by software: an interrupt on every edge of the RX pin notes the time and the bytes are worked out from those times, and a hardware
 timer changes the TX pin at every bit. They are for slow lines: **up to 19200 baud** (the panel refuses more). The Pylontech console runs at 115200 baud, so it needs a
 hardware port; the Voltronic inverters (2400 baud) and the ANT-BMS (19200 baud) fit an emulated one. The chip has four hardware timers only, so **the seven emulated
@@ -191,7 +199,7 @@ if the equipment shares its ground with a battery bank, with a common ground on 
    already made keep the identity they were given, so the two are not unified. A tool that looks for a node by the MAC it sees on the cable must not use it to derive the setup code.
 3. After the setup the node keeps its own Wi-Fi **ARMOR-NODE-SOLAR-xxxxxx** (its password is the setup code; change it in the Wi-Fi page) so it can always be reached, and
    joins the network you gave it. Holding BOOT for 8 seconds within 30 seconds of power-up erases the settings and the users.
-4. In the panel: **Serial ports** (enable and set each port, save, restart), **Broker** (the address and the identity), **Readings** (the last reading of every port).
+4. In the panel: **Serial ports (RS-232)**, **RS-485** and **USB** (enable and set each port, save, restart), **Broker** (the address and the identity), **Readings** (the last reading of every port).
 5. On the broker: `sudo scripts/mqtt_identity.sh add solar-node <node id>` (ARMOR-DEVOPS) makes the node's identity, which may write `armor/solar/<node id>/#` and
    nothing else. In Studio, *Inverters* and *Batteries* declare the equipment with the same node id and device name; the first reading fills it in.
 

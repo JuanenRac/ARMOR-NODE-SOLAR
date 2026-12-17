@@ -80,6 +80,46 @@ def check_menu_split(table, problems):
             problems.append(f"{key} still sends the person to the Network page for something on the Configuration page")
 
 
+def check_serial_menus(table, problems):
+    """The ports of the node are three menus: Serial ports (RS-232), USB and RS-485, each with its tip, its text and its help; the USB card is only on the USB page and the RS-485 page is without the mux board's ports."""
+    app = (ROOT / "panel" / "app.js").read_text(encoding="utf-8")
+
+    def body(name):
+        start = app.find(f"function {name}(")
+        return app[start:app.find("\n}", start)] if start >= 0 else ""
+
+    for page, label in (("ports", "navPorts"), ("usb", "navUsb"), ("rs485", "navRs485")):
+        if f'{{ id: "{page}",' not in app or f'label: "{label}"' not in app or f'case "{page}": content = ' not in app:
+            problems.append(f"the menu or the router does not offer the page {page}")
+        for key in (label, "tip_" + label):
+            if key not in table:
+                problems.append(f"the panel has no text {key}")
+    pages = {name: body(name) for name in ("portsPage", "rs485Page", "usbPage")}
+    for name in ("captureCard(", "canCard(", "boardCard("):
+        if name not in pages["portsPage"] or name in pages["rs485Page"] or name in pages["usbPage"]:
+            problems.append(f"{name[:-1]} belongs to the RS-232 page only")
+    if "usbCard(" not in pages["usbPage"] or "usbCard(" in pages["portsPage"] or "usbCard(" in pages["rs485Page"] or "portCard(USB_PORT)" not in pages["usbPage"] or "portCard(USB_PORT)" in pages["portsPage"]:
+        problems.append("the USB card and the USB inverter's port belong to the USB page only")
+    if 'portCardsFor("rs232")' not in pages["portsPage"] or 'portCardsFor("rs485")' not in pages["rs485Page"] or "rs485MuxNote" not in pages["rs485Page"]:
+        problems.append("the RS-232 and RS-485 pages do not each list their own ports (and the RS-485 page the note about the mux board)")
+    for key in ("portsRs232Intro", "rs485Intro", "rs485MuxNote", "usbUnavailable", "navHelpTab_rs485", "help_rs485_title", "help_rs485_text"):
+        if key not in table:
+            problems.append(f"the panel has no text {key}")
+    if '"rs485"' not in app[app.find("const HELP_TOPICS"):app.find("\n", app.find("const HELP_TOPICS"))]:
+        problems.append("the help has no RS-485 topic")
+    for key in ("help_ports_text", "help_usb_text", "noPorts"):
+        for language, text in enumerate(table.get(key, [])):
+            if "Ports page" in text and language == 0:
+                problems.append(f"{key} still sends the person to the Ports page")
+    for language, text in enumerate(table.get("help_rs485_text", [])):
+        for word in ("DE", "MAX485", "9600"):
+            if word not in text:
+                problems.append(f"help_rs485_text: the text {language} does not mention {word}")
+    for language, text in enumerate(table.get("help_ports_text", [])):
+        if "RS-232" not in text or "RS-485" not in text:
+            problems.append(f"help_ports_text: the text {language} does not say which ports it is for")
+
+
 def check_address_card(table, problems):
     """DHCP or a fixed address (with mask, gateway and DNS) is offered on every board, one with only Wi-Fi included: on the Network page and on the first screen."""
     app = (ROOT / "panel" / "app.js").read_text(encoding="utf-8")
@@ -142,6 +182,7 @@ def main():
     check_help_and_frames(table, problems)
     check_panel_features(table, problems)
     check_menu_split(table, problems)
+    check_serial_menus(table, problems)
     check_address_card(table, problems)
     check_backup_switch(table, problems)
     if problems:
