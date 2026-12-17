@@ -285,6 +285,7 @@ class PylontechRs485Driver final : public Driver {
       m.full_capacity_ah = in.total_mah / 1000.0;
       m.soc_percent = static_cast<int>((in.remaining_mah * 100 + in.total_mah / 2) / in.total_mah);
     }
+    m.cell_count = static_cast<int>(m.cells_v.size());   // the battery says how many cells it has by the cells it sends (15 or 16 alike); the screens show it as "cells in series"
     pylontech::label_rs485_temperatures(m);
     pylontech::keep_plausible(m);
     return m;

@@ -236,6 +236,30 @@ static void test_dyness_profile() {
   CHECK(cycle(full, refusing) == Rx::kDone && commands_of(refusing) == (std::vector<unsigned>{0x42, 0x92}));
 }
 
+// SIMULATED capture of a Dyness B4850 / Turbo Energy answering 0x42 and 0x47 only (the frames are made up from the V3.3 layout, with the figures of the Battery above; no real unit
+// was read): follows every field to the message the node publishes, for a pack of 15 and for one of 16 cells, and says which fields such a battery never gives.
+static void test_dyness_message() {
+  for (const std::size_t cells : {std::size_t{15}, std::size_t{16}}) {
+    d::PylontechRs485Driver driver;
+    driver.set_extended(true);
+    driver.set_bus({2}, true);   // the default: the master at address 2 answers for "FF"
+    Bus bus;
+    bus.knows_more = false;
+    Battery pack;
+    pack.cells_mv = std::vector<int>(cells, 3330);
+    pack.temps_dc = {250, 240, 241, 242};   // four sensors
+    bus.at[2] = {pack};
+    CHECK(cycle(driver, bus) == Rx::kDone && commands_of(bus) == (std::vector<unsigned>{0x42, 0x47}));
+    const std::vector<p::Module>& m = driver.out().modules;
+    CHECK(m.size() == 1 && m[0].cells_v.size() == cells && m[0].cell_count == static_cast<int>(cells) && m[0].cycles == 12 && m[0].soc_percent == 80);
+    const std::string json = armor::solar::battery_json("sim", "dyness", 1000, m, 0, &driver.out().system);
+    CHECK(has(json, "\"modules\":1") && has(json, "\"cell_count\":" + std::to_string(cells)) && has(json, "\"cycles\":12") && has(json, "\"soc_percent\":80") && has(json, "\"cells_v\":[3.33"));
+    CHECK(has(json, "\"temperature_sensors\"") && has(json, "\"bms_system\"") && has(json, "\"charge_voltage_v\":54") && has(json, "\"max_charge_a\":50"));
+    // what a battery that knows only 0x42 and 0x47 never says: its model, its maker, its serial number, its chip and its alarms (so "alarm" is false whatever the pack does)
+    CHECK(!has(json, "\"model\"") && !has(json, "\"manufacturer\"") && !has(json, "\"serial\"") && !has(json, "\"chip\"") && !has(json, "\"flags\"") && has(json, "\"alarm\":false"));
+  }
+}
+
 static void test_only_reading_commands() {
   // whatever the addresses and the profile, nothing but a reading command is ever built
   for (const bool lite : {false, true}) {
@@ -258,6 +282,7 @@ int main() {
   test_a_missing_address_and_a_stranger();
   test_alarms_and_serials_of_every_module();
   test_dyness_profile();
+  test_dyness_message();
   test_only_reading_commands();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;

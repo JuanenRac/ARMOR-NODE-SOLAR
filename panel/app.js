@@ -598,6 +598,13 @@ const BRANDS = [
   ["Voltronic / MPP Solar Axpert, PIP, MKS (PI30)", "voltronic", "pi30"], ["Voltronic / MPP Solar, older units (PI00 / PI16, no CRC)", "voltronic", "pi00"], ["Revo / some PIP-GK (REVO)", "voltronic", "revo"],
   ["InfiniSolar 5K / LV6K / WP / TWIN (PI17)", "voltronic", "pi17"], ["InfiniSolar V / SunGoldPower / LV5048 (PI18)", "voltronic", "pi18"], ["Voltronic / MPP Solar MPPT (PI34)", "voltronic", "pi34"], ["LV5048 (PI41)", "voltronic", "pi41"],
   ["Easun / ISolar SMG II (Modbus)", "modbus", "smg2"], ["SRNE hybrid inverter (Modbus)", "modbus", "srne-hybrid"], ["SRNE MPPT charger (Modbus)", "modbus", "srne-mppt"], ["SRNE MPPT charger (Modbus, register table)", "modbus", "srne-mppt-table"]];
+// A Dyness B4850 / Turbo Energy does not say who made it (it knows only 0x42 and 0x47), so the port carries the maker and the model the owner chose: the server, Studio and the screen then
+// show "Dyness / Turbo Energy" and not an unknown maker. What the owner already wrote is kept.
+const DYNESS_MAKER = "Dyness / Turbo Energy", DYNESS_MODEL = "B4850 / Series 2.4 kWh";
+function nameDyness(base, cfg) {
+  if (!cfg.maker) setValue(base + "maker", DYNESS_MAKER);
+  if (!cfg.model) setValue(base + "model", DYNESS_MODEL);
+}
 function brandPicker(index, kindChanged) {
   const cfg = S.cfg.ports[index], base = "ports." + index + ".";
   // A brand of an RS485 battery is read back from three values: the kind, the dialect and the answers the battery gives (rs485_profile, "pylontech" unless the entry says otherwise).
@@ -610,6 +617,7 @@ function brandPicker(index, kindChanged) {
     if (b[2] === "rs485") {
       setValue(base + "rs485_profile", b[3] || "pylontech");
       if (b[4] && !cfg.addresses) setValue(base + "addresses", b[4]);   // the address the battery has by default (2: the master)
+      if (b[3] === "dyness") nameDyness(base, cfg);
     }
     setValue(base + "baud", index === RS485_PORT && b[1] === "pylontech" ? 9600 : 0);   // an emulated line keeps 19200 baud at most: the console's default speed does not fit it
     kindChanged(b[1]);
@@ -1135,6 +1143,7 @@ function applyRs485Profile(r) {
   const port = rs485ProfilePort(), base = "ports." + port + ".", cfg = S.cfg.ports[port];
   setValue(base + "kind", r[3]); setValue(base + "dialect", r[4]); setValue(base + "baud", port === RS485_PORT ? r[7] : 0);
   if (r[4] === "rs485") setValue(base + "rs485_profile", r[5]);
+  if (r[5] === "dyness") nameDyness(base, cfg);
   if (r[6] && !cfg.addresses) setValue(base + "addresses", r[6]);
   if (port !== RS485_PORT) { setValue(base + "tx", MODULE_RS485.tx); setValue(base + "rx", MODULE_RS485.rx); setValue(base + "de", MODULE_RS485.de); }
   render();
