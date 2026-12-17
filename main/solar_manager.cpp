@@ -865,9 +865,10 @@ static void start_mux(const config::Settings& settings) {
     config::MuxSlot where;
     const bool in_profile = i < config::kPortCount && config::mux_slot_of(settings.mux, i, where);   // port 11 (the USB inverter) is on no multiplexer
     const bool usb = config::on_usb(g_usb, i);
+    const bool module = i == config::kRs485Slot && board::kHasRs485Module;   // port 12, the board's RS-485 transceiver: no multiplexer, its own emulated line on fixed pins
     s.usb = usb;
-    s.enabled = cfg.enabled && (in_profile || usb);
-    s.soft = false;
+    s.enabled = cfg.enabled && (in_profile || usb || module);
+    s.soft = module;
     s.kind = cfg.kind; s.name = cfg.name;
     s.rs485_frames = cfg.kind == "pylontech" && config::pylontech_on_rs485(cfg.dialect);
     s.baud = config::effective_baud(cfg);
@@ -876,6 +877,7 @@ static void start_mux(const config::Settings& settings) {
     if (in_profile) { s.group = static_cast<int>(where.group); s.channel = static_cast<int>(where.channel); s.rx = settings.mux[where.group].rx; s.tx = settings.mux[where.group].tx; }
     s.state = s.enabled ? "starting" : "disabled";
     if (usb) { s.group = -1; s.rx = -1; s.tx = -1; if (s.enabled) xTaskCreate(port_task, "port-usb", 6144, &slot, 5, nullptr); continue; }
+    if (module) { s.group = -1; s.rx = cfg.rx; s.tx = cfg.tx; s.de = cfg.de; if (s.enabled) xTaskCreate(port_task, "port12", 6144, &slot, 5, nullptr); continue; }
     if (s.enabled) g_groups[where.group].ports.push_back(i);
   }
   leds::start(settings.leds, settings);
@@ -910,7 +912,7 @@ void start(const config::Settings& settings, Publish publish) {
     PortStatus& s = slot.status;
     s.number = static_cast<int>(i + 1);
     const bool usb_inverter = config::on_usb(g_usb, i);
-    const bool enabled = cfg.enabled && (i != config::kUsbSlot || usb_inverter);   // port 11 runs only as the USB inverter (never on the Ethernet board)
+    const bool enabled = cfg.enabled && (i != config::kUsbSlot || usb_inverter) && (i != config::kRs485Slot || board::kHasRs485Module);   // port 11 runs only as the USB inverter (never on the Ethernet board), port 12 only where the board has its RS-485 transceiver
     s.enabled = enabled;
     s.soft = config::is_soft_port(i);
     s.kind = cfg.kind; s.name = cfg.name;

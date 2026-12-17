@@ -48,6 +48,12 @@ inline Frame keepalive() {
 
 class Battery {
  public:
+  // The maker and model the owner wrote for this battery (up to 32 and 24 characters, as for a port); anything longer is ignored.
+  void set_label(const std::string& maker, const std::string& model) {
+    label_maker_ = maker.size() <= 32 ? maker : std::string();
+    label_model_ = model.size() <= 24 ? model : std::string();
+  }
+
   void on_frame(const Frame& f, std::uint64_t now_ms) {
     ++frames_;
     keep_raw(f, now_ms);
@@ -110,6 +116,9 @@ class Battery {
       if (max_discharge_a_ >= 0) m.max_discharge_a = max_discharge_a_;
     }
     m.manufacturer = maker_;
+    // What the owner chose in the settings (can.maker, can.model) stands where the battery says nothing: a maker the battery itself sends in 0x35E is never replaced, and this layout carries no model.
+    if (maker_.empty() && !label_maker_.empty()) { m.manufacturer = label_maker_; m.manufacturer_configured = true; }
+    if (!label_model_.empty()) m.model = label_model_;
     if (fresh(alarms_at_, now_ms)) {
       const unsigned protect1 = alarms_[0], protect2 = alarms_[1], warn1 = alarms_[2], warn2 = alarms_[3];
       // a protection is the console's word of an alarm, a warning its notice ("High", "Low")
@@ -245,7 +254,7 @@ class Battery {
   int soc_ = -1, soh_ = -1, modules_ = -1;
   std::uint8_t requests_ = 0;
   std::array<std::uint8_t, 4> alarms_{};
-  std::string maker_;
+  std::string maker_, label_maker_, label_model_;
   std::uint64_t pairs_at_ = 0, range_at_ = 0, where_at_ = 0, online_at_ = 0;
   std::array<std::uint8_t, 8> pairs_{};
   double cell_low_ = 0, cell_high_ = 0, low_c_ = 0, high_c_ = 0;

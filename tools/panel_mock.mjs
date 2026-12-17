@@ -56,6 +56,7 @@ const config = {
     { enabled: false, kind: "voltronic", name: "port9", baud: 0, rx: 40, tx: 41, de: -1, poll_s: 0, modules: 0, dialect: "auto" },
     { enabled: false, kind: "voltronic", name: "port10", baud: 0, rx: 42, tx: 1, de: -1, poll_s: 0, modules: 0, dialect: "auto" },
     { enabled: false, kind: "voltronic", name: "inverter-usb", baud: 9600, rx: -1, tx: -1, de: -1, poll_s: 0, modules: 0, dialect: "auto" },
+    { enabled: false, kind: "voltronic", name: "rs485", baud: 0, rx: 10, tx: 9, de: 11, poll_s: 0, modules: 0, dialect: "auto" },   // port 12: the board's own RS-485
   ],
   profile: process.argv.includes("--mux") ? "mux" : "direct",
   mux: [{ tx: 15, rx: 16, s0: 17, s1: 18, channels: 4 }, { tx: 1, rx: 2, s0: 38, s1: 46, channels: 4 }, { tx: 40, rx: 41, s0: 42, s1: -1, channels: 2 }],
@@ -65,6 +66,7 @@ const config = {
   security: { seal_secrets: false, ota_check_board: true, ota_require_board_mark: true, ota_require_sig: false },
   capture: { enabled: false, frames: 48 },
   wifi_watch: { enabled: false, weak_dbm: -75, weak_minutes: 5 },
+  can: { enabled: false, name: "battery-can", tx: 12, rx: 13, silent: 14, bitrate: 500000, listen_only: true, keepalive: false, transmit: false, transmit_min_ms: 1000, poll_s: 10, led: 0, maker: "", model: "" },
   usb_host: { enabled: false, vid: "", pid: "", quiet_log: true, storm_after_s: 30, calm_s: 15, retry_pause_ms: 1000 },
   web: { mode: "both" },
   ble: { mode: "setup" },
@@ -102,7 +104,7 @@ const ports = () => config.ports.map((p, i) => {
   const slot = config.profile === "mux" ? muxSlot(i) : null;
   const state = !p.enabled ? "disabled" : i === 3 ? "silent" : i === 4 ? "listening" : "reporting";
   const on = p.enabled && state !== "silent";
-  return { port: i + 1, enabled: p.enabled && (config.profile !== "mux" || !!slot || i === 10), soft: config.profile !== "mux" && i >= 3 && i < 10, ...(i === 10 ? { usb: true } : {}), invert: !!p.invert, ...(slot ? { group: "ABC"[slot.group], channel: slot.channel + 1 } : {}), kind: p.kind, name: p.name, baud: p.baud || (p.kind === "pylontech" ? 115200 : p.kind === "ant" ? 19200 : p.kind === "raw" ? 9600 : 2400), rx: p.rx, tx: p.tx, de: p.de, poll_s: 5, state, error: i === 3 ? "timeout" : "",
+  return { port: i + 1, enabled: p.enabled && (config.profile !== "mux" || !!slot || i >= 10), soft: (config.profile !== "mux" && i >= 3 && i < 10) || i === 11, ...(i === 10 ? { usb: true } : {}), invert: !!p.invert, ...(slot ? { group: "ABC"[slot.group], channel: slot.channel + 1 } : {}), kind: p.kind, name: p.name, baud: p.baud || (p.kind === "pylontech" ? 115200 : p.kind === "ant" ? 19200 : p.kind === "raw" ? 9600 : 2400), rx: p.rx, tx: p.tx, de: p.de, poll_s: 5, state, error: i === 3 ? "timeout" : "",
     bytes_rx: on ? 48000 + Math.floor((Date.now() - started) / 100) : 0, bytes_tx: p.enabled && p.kind !== "raw" ? 900 : 0, replies_ok: on && p.kind !== "raw" ? 410 : 0, replies_bad: 1, timeouts: i === 3 ? 42 : 2, readings: on && p.kind !== "raw" ? 1 + Math.floor((Date.now() - started) / 5000) : 0, overruns: 0, framing_errors: 0, ...(p.kind === "ant" && on ? { detail: "new charge=1 discharge=1 balancer=0 cells=16" } : {}) };
 });
 let antRead = null;

@@ -22,6 +22,10 @@ static can::Frame frame(std::uint32_t id, std::initializer_list<int> bytes) {
   return f;
 }
 static bool has(const std::string& text, const char* part) { return text.find(part) != std::string::npos; }
+static bool says_path(const config::Problems& problems, const char* path) {
+  for (const auto& problem : problems) if (problem.path == path) return true;
+  return false;
+}
 
 int main() {
   can::Battery battery;
@@ -78,6 +82,50 @@ int main() {
   CHECK(says(s, "can.bitrate"));
   s.can.rx = 12;
   CHECK(says(s, "can.rx"));
+  // the maker and model the panel's CAN profile names: empty by default, kept in the settings file and read back, with the limits of a port's maker and model
+  config::Settings chosen = config::default_settings("a1b2c3");
+  chosen.sta.enabled = true;
+  chosen.sta.ssid = "bench";
+  CHECK(chosen.can.maker.empty() && chosen.can.model.empty());
+  chosen.can.maker = "Dyness / Turbo Energy";
+  chosen.can.model = "B4850 / Lithium Series 2.4 kWh";
+  CHECK(config::validate(chosen).empty());
+  config::Settings back;
+  config::Problems problems;
+  CHECK(config::load(config::to_json(chosen, true), config::default_settings("000000"), back, problems) && back.can.maker == chosen.can.maker && back.can.model == chosen.can.model);
+  CHECK(has(config::to_json(chosen, false), "\"maker\":\"Dyness / Turbo Energy\""));   // the panel gets them too
+  // a document from before has none: the node's own stay
+  CHECK(config::load(R"({"can":{"enabled":false}})", chosen, back, problems) && back.can.maker == chosen.can.maker && back.can.model == chosen.can.model);
+  CHECK(config::load(R"({"can":{"maker":"","model":""}})", chosen, back, problems) && back.can.maker.empty() && back.can.model.empty());
+  problems.clear();
+  CHECK(!config::load(R"({"can":{"maker":"123456789012345678901234567890123"}})", chosen, back, problems) && says_path(problems, "can.maker"));
+  problems.clear();
+  CHECK(!config::load(R"({"can":{"model":"1234567890123456789012345"}})", chosen, back, problems) && says_path(problems, "can.model"));
+  problems.clear();
+  CHECK(!config::load(R"({"can":{"maker":5}})", chosen, back, problems) && says_path(problems, "can.maker"));
+  chosen.can.maker = "Bad\nname";
+  CHECK(says(chosen, "can.maker"));
+  chosen.can.maker = "Dyness";
+  chosen.can.model = std::string("a") + '\t';
+  CHECK(says(chosen, "can.model"));
+  // the message carries them when the battery does not say them: a maker the battery sends is never replaced, and this layout has no model
+  can::Battery labelled;
+  labelled.set_label("Dyness / Turbo Energy", "B4850");
+  labelled.on_frame(frame(0x355, {80, 0, 99, 0}), 0);
+  labelled.on_frame(frame(0x356, {0x03, 0x14, 0x83, 0xFF, 0xD7, 0x00}), 0);
+  pylontech::Module mm;
+  CHECK(labelled.module(100, mm) && mm.manufacturer == "Dyness / Turbo Energy" && mm.manufacturer_configured && mm.model == "B4850");
+  const std::string told = battery_json("solar-1", "battery-can", 1000, {mm}, 1);
+  CHECK(has(told, "\"manufacturer\":\"Dyness / Turbo Energy\"") && has(told, "\"manufacturer_source\":\"configured\"") && has(told, "\"model\":\"B4850\""));
+  labelled.on_frame(frame(0x35E, {'P', 'Y', 'L', 'O', 'N', ' ', ' ', ' '}), 5);
+  CHECK(labelled.module(100, mm) && mm.manufacturer == "PYLON" && !mm.manufacturer_configured && mm.model == "B4850");
+  can::Battery unlabelled;
+  unlabelled.on_frame(frame(0x355, {80, 0, 99, 0}), 0);
+  CHECK(unlabelled.module(100, mm) && mm.manufacturer.empty() && !mm.manufacturer_configured && mm.model.empty());
+  can::Battery too_long;
+  too_long.set_label(std::string(33, 'x'), std::string(25, 'y'));   // longer than the settings allow: ignored
+  too_long.on_frame(frame(0x355, {80, 0, 99, 0}), 0);
+  CHECK(too_long.module(100, mm) && mm.manufacturer.empty() && mm.model.empty());
   if (failures == 0) std::printf("CAN_TEST=PASS\n");
   return failures == 0 ? 0 : 1;
 }

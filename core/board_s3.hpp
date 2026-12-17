@@ -81,9 +81,20 @@ constexpr int kPortCount = 10;
 constexpr int kHardwarePorts = 3;
 constexpr int kSoftPorts = 7;
 // Port 11 is not a serial port: it is the inverter on the native USB (s3-wifi board only). It has its own place in the settings, the readings and the MQTT topics
-// (so the ten serial ports are all left to the owner), no pins and no LED. kSlotCount counts the ten serial ports and that one.
+// (so the ten serial ports are all left to the owner), no pins and no LED.
 constexpr int kUsbSlot = kPortCount;   // its index (0 based): port number 11
-constexpr int kSlotCount = kPortCount + 1;
+// Port 12 is the RS-485 transceiver of the base board (SP3485), a place of its own after the USB inverter: an emulated serial line on fixed pins that does not depend on the board
+// profile, so it lives next to the ten multiplexer ports without taking one of them. It has no LED. Only the s3-wifi board has it: on the s3-eth board GPIO 9 to 14 are the W5500.
+// kSlotCount counts the ten serial ports, the USB inverter and the RS-485 port.
+constexpr int kRs485Slot = kPortCount + 1;   // its index (0 based): port number 12
+constexpr int kSlotCount = kPortCount + 2;
+#if defined(ARMOR_BOARD_S3_ETH)
+constexpr bool kHasRs485Module = false;
+#else
+constexpr bool kHasRs485Module = true;
+#endif
+// The wiring of that transceiver: DI (the node's TX) on GPIO 9, RO (the node's RX) on GPIO 10, DE and /RE tied together on GPIO 11.
+constexpr int kRs485Rx = 10, kRs485Tx = 9, kRs485De = 11;
 
 // Where the ports are wired by default: (rx, tx, de). None is a reserved pin. -1: no direction pin.
 struct DefaultPins { int rx, tx, de; };

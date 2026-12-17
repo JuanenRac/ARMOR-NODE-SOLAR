@@ -97,7 +97,7 @@ try {
   check("the direct profile shows nine ports with their pins on the RS-232 page", directCards.length === 9 && !directCards.some(h => h.startsWith("Port 2 ")) && body.includes("RX pin") && !body.includes("Signals arrive inverted"), String(directCards.length));
   await goto("rs485");
   const rs485Cards = (await ev("[...document.querySelectorAll('section.card')].map(c => c.querySelector('h2')?.textContent ?? '')")).filter(h => /^Port \d+/.test(h));
-  check("the RS-485 page shows the port with a DE pin and the ports that are free, not the other equipment", rs485Cards.some(h => h.startsWith("Port 2 ")) && rs485Cards.length === 6 && !rs485Cards.some(h => h.startsWith("Port 1 ")), rs485Cards.join("|"));
+  check("the RS-485 page shows the port with a DE pin and the ports that are free, not the other equipment", rs485Cards.some(h => h.startsWith("Port 2 ")) && rs485Cards.length === (board === "s3-eth" ? 6 : 7) && rs485Cards.some(h => h.startsWith("Port 12 ")) === (board !== "s3-eth") && !rs485Cards.some(h => h.startsWith("Port 1 ")), rs485Cards.join("|"));
   await goto("usb");
   check("the USB page has the USB card (or says the board has no USB socket) and no serial port card", (await text()).includes(board === "s3-eth" ? "not available on this board" : "While this is on") && (await ev("[...document.querySelectorAll('section.card')].filter(c => /^Port \\d+ /.test(c.querySelector('h2')?.textContent ?? '')).length")) === 0);
   await goto("ports");
@@ -166,7 +166,17 @@ try {
   check("the RS-485 page tells the pins of the SP3485 module", body.includes("SP3485") && body.includes("GPIO 9") && body.includes("GPIO 11"));
   // the profile of the RS-485 page: maker, then model, then protocol, set on one port with the board's pins
   const pick = (cardTitle, index, value) => ev(`(() => { const c = [...document.querySelectorAll('section.card')].find(x => x.querySelector('h2')?.textContent === ${JSON.stringify(cardTitle)}); const sel = c.querySelectorAll('select')[${index}]; sel.value = ${JSON.stringify(value)}; sel.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  await ev("S.cfg.profile = 'direct'; render();"); await sleep(300);   // the profile of this page is for the direct wiring (the mux board has no RS-485 port yet)
+  // with the multiplexer board the profile is offered too, and sets the board's own port 12 (the only place there)
+  if (board !== "s3-eth") {   // the Ethernet board has no RS-485 of its own
+    await ev("S.cfg.profile = 'mux'; render();"); await sleep(300);
+    await pick("RS-485 profile", 1, "Seplos"); await sleep(400);
+    await pick("RS-485 profile", 2, "V3"); await sleep(400);
+    const muxProf = JSON.parse(await ev(`(() => { const p = S.cfg.ports[11]; const cards = [...document.querySelectorAll('section.card')].map(c => c.querySelector('h2')?.textContent ?? '').filter(h => /^Port \\d+/.test(h)); return JSON.stringify([p.kind, p.dialect, p.baud, p.tx, p.rx, p.de, rs485ProfilePort(), cards]); })()`));
+    check("with the multiplexer board the RS-485 profile sets port 12 and the page lists only that port", muxProf[0] === "seplos" && muxProf[1] === "v3" && muxProf[2] === 19200 && muxProf[3] === 9 && muxProf[4] === 10 && muxProf[5] === 11 && muxProf[6] === 11 && muxProf[7].length === 1 && muxProf[7][0].startsWith("Port 12 "), JSON.stringify(muxProf));
+    await clickButton("Discard changes"); await sleep(400);
+  }
+  await ev("S.cfg.profile = 'direct'; render();"); await sleep(300);
+  await ev("S.rs485Port = 0; render();"); await sleep(300);   // a hardware port takes the board's pins in the direct profile
   await pick("RS-485 profile", 1, "Dyness / Turbo Energy"); await sleep(400);
   await pick("RS-485 profile", 2, "B4850 / Lithium Series 2.4 kWh"); await sleep(400);
   const prof = JSON.parse(await ev(`(() => { const p = S.cfg.ports[rs485ProfilePort()]; const c = [...document.querySelectorAll('section.card')].find(x => x.querySelector('h2')?.textContent === 'RS-485 profile'); return JSON.stringify([p.kind, p.dialect, p.rs485_profile, p.tx, p.rx, p.de, [...c.querySelectorAll('select')].map(s => s.selectedOptions[0].text)]); })()`));
@@ -174,8 +184,11 @@ try {
   await clickButton("Discard changes"); await sleep(400);
   await goto("can");
   await pick("CAN profile", 0, "Pylontech"); await sleep(400);
-  const canProf = JSON.parse(await ev(`JSON.stringify([S.cfg.can.bitrate, S.cfg.can.tx, S.cfg.can.rx, S.cfg.can.silent])`));
-  check("the CAN profile sets the bitrate of its protocol and the pins of the TJA1057", canProf[0] === 500000 && canProf[1] === 12 && canProf[2] === 13 && canProf[3] === 14, JSON.stringify(canProf));
+  const canProf = JSON.parse(await ev(`JSON.stringify([S.cfg.can.bitrate, S.cfg.can.tx, S.cfg.can.rx, S.cfg.can.silent, S.cfg.can.maker, S.cfg.can.model])`));
+  check("the CAN profile sets the bitrate of its protocol, the pins of the TJA1057 and keeps the maker and the model", canProf[0] === 500000 && canProf[1] === 12 && canProf[2] === 13 && canProf[3] === 14 && canProf[4] === "Pylontech" && canProf[5] === "US2000-5000 / Force", JSON.stringify(canProf));
+  await ev("render()"); await sleep(300);
+  const canBack = JSON.parse(await ev(`(() => { const c = [...document.querySelectorAll('section.card')].find(x => x.querySelector('h2')?.textContent === 'CAN profile'); return JSON.stringify([...c.querySelectorAll('select')].map(s => s.selectedOptions[0].text)); })()`));
+  check("the CAN profile is read back from the settings after the page is drawn again", canBack[0] === "Pylontech" && canBack[1] === "US2000-5000 / Force", JSON.stringify(canBack));
   await clickButton("Discard changes"); await sleep(400);
   await goto("rs485");
   await ev("S.cfg.profile = 'direct'; render();"); await sleep(300);

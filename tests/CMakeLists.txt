@@ -33,6 +33,8 @@ add_executable(test_console test_console.cpp)
 # the history a battery keeps itself, read on demand (datalist history): only a reading and the keys of the pager, the limits, the pieces and the contract
 add_executable(test_battery_history test_battery_history.cpp)
 add_executable(test_usb test_usb.cpp)
+# the RS-485 port of the base board (port 12): its place, its fixed pins, next to the multiplexer ports, what is stored and the migration of an older settings file
+add_executable(test_rs485_slot test_rs485_slot.cpp)
 # a battery on the CAN bus, with made-up frames
 add_executable(test_can test_can.cpp)
 # what the node may send on that bus: the switch, the closed list, the pace and the audit, with a recording bus
@@ -108,6 +110,7 @@ target_compile_definitions(test_image_board_alt PRIVATE ARMOR_BOARD_S3_ETH=1)
 
 enable_testing()
 add_test(NAME usb COMMAND test_usb)
+add_test(NAME rs485_slot COMMAND test_rs485_slot)
 add_test(NAME can COMMAND test_can)
 add_test(NAME can_transmit COMMAND test_can_transmit)
 add_test(NAME readonly COMMAND test_readonly)

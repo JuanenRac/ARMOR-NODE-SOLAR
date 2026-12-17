@@ -127,7 +127,17 @@ static void test_layouts() {
   CHECK(!plan.wired && plan.station && plan.layout == netplan::Layout::kStationWithAp);
 }
 
+// The RS-485 port of the base board (port 12) needs GPIO 9, 10 and 11, which are the W5500's here: the board has none, and the port can not be switched on.
+static void test_no_rs485_module() {
+  CHECK(!board::kHasRs485Module && config::kSlotCount == 12 && config::kRs485Slot == 11);
+  config::Settings s = wired_settings();
+  CHECK(config::validate(s).empty());   // off, as it always is
+  s.ports[config::kRs485Slot].enabled = true;
+  CHECK(has(config::validate(s), "ports.11.enabled", "not_available"));
+}
+
 int main() {
+  test_no_rs485_module();
   test_profile_and_pins();
   test_default_pins_are_all_usable();
   test_ethernet_settings();
