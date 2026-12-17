@@ -231,8 +231,8 @@ static void setting() {
   CHECK(refused(R"({"usb_host":{"enabled":true},"ports":[{},{},{},{},{},{},{},{},{},{},{"poll_s":1}]})", "ports.10.poll_s"));
   // its name may not be the name of another port that is on
   CHECK(refused(R"({"usb_host":{"enabled":true},"ports":[{"enabled":true,"kind":"voltronic","name":"inverter-usb"}]})", "ports.10.name"));
-  // port 11 is the inverter of the USB and nothing else: more than eleven ports are no document
-  CHECK(refused(R"({"ports":[{},{},{},{},{},{},{},{},{},{},{},{}]})", "ports"));
+  // port 11 is the inverter of the USB and port 12 the board's own RS-485: more than twelve ports are no document
+  CHECK(refused(R"({"ports":[{},{},{},{},{},{},{},{},{},{},{},{},{}]})", "ports"));
   CHECK(refused(R"({"usb_host":{"port":12}})", "usb_host.port"));
 }
 
@@ -300,7 +300,7 @@ static void independence() {
   config::Settings s = config::default_settings("a1b2c3");
   s.sta.enabled = true;
   s.sta.ssid = "bench";
-  CHECK(s.ports.size() == 11 && config::kPortCount == 10 && config::kSlotCount == 11 && config::kUsbSlot == 10 && board::kUsbSlot == 10);
+  CHECK(s.ports.size() == 12 && config::kPortCount == 10 && config::kSlotCount == 12 && config::kUsbSlot == 10 && board::kUsbSlot == 10 && config::kRs485Slot == 11 && board::kRs485Slot == 11);
   for (std::size_t i = 0; i < config::kPortCount; ++i) {
     CHECK(s.ports[i].rx == board::kDefaultPins[i].rx && s.ports[i].tx == board::kDefaultPins[i].tx && s.ports[i].de == board::kDefaultPins[i].de);
     CHECK(s.ports[i].name == "port" + std::to_string(i + 1) && !s.ports[i].enabled);

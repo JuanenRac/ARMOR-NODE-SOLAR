@@ -9,7 +9,7 @@
 namespace armor::ports {
 
 struct Options {
-  std::size_t index = 0;   // the port's number, 0 to 9: 0 to 2 hardware (UART1, UART2, UART0), 3 to 9 emulated
+  std::size_t index = 0;   // the port's number, 0 to 9: 0 to 2 hardware (UART1, UART2, UART0), 3 to 9 emulated; 11: the RS-485 transceiver of the base board, emulated
   int baud = 2400;
   int rx = -1, tx = -1;
   int de = -1;             // driver-enable (and receiver-enable) of an RS485 transceiver: high while the node sends

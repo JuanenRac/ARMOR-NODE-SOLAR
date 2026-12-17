@@ -6,8 +6,8 @@
 // written back to the panel: a section sent without a password (or with an empty one) keeps the stored one, and "password_set" tells the panel that
 // there is one.
 //
-// A node has ten serial ports: three hardware UARTs and seven emulated ones (armor::board), and an eleventh place, independent of them, for an inverter on the native USB
-// (port 11, no pins). A port can read an inverter of the Voltronic / MPP Solar
+// A node has ten serial ports: three hardware UARTs and seven emulated ones (armor::board), an eleventh place, independent of them, for an inverter on the native USB
+// (port 11, no pins) and a twelfth for the RS-485 transceiver of the base board (port 12, emulated, pins fixed). A port can read an inverter of the Voltronic / MPP Solar
 // family, a Pylontech battery through its console, or just show what arrives ("raw", to look at a protocol that is not decoded yet). A node may read only
 // inverters, only batteries or a mix: each port is independent.
 #pragma once
@@ -47,6 +47,8 @@ constexpr std::size_t kMaxPasswordText = 64;
 constexpr std::size_t kPortCount = static_cast<std::size_t>(board::kPortCount);
 constexpr std::size_t kSlotCount = static_cast<std::size_t>(board::kSlotCount);
 constexpr std::size_t kUsbSlot = static_cast<std::size_t>(board::kUsbSlot);
+// The twelfth place, port 12: the RS-485 transceiver of the base board, emulated, on fixed pins (GPIO 9, 10 and 11), whatever the profile.
+constexpr std::size_t kRs485Slot = static_cast<std::size_t>(board::kRs485Slot);
 // The "mux" profile: a base board with 74HC4052 multiplexers in front of the UARTs, so that up to three hardware UARTs serve up to ten ports (4, 4 and 2 in the default wiring).
 constexpr std::size_t kMuxGroups = 3;
 constexpr std::size_t kMuxPorts = 10;
@@ -280,6 +282,10 @@ struct CanBus {
   int transmit_min_ms = 1000;         // the owner's minimum between two frames of one kind, 1000 to 60000 (a frame kind never goes out sooner than its own minimum either)
   int poll_s = 10;                    // seconds between two readings published
   int led = 0;                        // the port LED (1 to 10) that shows this battery: a pulse for a reading, a blink when it falls silent or has an alert; 0: none
+  // The maker and model of the battery, as the panel's CAN profile names them: what the owner chose, kept here so that the panel shows it again and the message carries it when the battery
+  // does not say it itself on the bus (a maker the battery sends in 0x35E is never replaced). The same limits as the maker and the model of a port.
+  std::string maker = "";
+  std::string model = "";
 };
 constexpr int kCanBitrates[] = {125000, 250000, 500000, 1000000};
 
@@ -474,8 +480,12 @@ inline const char* to_text(BlePasskeyMode v) { return v == BlePasskeyMode::kRand
 inline const char* to_text(BleMode v) { return v == BleMode::kAlways ? "always" : v == BleMode::kOff ? "off" : "setup"; }
 inline const char* to_text(WebMode v) { return v == WebMode::kHttps ? "https" : v == WebMode::kHttp ? "http" : "both"; }
 
-// Whether a port is an emulated UART, from its index (0 to 9); the hardware ones come first. The USB inverter (index 10) is no serial port at all.
-constexpr bool is_soft_port(std::size_t index) { return index >= static_cast<std::size_t>(board::kHardwarePorts) && index < kPortCount; }
+// Whether a port is an emulated UART, from its index (0 to 9, and 11 for the RS-485 transceiver of the base board); the hardware ones come first. The USB inverter (index 10) is no serial port at all.
+constexpr bool is_soft_port(std::size_t index) { return (index >= static_cast<std::size_t>(board::kHardwarePorts) && index < kPortCount) || index == kRs485Slot; }
+// Whether port `index` runs as an emulated UART under that profile: in the mux profile the ten ports are served by hardware UARTs, but the RS-485 port of the board is emulated in either.
+constexpr bool runs_soft(bool mux, std::size_t index) { return is_soft_port(index) && (!mux || index == kRs485Slot); }
+// The port the pins of which are the board's, fixed: the RS-485 transceiver. Its pins are not read from a document and not offered to the panel.
+constexpr bool has_fixed_pins(std::size_t index) { return index == kRs485Slot; }
 
 // The speeds a port may use: a hardware UART any common one; an emulated one only the slow ones (it is timed by software: 19200 is the limit).
 inline const std::vector<int>& allowed_bauds(bool soft) {
@@ -535,6 +545,11 @@ inline PortConfig default_port(std::size_t index) {
     port.tx = board::kDefaultPins[index].tx;
     port.de = board::kDefaultPins[index].de;
     port.name = "port" + std::to_string(index + 1);
+  } else if (index == kRs485Slot) {
+    port.rx = board::kRs485Rx;   // the pins of the board's SP3485, always these
+    port.tx = board::kRs485Tx;
+    port.de = board::kRs485De;
+    port.name = "rs485";         // the speed stays the kind's own (0), as on every port; the line is emulated, so 19200 is its limit
   } else {
     port.name = "inverter-usb";
     port.baud = 9600;   // only for a serial converter inside the inverter (most Voltronic inverters talk at 9600); a HID inverter ignores it
@@ -549,12 +564,22 @@ inline Settings default_settings(std::string_view mac_tail) {
   s.node_name = s.node_id;
   for (std::size_t i = 0; i < kPortCount; ++i) s.ports[i] = default_port(i);
   s.ports[kUsbSlot] = default_port(kUsbSlot);
+  s.ports[kRs485Slot] = default_port(kRs485Slot);
   // The wiring of the base board (ESP32-S3-WROOM-1 N16R8 or the Waveshare ESP32-S3-ETH; none of these is a reserved pin on either): three UARTs and their multiplexers, and the LEDs' shift register.
   s.mux[0] = {15, 16, 17, 18, 4};
   s.mux[1] = {1, 2, 38, 46, 4};
   s.mux[2] = {40, 41, 42, -1, 2};
   s.leds = {21, 39, 47, 3, 45};   // LED 9 on GPIO 3, LED 10 on GPIO 45 (as the base board is wired): both on the header of both boards (GPIO 8 is the ETH board's camera connector)
   return s;
+}
+
+// Whether the RS-485 port of the board (port 12) is as a node that never used it has it: off and with nothing set in it.
+inline bool rs485_port_untouched(const PortConfig& p) {
+  const PortConfig d = default_port(kRs485Slot);
+  return !p.enabled && p.kind == d.kind && p.name == d.name && p.baud == d.baud && p.rx == d.rx && p.tx == d.tx && p.de == d.de && p.poll_s == d.poll_s && p.modules == d.modules &&
+         p.dialect == d.dialect && p.invert == d.invert && p.cells_per_cycle == d.cells_per_cycle && p.pv2 == d.pv2 && p.parallel == d.parallel && p.current_factor == d.current_factor &&
+         p.power_factor == d.power_factor && p.grid_idle_w == d.grid_idle_w && p.absent_after_min == d.absent_after_min && p.chemistry == d.chemistry && p.nominal_v == d.nominal_v &&
+         p.cells == d.cells && p.limits == d.limits && p.addresses == d.addresses && p.rs485_profile == d.rs485_profile && p.maker == d.maker && p.model == d.model && p.wake_1200 == d.wake_1200;
 }
 
 inline int effective_channel(const AccessPoint& ap, unsigned mac_sum) {
@@ -776,7 +801,7 @@ inline void read_settings(const json::Value& document, Settings& s, Problems& pr
       read_text(item, "kind", port.kind, 12, base + "kind", problems);
       read_text(item, "name", port.name, 32, base + "name", problems);
       read_int(item, "baud", port.baud, 0, 921600, base + "baud", problems);
-      if (!usb_slot) {
+      if (!usb_slot && !has_fixed_pins(i)) {   // port 12 has the board's pins and no choice: what a document says about them is not read
         read_int(item, "rx", port.rx, -1, board::kLastGpio, base + "rx", problems);
         read_int(item, "tx", port.tx, -1, board::kLastGpio, base + "tx", problems);
         read_int(item, "de", port.de, -1, board::kLastGpio, base + "de", problems);
@@ -784,7 +809,7 @@ inline void read_settings(const json::Value& document, Settings& s, Problems& pr
       read_int(item, "poll_s", port.poll_s, 0, 3600, base + "poll_s", problems);
       read_int(item, "modules", port.modules, 0, 16, base + "modules", problems);
       read_text(item, "dialect", port.dialect, 12, base + "dialect", problems);
-      if (!usb_slot) read_bool(item, "invert", port.invert, base + "invert", problems);
+      if (!usb_slot && !has_fixed_pins(i)) read_bool(item, "invert", port.invert, base + "invert", problems);
       read_int(item, "cells_per_cycle", port.cells_per_cycle, 0, 8, base + "cells_per_cycle", problems);
       read_int(item, "absent_after_min", port.absent_after_min, 0, 1440, base + "absent_after_min", problems);
       read_bool(item, "pv2", port.pv2, base + "pv2", problems);
@@ -911,6 +936,8 @@ inline void read_settings(const json::Value& document, Settings& s, Problems& pr
     read_int(*can, "transmit_min_ms", s.can.transmit_min_ms, 1000, 60000, "can.transmit_min_ms", problems);
     read_int(*can, "poll_s", s.can.poll_s, 2, 3600, "can.poll_s", problems);
     read_int(*can, "led", s.can.led, 0, 10, "can.led", problems);
+    read_text(*can, "maker", s.can.maker, 32, "can.maker", problems);
+    read_text(*can, "model", s.can.model, 24, "can.model", problems);
   }
   if (const json::Value* usb = document.get("usb_host"); usb != nullptr && usb->is_object()) {
     read_bool(*usb, "enabled", s.usb.enabled, "usb_host.enabled", problems);
@@ -923,7 +950,7 @@ inline void read_settings(const json::Value& document, Settings& s, Problems& pr
     // An older document names the serial port the inverter used to take ("port", 1 to 10) and carries no port 11. Its settings move to port 11 and that serial port is free again; the
     // number itself is never kept nor written. A document that carries port 11 is the new form: the number is only checked.
     int legacy_port = 0;
-    read_int(*usb, "port", legacy_port, 1, static_cast<long long>(kSlotCount), "usb_host.port", problems);
+    read_int(*usb, "port", legacy_port, 1, static_cast<long long>(kUsbSlot + 1), "usb_host.port", problems);
     const json::Value* ports = document.get("ports");
     const bool carries_slot = ports != nullptr && ports->is_array() && ports->items.size() > kUsbSlot;
     if (legacy_port >= 1 && legacy_port <= static_cast<int>(kPortCount) && s.usb.enabled && !carries_slot) {
@@ -1192,14 +1219,21 @@ inline Problems validate(const Settings& s) {
     if (!port.enabled) continue;
     const std::string base = "ports." + std::to_string(i) + ".", who = "port" + std::to_string(i + 1);
     const bool usb = i == kUsbSlot;   // read through the USB: no pins, no inversion, a line speed only for a serial converter inside the inverter
+    const bool module = i == kRs485Slot;   // port 12: the board's RS-485 transceiver, emulated, on the board's own pins whatever the profile; the s3-eth board has none (GPIO 9 to 14 are its W5500)
+    if (module) {
+      if (!board::kHasRs485Module) { bad(problems, base + "enabled", "not_available"); continue; }
+      if (port.rx != board::kRs485Rx) bad(problems, base + "rx", "invalid");
+      if (port.tx != board::kRs485Tx) bad(problems, base + "tx", "invalid");
+      if (port.de != board::kRs485De) bad(problems, base + "de", "invalid");
+    }
     if (usb) {
       if (port.kind != "voltronic") bad(problems, base + "kind", "invalid");   // only an inverter of the Voltronic family speaks through that socket
       if (port.rx >= 0) bad(problems, base + "rx", "invalid");
       if (port.tx >= 0) bad(problems, base + "tx", "invalid");
       if (port.de >= 0) bad(problems, base + "de", "invalid");
     }
-    if (mux && i >= mux_ports && !usb) { bad(problems, base + "enabled", "not_in_profile"); continue; }
-    if (port.invert && (usb || (!mux && is_soft_port(i)))) bad(problems, base + "invert", "invalid");
+    if (mux && i >= mux_ports && !usb && !module) { bad(problems, base + "enabled", "not_in_profile"); continue; }
+    if (port.invert && (usb || runs_soft(mux, i))) bad(problems, base + "invert", "invalid");
     if (port.cells_per_cycle < 0 || port.cells_per_cycle > 8) bad(problems, base + "cells_per_cycle", "range");
     if (port.absent_after_min < 0 || port.absent_after_min > 1440) bad(problems, base + "absent_after_min", "range");
     if (!solar::calibration::valid_factor(port.current_factor)) bad(problems, base + "current_factor", "range");
@@ -1214,17 +1248,19 @@ inline Problems validate(const Settings& s) {
     if (!valid_device_name(port.name)) bad(problems, base + "name", port.name.empty() ? "required" : "invalid");
     else if (std::find(names.begin(), names.end(), port.name) != names.end()) bad(problems, base + "name", "conflict");
     else names.push_back(port.name);
-    const bool soft = !mux && is_soft_port(i);   // in the mux profile every port is served by a hardware UART
+    const bool soft = runs_soft(mux, i);   // in the mux profile every one of the ten ports is served by a hardware UART; the RS-485 port of the board is emulated in either profile
     const std::vector<int>& speeds = allowed_bauds(soft);
     const int baud = kind_ok ? effective_baud(port) : port.baud;
     if (kind_ok && std::find(speeds.begin(), speeds.end(), baud) == speeds.end()) bad(problems, base + "baud", soft ? "too_fast_for_emulated" : "range");   // port 11: the speed of a converter inside the inverter
-    if (!mux && !usb) {
+    if ((!mux || module) && !usb) {
       if (port.rx < 0) bad(problems, base + "rx", "required"); else claim(port.rx, who, base + "rx");
       if (port.tx >= 0) claim(port.tx, who, base + "tx"); else if (kind_ok && info_of(kind).needs_tx) bad(problems, base + "tx", "required");
       if (port.de >= 0) claim(port.de, who, base + "de");
     }
     if (port.poll_s != 0 && (port.poll_s < 2 || port.poll_s > 3600)) bad(problems, base + "poll_s", "range");
   }
+  for (const char ch : s.can.maker) if (static_cast<unsigned char>(ch) < 0x20) { bad(problems, "can.maker", "invalid"); break; }
+  for (const char ch : s.can.model) if (static_cast<unsigned char>(ch) < 0x20) { bad(problems, "can.model", "invalid"); break; }
   if (s.can.enabled) {
     // its pins are claimed like any other, so a port or a group that has one of them is told
     if (s.can.tx < 0) bad(problems, "can.tx", "required"); else claim(s.can.tx, "can", "can.tx");
@@ -1279,7 +1315,11 @@ inline std::string to_json(const Settings& s, bool secrets, bool battery_secrets
   w.end_array();
   w.end_object();
   w.key("ports").begin_array();
-  for (const PortConfig& port : s.ports) {
+  // What is stored leaves out the twelfth place (the RS-485 port of the board) while nothing is set in it, so a node that never used it keeps a document of eleven ports, which an image from
+  // before that port still reads if the node is ever put back to it. The panel always gets every place.
+  const std::size_t written = secrets && s.ports.size() == kSlotCount && rs485_port_untouched(s.ports[kRs485Slot]) ? kRs485Slot : s.ports.size();
+  for (std::size_t at = 0; at < written; ++at) {
+    const PortConfig& port = s.ports[at];
     w.begin_object().field("enabled", port.enabled).field("kind", port.kind).field("name", port.name).field("baud", port.baud).field("rx", port.rx).field("tx", port.tx)
         .field("de", port.de).field("poll_s", port.poll_s).field("modules", port.modules).field("dialect", port.dialect).field("invert", port.invert)
         .field("cells_per_cycle", port.cells_per_cycle).field("absent_after_min", port.absent_after_min).field("pv2", port.pv2).field("parallel", port.parallel);
@@ -1294,7 +1334,8 @@ inline std::string to_json(const Settings& s, bool secrets, bool battery_secrets
   for (const MuxGroup& group : s.mux) w.begin_object().field("tx", group.tx).field("rx", group.rx).field("s0", group.s0).field("s1", group.s1).field("channels", group.channels).end_object();
   w.end_array();
   w.key("can").begin_object().field("enabled", s.can.enabled).field("name", s.can.name).field("tx", s.can.tx).field("rx", s.can.rx).field("silent", s.can.silent).field("bitrate", s.can.bitrate)
-      .field("listen_only", s.can.listen_only).field("keepalive", s.can.keepalive).field("transmit", s.can.transmit).field("transmit_min_ms", s.can.transmit_min_ms).field("poll_s", s.can.poll_s).field("led", s.can.led).end_object();
+      .field("listen_only", s.can.listen_only).field("keepalive", s.can.keepalive).field("transmit", s.can.transmit).field("transmit_min_ms", s.can.transmit_min_ms).field("poll_s", s.can.poll_s).field("led", s.can.led)
+      .field("maker", s.can.maker).field("model", s.can.model).end_object();
   w.key("leds").begin_object().field("data", s.leds.data).field("clock", s.leds.clock).field("latch", s.leds.latch).field("led9", s.leds.led9).field("led10", s.leds.led10).end_object();
   w.key("web").begin_object().field("mode", to_text(s.web)).field("admin_sources", s.admin_sources).end_object();
   w.key("ble").begin_object().field("mode", to_text(s.ble)).field("passkey_mode", to_text(s.ble_passkey));

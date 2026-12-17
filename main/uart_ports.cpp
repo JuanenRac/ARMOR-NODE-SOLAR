@@ -32,7 +32,7 @@ extern "C" {
 namespace armor::ports {
 namespace {
 constexpr char kTag[] = "armor-uart";
-bool g_taken[board::kPortCount] = {};
+bool g_taken[board::kSlotCount] = {};
 
 // The UART behind each hardware port: port 1 is UART1, port 2 is UART2 and port 3 is UART0 (the console is on the native USB, so it is free).
 constexpr uart_port_t kHardware[board::kHardwarePorts] = {UART_NUM_1, UART_NUM_2, UART_NUM_0};
@@ -308,7 +308,8 @@ class SoftPort final : public Port {
 
 std::unique_ptr<Port> open(const Options& o, std::string& error) {
   error.clear();
-  if (o.index >= static_cast<std::size_t>(board::kPortCount)) { error = "pins"; return nullptr; }
+  // 0 to 9: the ten serial ports; 11: the RS-485 transceiver of the base board, emulated like ports 4 to 10 (10 is the USB inverter, no serial line)
+  if (o.index >= static_cast<std::size_t>(board::kSlotCount) || o.index == static_cast<std::size_t>(board::kUsbSlot)) { error = "pins"; return nullptr; }
   if (g_taken[o.index]) { error = "busy"; return nullptr; }
   const bool soft = o.index >= static_cast<std::size_t>(board::kHardwarePorts);
   if (o.rx < 0 || !board::assignable(o.rx) || (o.tx >= 0 && !board::assignable(o.tx)) || (o.de >= 0 && !board::assignable(o.de))) { error = "pins"; return nullptr; }

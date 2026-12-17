@@ -133,6 +133,7 @@ void task(void*) {
 void start(const config::CanBus& settings, const std::string& node_id, manager::Publish publish) {
   if (!settings.enabled) return;
   g_settings = settings;
+  g_battery.set_label(settings.maker, settings.model);
   g_gate.configure(settings.transmit, settings.listen_only, static_cast<std::uint64_t>(settings.transmit_min_ms));
   g_node = node_id;
   g_publish = std::move(publish);

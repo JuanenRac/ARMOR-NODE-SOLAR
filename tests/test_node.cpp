@@ -51,7 +51,7 @@ static bool has(const config::Problems& problems, const std::string& path, const
 
 static void test_defaults_and_pins() {
   const config::Settings s = config::default_settings("a1b2c3");
-  CHECK(s.node_id == "solar-a1b2c3" && s.ports.size() == 11 && !s.ports[0].enabled);
+  CHECK(s.node_id == "solar-a1b2c3" && s.ports.size() == 12 && !s.ports[0].enabled);
   CHECK(s.ports[0].rx == 16 && s.ports[0].tx == 15 && s.ports[0].de == 7 && s.ports[6].rx == 21 && s.ports[6].tx == 47 && s.ports[3].de == -1);
   CHECK(s.ports[9].rx == 42 && s.ports[9].tx == 1 && board::kHardwarePorts + board::kSoftPorts == board::kPortCount && board::kSoftPorts == 7);
   CHECK(!board::kHasEthernet && std::string(board::kId) == "s3-wifi" && s.uplink == config::Uplink::kWifi && s.ip.dhcp);
