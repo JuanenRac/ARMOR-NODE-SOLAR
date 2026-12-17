@@ -61,6 +61,14 @@ class Receiver {
       }
       const double stop_at = static_cast<double>(start_) + 9.5 * bit_us_;
       if (static_cast<double>(now_us) < stop_at + 0.1 * bit_us_) return;   // the stop bit has not been on the line long enough to be sure of
+      // A real start bit stays low for a whole bit. A low pulse that ends before the middle of it (a spike on a line at rest, with no bias on the transceiver) is no start bit: it would
+      // otherwise be read as the byte 0xFF (the line high for every data bit and the stop bit). Only that edge is dropped; the next falling edge is looked at as a start bit.
+      if (!start_is_held(static_cast<double>(start_))) {
+        ++start_glitches_;
+        edges_.pop_front();
+        in_frame_ = false;
+        continue;
+      }
       std::uint8_t value = 0;
       for (std::size_t bit = 0; bit < 8; ++bit) if (level_at(static_cast<double>(start_) + (1.5 + static_cast<double>(bit)) * bit_us_)) value = static_cast<std::uint8_t>(value | (1U << bit));
       if (level_at(stop_at)) out.push_back(value);
@@ -73,9 +81,23 @@ class Receiver {
   }
 
   std::uint32_t framing_errors() const { return framing_errors_; }
+  // The low pulses too short to be a start bit that were thrown away (not counted as framing errors).
+  std::uint32_t start_glitches() const { return start_glitches_; }
 
  private:
   struct Edge { std::uint64_t time; bool level; };
+
+  // Whether the line stays low from the falling edge at `start` to the middle of the start bit (no rising edge in between, and low when the middle is sampled).
+  bool start_is_held(double start) const {
+    const double middle = start + 0.5 * bit_us_;
+    for (const Edge& e : edges_) {
+      const double t = static_cast<double>(e.time);
+      if (t <= start) continue;
+      if (t > middle) break;
+      if (e.level) return false;
+    }
+    return !level_at(middle);
+  }
 
   // The level of the line at a moment: that of the last edge before it (the line rests high before the start bit).
   bool level_at(double moment) const {
@@ -93,6 +115,7 @@ class Receiver {
   std::uint64_t start_ = 0;
   double last_end_ = -1.0;
   std::uint32_t framing_errors_ = 0;
+  std::uint32_t start_glitches_ = 0;
 };
 
 }  // namespace armor::softuart
