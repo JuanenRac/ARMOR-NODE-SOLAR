@@ -62,7 +62,12 @@ try {
   // ---- the ports page in the mux profile
   await goto("ports");
   let body = await text();
-  check("the board card is shown with the mux profile chosen", body.includes("Base board with multiplexers") && body.includes("Group A") && body.includes("Group B") && body.includes("Group C") && body.includes("LEDs of the ports"));
+  check("the board profile is no longer on the serial ports page", !body.includes("Base board: ten RS-232 ports") && !body.includes("Battery on CAN"));
+  await goto("setup");
+  body = await text();
+  check("the board card is shown with the mux profile chosen on the Configuration page", body.includes("Base board: ten RS-232 ports") && body.includes("Group A") && body.includes("Group B") && body.includes("Group C") && body.includes("LEDs of the ports"));
+  await goto("ports");
+  body = await text();
   const cards = await ev("[...document.querySelectorAll('section.card')].map(c => c.querySelector('h2')?.textContent ?? '')");
   const portCards = cards.filter(h => /^Port \d+/.test(h));
   check("ten port cards, in their groups", portCards.length === 10 && portCards[0].includes("Group A · channel 1") && portCards[3].includes("Group A · channel 4") && portCards[4].includes("Group B · channel 1") && portCards[7].includes("Group B · channel 4") && portCards[8].includes("Group C · channel 1") && portCards[9].includes("Group C · channel 2"), JSON.stringify(portCards));
@@ -81,9 +86,11 @@ try {
   check("the warning goes away when the pair agrees again", !body.includes("share one MAX3232"));
   await shot(`spanel-${board}-mux-ports.png`);
 
-  // change the profile back to direct: ten ports with their own pins
+  // change the profile back to direct (on the Configuration page): ten ports with their own pins
+  await goto("setup");
   await ev(`(() => { const sel = [...document.querySelectorAll('select')].find(s => [...s.options].some(o => o.value === 'direct')); sel.value = 'direct'; sel.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await sleep(500);
+  await goto("ports");
   const directCards = (await ev("[...document.querySelectorAll('section.card')].map(c => c.querySelector('h2')?.textContent ?? '')")).filter(h => /^Port \d+/.test(h));
   body = await text();
   // port 2 has a DE pin, so the RS-485 page shows it and the RS-232 page shows the other nine
@@ -98,8 +105,10 @@ try {
   await clickButton("Discard changes"); await sleep(400);
 
   // a group with fewer ports leaves the rest without a place: a port that is on there is refused
+  await goto("setup");
   await ev(`(() => { const sel = [...document.querySelectorAll('select')].find(s => [...s.options].map(o => o.value).join(',') === '1,2,3,4'); sel.value = '1'; sel.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await sleep(500);
+  await goto("ports");
   const fewer = (await ev("[...document.querySelectorAll('section.card')].map(c => c.querySelector('h2')?.textContent ?? '')")).filter(h => /^Port \d+/.test(h));
   check("with one port in the first group there are seven ports in all", fewer.length === 7, String(fewer.length));
   await clickButton("Save"); await sleep(900);
@@ -148,8 +157,21 @@ try {
   check("the install shows its progress", /Downloading the firmware from GitHub/.test(await text()));
   await ev("location.reload()"); await sleep(1500);
 
+  // ---- the CAN page, the RS-485 module hint and the Dyness brand
+  await goto("can");
+  body = await text();
+  check("the CAN page has its own card, with the TJA1057 pins", body.includes("Read a battery on CAN") && body.includes("TJA1057") && body.includes("GPIO 12"), body.slice(0, 200));
+  await goto("rs485");
+  body = await text();
+  check("the RS-485 page tells the pins of the SP3485 module", body.includes("SP3485") && body.includes("GPIO 9") && body.includes("GPIO 11"));
+  await ev(`(() => { const sel = document.querySelector('.brand-picker'); const o = [...sel.options].find(x => x.text.startsWith('Dyness B4850')); sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await sleep(500);
+  const dyness = JSON.parse(await ev(`(() => { const sel = document.querySelector('.brand-picker'); const h = sel.closest('section.card').querySelector('h2').textContent; const p = S.cfg.ports[Number(/^Port (\\d+)/.exec(h)[1]) - 1]; return JSON.stringify([sel.selectedOptions[0].text, p.kind, p.dialect, p.rs485_profile, String(p.addresses)]); })()`));
+  check("the Dyness brand sets Pylontech, RS485 and the dyness answers, and is read back", dyness[0].startsWith("Dyness B4850") && dyness[1] === "pylontech" && dyness[2] === "rs485" && dyness[3] === "dyness" && dyness[4] !== "", JSON.stringify(dyness));
+  await clickButton("Discard changes"); await sleep(400);
+
   // ---- every page in every language
-  const pages = ["overview", "ports", "usb", "rs485", "readings", "network", "wifi", "broker", "users", "update"];
+  const pages = ["overview", "ports", "usb", "rs485", "can", "setup", "readings", "network", "wifi", "broker", "users", "update"];
   const langs = await ev("LANGS.map(l => l[0])");
   let rawBad = 0;
   for (let li = 0; li < langs.length; li += 1) {

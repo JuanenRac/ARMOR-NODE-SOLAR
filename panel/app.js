@@ -260,6 +260,7 @@ const PAGES = [
   { id: "ports", icon: "⇋", label: "navPorts", group: "navSolar" },
   { id: "usb", icon: "⏏", label: "navUsb", group: "navSolar" },
   { id: "rs485", icon: "⇌", label: "navRs485", group: "navSolar" },
+  { id: "can", icon: "⇆", label: "navCan", group: "navSolar" },
   { id: "readings", icon: "☀", label: "navReadings", group: "navSolar" },
   { id: "battery", icon: "▮", label: "navBattery", group: "navSolar", admin: true },
   { id: "network", icon: "⇄", label: "navNetwork", group: "navNetwork" },
@@ -398,6 +399,7 @@ function ledCard() {
 function setupPage() {
   const cfg = S.cfg;
   return el("div", { class: "grid wide" },
+    boardCard(),
     ledCard(),
     card(t("clockTitle"),
       field("timeZone", "time.zone", { type: "select", options: TIME_ZONES.some(z => z[0] === S.cfg.time.zone) ? TIME_ZONES.map(z => z) : [[S.cfg.time.zone, S.cfg.time.zone]].concat(TIME_ZONES) }),
@@ -586,6 +588,7 @@ const kindOf = id => KINDS.find(k => k[0] === id) || KINDS[0];
 // Brands and models a person knows, each one a kind of equipment and a variant of its protocol. Nothing else is stored: the choice shown is read back from those two.
 const BRANDS = [
   ["Pylontech US2000 / US3000 / US5000 (console)", "pylontech", "auto"], ["Pylontech (RS485)", "pylontech", "rs485"], ["Pylontech US5000 / Force (RS485, system)", "pylontech", "rs485-system"], ["Gobel Power RN (RS485)", "pylontech", "rs485"],
+  ["Dyness B4850 / Turbo Energy (RS485)", "pylontech", "rs485", "dyness", "2"],
   ["Seplos (2.0, RS485 / RS232)", "seplos", "auto"], ["PACE BMS (RS485)", "pace", "auto"], ["ANT-BMS", "ant", "auto"], ["Daly", "daly", "auto"], ["JBD / Xiaoxiang / Overkill", "jbd", "auto"], ["JK BMS (RS485 / UART)", "jk", "auto"],
   ["JK BMS (Modbus RTU)", "jk", "modbus"], ["Daly (Modbus RTU)", "daly", "modbus"], ["Seplos V3 (Modbus RTU)", "seplos", "v3"], ["PACE BMS (Modbus RTU)", "pace", "modbus"],
   ["Victron SmartShunt / BMV", "vedirect", "monitor"], ["Growatt TL3-X / MAX / MIX / SPH / WIT", "modbus", "growatt"],
@@ -594,12 +597,17 @@ const BRANDS = [
   ["Easun / ISolar SMG II (Modbus)", "modbus", "smg2"], ["SRNE hybrid inverter (Modbus)", "modbus", "srne-hybrid"], ["SRNE MPPT charger (Modbus)", "modbus", "srne-mppt"], ["SRNE MPPT charger (Modbus, register table)", "modbus", "srne-mppt-table"]];
 function brandPicker(index, kindChanged) {
   const cfg = S.cfg.ports[index], base = "ports." + index + ".";
-  const current = BRANDS.findIndex(b => b[1] === cfg.kind && b[2] === (cfg.dialect || "auto"));
+  // A brand of an RS485 battery is read back from three values: the kind, the dialect and the answers the battery gives (rs485_profile, "pylontech" unless the entry says otherwise).
+  const current = BRANDS.findIndex(b => b[1] === cfg.kind && b[2] === (cfg.dialect || "auto") && (b[2] !== "rs485" || (b[3] || "pylontech") === (cfg.rs485_profile || "pylontech")));
   const pick = e => {
     const b = BRANDS[Number(e.target.value)];
     if (!b) return;
     setValue(base + "kind", b[1]);
     setValue(base + "dialect", b[2]);
+    if (b[2] === "rs485") {
+      setValue(base + "rs485_profile", b[3] || "pylontech");
+      if (b[4] && !cfg.addresses) setValue(base + "addresses", b[4]);   // the address the battery has by default (2: the master)
+    }
     setValue(base + "baud", 0);
     kindChanged(b[1]);
     render();
@@ -711,6 +719,8 @@ function muxGroupRows(g) {
       field("muxChannels", base + "channels", { type: "select", number: true, rerender: true, options: [1, 2, 3, 4].map(n => [n, String(n)]) })));
 }
 
+// The board profile (Configuration page): the wiring of the ten serial ports, "direct" (each port its own pins) or "mux" (the base board with multiplexers). The RS-485 module (SP3485) and
+// the CAN module (TJA1057) are not profiles: they are separate additions, the CAN one on its own page and the RS-485 one a port with a DE pin on the RS-485 page.
 function boardCard() {
   const mux = S.cfg.profile === "mux";
   return el("section", { class: "card" }, el("h2", {}, t("profileTitle")),
@@ -1030,7 +1040,7 @@ function canCard() {
 // The ports of the node are shown in three menus: Serial ports (RS-232), RS-485 and USB. The settings are the same ones, in the same place of the settings file; only the page that shows
 // each port changes. A port belongs to RS-485 when it has a DE pin (the direction pin of the transceiver) or an RS-485 protocol of a battery; the mux board has RS-232 ports only.
 // A port that is not switched on is offered in both pages. The page a port is shown in is fixed while the person is on the page, so a card does not jump while it is being edited.
-const isPortsPage = () => S.page === "ports" || S.page === "rs485" || S.page === "usb";
+const isPortsPage = () => S.page === "ports" || S.page === "rs485" || S.page === "usb" || S.page === "can";
 function portIsRs485(index) {
   const p = S.cfg.ports[index];
   if (!p || S.cfg.profile === "mux") return false;
@@ -1048,17 +1058,22 @@ function portCardsFor(home) {
   return Array.from({ length: count }, (_, i) => i).filter(i => { const h = portHome(i); return h === "free" || h === home; }).map(i => portCard(i));
 }
 
-// RS-232: the board profile, the ports that are not RS-485, the capture of the exchanges and the battery that talks CAN.
+// RS-232: the ports that are not RS-485 and the capture of the exchanges. The board profile is on the Configuration page and the battery that talks CAN on the CAN page.
 function portsPage() {
-  return el("div", {}, note(t("portsWarn")), el("p", { class: "muted" }, t("portsIntro")), el("p", { class: "muted" }, t("portsRs232Intro")), note(t("portsRestart"), "info"), captureCard(), canCard(),
-    el("div", { class: "grid wide" }, [boardCard()].concat(portCardsFor("rs232"))));
+  return el("div", {}, note(t("portsWarn")), el("p", { class: "muted" }, t("portsIntro")), el("p", { class: "muted" }, t("portsRs232Intro")), note(t("portsRestart"), "info"), captureCard(),
+    el("div", { class: "grid wide" }, portCardsFor("rs232")));
 }
 
 // RS-485: the ports with a DE pin or an RS-485 protocol. The mux board has none.
 function rs485Page() {
   const mux = S.cfg.profile === "mux";
-  return el("div", {}, note(t("portsWarn")), el("p", { class: "muted" }, t("rs485Intro")), note(t("portsRestart"), "info"),
-    mux ? note(t("rs485MuxNote"), "info") : el("div", { class: "grid wide" }, portCardsFor("rs485")));
+  return el("div", {}, note(t("portsWarn")), el("p", { class: "muted" }, t("rs485Intro")), el("p", { class: "hint" }, t("rs485ModuleHint")), note(t("portsRestart"), "info"),
+    mux ? [note(t("rs485MuxNote"), "info"), el("div", { class: "actions" }, el("button", { class: "b", onclick: () => go("setup") }, t("navSetup")))] : el("div", { class: "grid wide" }, portCardsFor("rs485")));
+}
+
+// CAN: the battery that talks only CAN (its settings, what is heard of it and the raw frames). It is its own menu and works with either board profile (it uses no serial port).
+function canPage() {
+  return el("div", {}, note(t("portsWarn")), el("p", { class: "hint" }, t("canModuleHint")), note(t("portsRestart"), "info"), canCard() || el("p", { class: "muted" }, t("canUnavailable")));
 }
 
 // USB: the inverter on the native USB socket (its settings and its port 11).
@@ -1497,7 +1512,7 @@ function aboutPage() {
       el("p", { class: "muted mono" }, "github.com/JuanenRac/ARMOR-NODE-SOLAR")));
 }
 
-const HELP_TOPICS = ["overview", "ports", "usb", "rs485", "readings", "network", "setup", "wifi", "broker", "users", "update"];
+const HELP_TOPICS = ["overview", "ports", "usb", "rs485", "can", "readings", "network", "setup", "wifi", "broker", "users", "update"];
 let helpTopic = "overview";
 function helpPage() {
   const paragraphs = t("help_" + helpTopic + "_text").split("\n\n");
@@ -1731,6 +1746,7 @@ function render(full = true) {
     case "broker": content = brokerPage(); break;
     case "ports": content = portsPage(); break;
     case "rs485": content = rs485Page(); break;
+    case "can": content = canPage(); break;
     case "usb": content = usbPage(); break;
     case "readings": content = readingsPage(); break;
     case "battery": content = loadedBatteryPage(); break;

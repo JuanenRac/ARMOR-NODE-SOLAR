@@ -81,27 +81,43 @@ def check_menu_split(table, problems):
 
 
 def check_serial_menus(table, problems):
-    """The ports of the node are three menus: Serial ports (RS-232), USB and RS-485, each with its tip, its text and its help; the USB card is only on the USB page and the RS-485 page is without the mux board's ports."""
+    """The ports of the node are four menus: Serial ports (RS-232), USB, RS-485 and CAN, each with its tip, its text and its help; the USB card is only on the USB page, the CAN card only on the CAN page, the board profile only on the Configuration page and the RS-485 page is without the mux board's ports."""
     app = (ROOT / "panel" / "app.js").read_text(encoding="utf-8")
 
     def body(name):
         start = app.find(f"function {name}(")
         return app[start:app.find("\n}", start)] if start >= 0 else ""
 
-    for page, label in (("ports", "navPorts"), ("usb", "navUsb"), ("rs485", "navRs485")):
+    for page, label in (("ports", "navPorts"), ("usb", "navUsb"), ("rs485", "navRs485"), ("can", "navCan")):
         if f'{{ id: "{page}",' not in app or f'label: "{label}"' not in app or f'case "{page}": content = ' not in app:
             problems.append(f"the menu or the router does not offer the page {page}")
         for key in (label, "tip_" + label):
             if key not in table:
                 problems.append(f"the panel has no text {key}")
-    pages = {name: body(name) for name in ("portsPage", "rs485Page", "usbPage")}
-    for name in ("captureCard(", "canCard(", "boardCard("):
-        if name not in pages["portsPage"] or name in pages["rs485Page"] or name in pages["usbPage"]:
-            problems.append(f"{name[:-1]} belongs to the RS-232 page only")
+    pages = {name: body(name) for name in ("portsPage", "rs485Page", "usbPage", "canPage", "setupPage")}
+    for name, home in (("captureCard(", "portsPage"), ("canCard(", "canPage"), ("boardCard(", "setupPage")):
+        elsewhere = [page for page, text in pages.items() if page != home and name in text]
+        if name not in pages[home] or elsewhere:
+            problems.append(f"{name[:-1]} belongs to {home} only (found in {', '.join(elsewhere) or 'no page'})")
     if "usbCard(" not in pages["usbPage"] or "usbCard(" in pages["portsPage"] or "usbCard(" in pages["rs485Page"] or "portCard(USB_PORT)" not in pages["usbPage"] or "portCard(USB_PORT)" in pages["portsPage"]:
         problems.append("the USB card and the USB inverter's port belong to the USB page only")
     if 'portCardsFor("rs232")' not in pages["portsPage"] or 'portCardsFor("rs485")' not in pages["rs485Page"] or "rs485MuxNote" not in pages["rs485Page"]:
         problems.append("the RS-232 and RS-485 pages do not each list their own ports (and the RS-485 page the note about the mux board)")
+    for key in ("canModuleHint", "canUnavailable", "rs485ModuleHint", "navHelpTab_can", "help_can_title", "help_can_text"):
+        if key not in table:
+            problems.append(f"the panel has no text {key}")
+    if '"can"' not in app[app.find("const HELP_TOPICS"):app.find("\n", app.find("const HELP_TOPICS"))]:
+        problems.append("the help has no CAN topic")
+    for language, text in enumerate(table.get("help_can_text", [])):
+        for word in ("TJA1057", "GPIO 12", "GPIO 14", "TWAI"):
+            if word not in text:
+                problems.append(f"help_can_text: the text {language} does not mention {word}")
+    for language, text in enumerate(table.get("rs485ModuleHint", [])):
+        for word in ("SP3485", "GPIO 9", "GPIO 10", "GPIO 11"):
+            if word not in text:
+                problems.append(f"rs485ModuleHint: the text {language} does not mention {word}")
+    if 'onclick: () => go("setup")' not in pages["rs485Page"]:
+        problems.append("the RS-485 page has no link to the Configuration page for the mux board's note")
     for key in ("portsRs232Intro", "rs485Intro", "rs485MuxNote", "usbUnavailable", "navHelpTab_rs485", "help_rs485_title", "help_rs485_text"):
         if key not in table:
             problems.append(f"the panel has no text {key}")
@@ -118,6 +134,17 @@ def check_serial_menus(table, problems):
     for language, text in enumerate(table.get("help_ports_text", [])):
         if "RS-232" not in text or "RS-485" not in text:
             problems.append(f"help_ports_text: the text {language} does not say which ports it is for")
+
+
+def check_brands_and_profile(table, problems):
+    """The Dyness B4850 / Turbo Energy brand (RS485, the dyness answers, address 2) is in the list and is read back from its three values; the board profile stays direct or mux."""
+    app = (ROOT / "panel" / "app.js").read_text(encoding="utf-8")
+    if '["Dyness B4850 / Turbo Energy (RS485)", "pylontech", "rs485", "dyness", "2"]' not in app:
+        problems.append("the list of brands has no Dyness B4850 / Turbo Energy (RS485) with the dyness answers and address 2")
+    if '(b[3] || "pylontech") === (cfg.rs485_profile || "pylontech")' not in app:
+        problems.append("a brand of an RS485 battery is not read back with its rs485_profile")
+    if '["direct", t("profileDirect")], ["mux", t("profileMux")]' not in app:
+        problems.append("the board profile is not offered as direct or mux")
 
 
 def check_address_card(table, problems):
@@ -183,6 +210,7 @@ def main():
     check_panel_features(table, problems)
     check_menu_split(table, problems)
     check_serial_menus(table, problems)
+    check_brands_and_profile(table, problems)
     check_address_card(table, problems)
     check_backup_switch(table, problems)
     if problems:
