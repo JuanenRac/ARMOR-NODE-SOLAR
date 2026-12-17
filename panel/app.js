@@ -588,7 +588,10 @@ const BRANDS = [
   ["Pylontech US2000 / US3000 / US5000 (console)", "pylontech", "auto"], ["Pylontech (RS485)", "pylontech", "rs485"], ["Pylontech US5000 / Force (RS485, system)", "pylontech", "rs485-system"], ["Gobel Power RN (RS485)", "pylontech", "rs485"],
   ["Seplos (2.0, RS485 / RS232)", "seplos", "auto"], ["PACE BMS (RS485)", "pace", "auto"], ["ANT-BMS", "ant", "auto"], ["Daly", "daly", "auto"], ["JBD / Xiaoxiang / Overkill", "jbd", "auto"], ["JK BMS (RS485 / UART)", "jk", "auto"],
   ["JK BMS (Modbus RTU)", "jk", "modbus"], ["Daly (Modbus RTU)", "daly", "modbus"], ["Seplos V3 (Modbus RTU)", "seplos", "v3"], ["PACE BMS (Modbus RTU)", "pace", "modbus"],
-  ["Victron SmartShunt / BMV", "vedirect", "monitor"], ["Growatt TL3-X / MAX / MIX / SPH / WIT", "modbus", "growatt"]];
+  ["Victron SmartShunt / BMV", "vedirect", "monitor"], ["Growatt TL3-X / MAX / MIX / SPH / WIT", "modbus", "growatt"],
+  ["Voltronic / MPP Solar Axpert, PIP, MKS (PI30)", "voltronic", "pi30"], ["Voltronic / MPP Solar, older units (PI00 / PI16, no CRC)", "voltronic", "pi00"], ["Revo / some PIP-GK (REVO)", "voltronic", "revo"],
+  ["InfiniSolar 5K / LV6K / WP / TWIN (PI17)", "voltronic", "pi17"], ["InfiniSolar V / SunGoldPower / LV5048 (PI18)", "voltronic", "pi18"], ["Voltronic / MPP Solar MPPT (PI34)", "voltronic", "pi34"], ["LV5048 (PI41)", "voltronic", "pi41"],
+  ["Easun / ISolar SMG II (Modbus)", "modbus", "smg2"], ["SRNE hybrid inverter (Modbus)", "modbus", "srne-hybrid"], ["SRNE MPPT charger (Modbus)", "modbus", "srne-mppt"], ["SRNE MPPT charger (Modbus, register table)", "modbus", "srne-mppt-table"]];
 function brandPicker(index, kindChanged) {
   const cfg = S.cfg.ports[index], base = "ports." + index + ".";
   const current = BRANDS.findIndex(b => b[1] === cfg.kind && b[2] === (cfg.dialect || "auto"));
