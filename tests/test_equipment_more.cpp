@@ -371,7 +371,32 @@ static void test_ant_identity() {
   CHECK(asked_info && has(payload, "\"model\":\"24BHUB00-24100A\"") && has(payload, "\"soft_version\":\"24BHUB00-10\""));
 }
 
+// A driver that overrides only what every driver must: the optional hooks of the base keep their defaults (no layout guard, nothing unsupported, nothing extended, no bus).
+namespace {
+class BareDriver : public drivers::Driver {
+ public:
+  bool inverter() const override { return false; }
+  Bytes begin() override { return {}; }
+  drivers::Rx feed(std::uint8_t, Bytes&) override { return drivers::Rx::kMore; }
+  drivers::Rx timeout(Bytes&) override { return bad("timeout"); }
+};
+}  // namespace
+
+static void test_driver_defaults() {
+  BareDriver d;
+  d.set_layout_guard(true);
+  CHECK(!d.layout_unsupported());
+  d.set_extended(true);
+  d.set_bus({1, 2, 3}, true);
+  CHECK(d.begin().empty() && !d.inverter());
+  Bytes next;
+  CHECK(d.feed(0x55, next) == drivers::Rx::kMore);
+  CHECK(d.timeout(next) == drivers::Rx::kBad);
+  CHECK(std::string(d.error()) == "timeout");
+}
+
 int main() {
+  test_driver_defaults();
   test_daly_names_and_temperatures();
   test_jbd_date();
   test_jk_identity();
