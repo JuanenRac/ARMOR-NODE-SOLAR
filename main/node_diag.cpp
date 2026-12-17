@@ -32,8 +32,8 @@ extern "C" {
 namespace armor::node_diag {
 namespace {
 constexpr char kTag[] = "armor-diag";
-// A core dump of this node is never bigger than its partition (64 KB); anything above this is not served.
-constexpr std::size_t kMaxDumpBytes = 128 * 1024;
+// A core dump of this node is never bigger than its partition (256 KB); anything above this is not served.
+constexpr std::size_t kMaxDumpBytes = 256 * 1024;
 
 std::mutex g_lock;
 CoreInfo g_core;

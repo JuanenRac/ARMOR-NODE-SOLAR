@@ -41,7 +41,7 @@ namespace {
 constexpr const char* kTag = "github_update";
 constexpr std::size_t kMaxSmallFile = 4 * 1024;      // the checksum or the signature file of a release; the release's own JSON is read piece by piece (release::ReleaseFilter)
 constexpr std::size_t kMinFirmware = 100 * 1024;
-constexpr std::size_t kMaxFirmware = 0x300000;   // the size of an application slot in partitions.csv: a bigger image fits nowhere
+constexpr std::size_t kFirmwareSafetyCap = 0x800000;   // a sanity cap only (8 MB, above any slot of any table): the real limit is the size of the slot, read from the partition table at run time
 // GitHub answers a download with a redirect to a storage server whose address is long and signed (the headers of that answer add up to more than 5 KB): the header buffer must hold
 // them. Its size, and why it is above 16384 bytes, is told in release_assets.hpp.
 int header_buffer() { return release::header_buffer_size(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)); }
@@ -311,7 +311,7 @@ InstallResult install(const CheckResult& offer) {
     if (!opened && attempt < 3) { ESP_LOGW(kTag, "the download did not connect (attempt %d of 3)", attempt); esp_http_client_close(client); vTaskDelay(pdMS_TO_TICKS(2500)); }
   }
   if (!opened) { result.error = "connect_failed"; esp_http_client_cleanup(client); return result; }
-  if (status != 200 || length <= 0 || static_cast<std::size_t>(length) < kMinFirmware || static_cast<std::size_t>(length) > kMaxFirmware) {
+  if (status != 200 || length <= 0 || static_cast<std::size_t>(length) < kMinFirmware || static_cast<std::size_t>(length) > kFirmwareSafetyCap) {
     result.error = status != 200 ? "http_" + std::to_string(status) : "bad_size";
     esp_http_client_close(client); esp_http_client_cleanup(client);
     return result;
@@ -321,7 +321,7 @@ InstallResult install(const CheckResult& offer) {
   const esp_partition_t* target = esp_ota_get_next_update_partition(nullptr);
   if (target == nullptr) { result.error = "no_partition"; esp_http_client_close(client); esp_http_client_cleanup(client); return result; }
   // The slot is smaller than the largest image the check above allows (the limit above is the table's, a board may carry a smaller slot): an image that does not fit is said so, instead of failing inside the write with a message that says nothing.
-  if (total > target->size) { result.error = "bad_size"; esp_http_client_close(client); esp_http_client_cleanup(client); return result; }
+  if (total > target->size) { result.error = "image_too_big_for_slot"; esp_http_client_close(client); esp_http_client_cleanup(client); return result; }
   esp_ota_handle_t handle = 0;
   ++g_generation;   // beginning an update erases the slot: what was known of it is gone
   // Each part of the slot is erased just before it is written: erasing the whole image at once keeps the flash busy for a long time in one go, with nothing moving on the screen or the panel.
@@ -411,7 +411,8 @@ InstallResult install_stream(const std::string& board, const std::string& signat
   if (!fw_trust::parse_signature(signature, parsed)) { result.error = "no_signature"; return result; }
   const esp_partition_t* target = esp_ota_get_next_update_partition(nullptr);
   if (target == nullptr) { result.error = "no_partition"; return result; }
-  if (total < kMinFirmware || total > target->size) { result.error = "bad_size"; return result; }
+  if (total < kMinFirmware || total > kFirmwareSafetyCap) { result.error = "bad_size"; return result; }
+  if (total > target->size) { result.error = "image_too_big_for_slot"; return result; }
   if (g_installing.exchange(true)) { result.error = "ota_busy"; return result; }
   struct Done { ~Done() { g_installing = false; } } done;
   if (on_probation()) { result.error = "on_probation"; return result; }
