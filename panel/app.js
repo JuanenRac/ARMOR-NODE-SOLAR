@@ -1274,7 +1274,7 @@ function inverterDetails(key, m) {
   const said = (label, v, unit) => (isNum(v) ? [t(label), v + " " + unit] : null);
   const list = (label, items, unit) => (items && items.length ? [t(label), items.join(", ") + unit] : null);
   const bms = m.bms, yes = v => (v === undefined ? null : t(v ? "sxx_yes" : "sxx_no"));
-  const identity = [m.serial ? [t("rv_serial"), m.serial] : null, m.firmware ? [t("firmware"), m.firmware] : null, said("solarBus", m.bus_v, "V"),
+  const identity = [m.model_name ? [t("rv_model"), m.model_name] : null, m.serial ? [t("rv_serial"), m.serial] : null, m.firmware ? [t("firmware"), m.firmware] : null, said("solarBus", m.bus_v, "V"),
     isNum(m.total_out_w) ? [t("rv_systemTotal"), watts(m.total_out_w) + " · " + m.total_out_va + " VA · " + m.total_load_percent + " % · " + m.total_charging_a + " A"] : null,
     ...(m.units || []).map(u => [t("rv_unitN") + " " + (u.unit + 1), [u.serial, t("sm_" + u.mode), watts(u.out_w), u.load_percent + " %", num(u.battery_v, 1) + " V", u.fault_code && u.fault_code !== "00" ? "!" + u.fault_code : ""].filter(Boolean).join(" · ")])];
   const options = [m.options_on && m.options_on.length ? [t("rv_optionsOn"), m.options_on.map(o => t("sxx_opt_" + o)).join(", ")] : null,

@@ -385,6 +385,47 @@ static void test_copy_and_modes_edges() {
 }
 
 
+// The model name (QMN): a good answer reaches the message as `model_name`; a damaged one (a wrong CRC, a frame that is cut or has no start) never does, and never spoils the reading.
+static void test_voltronic_model_name() {
+  const auto frame = [](const std::string& text, int damage) {
+    Bytes out(1, '(');
+    out.insert(out.end(), text.begin(), text.end());
+    const auto crc = voltronic::wire_crc(out.data(), out.size());
+    out.push_back(crc[0]);
+    out.push_back(crc[1]);
+    out.push_back('\r');
+    if (damage == 1) out[out.size() - 3] ^= 0x01;                       // the CRC no longer fits
+    if (damage == 2) out.erase(out.begin() + 3);                        // a byte lost on the way: the length is wrong
+    if (damage == 3) out[0] = '#';                                      // the start of the reply is damaged
+    return out;
+  };
+  for (int damage = 0; damage <= 3; ++damage) {
+    Poller poller(config::Kind::kVoltronic, "n1", "inverter", 5, 0, "pi30");
+    poller.set_identity(true);
+    poller.set_extended(true);
+    std::uint64_t now = 0;
+    bool named = false, reading = false;
+    for (int i = 0; i < 4000; ++i) {
+      now += 100;
+      const Bytes tx = poller.next_tx(now);
+      if (!tx.empty()) {
+        const std::string command(tx.begin(), tx.end() - 3);
+        const std::string text = command == "QPIGS" ? "230.0 50.0 230.0 50.0 0100 0090 002 400 52.00 000 080 0030 0000 000.0 00.00 00000 00010000 00 00 00000 010"
+                                 : command == "QMOD" ? "L" : command == "QPIWS" ? "00000000000000000000000000000000" : command == "QMN" ? "VMIII-3000" : "NAK";
+        const Bytes back = frame(text, command == "QMN" ? damage : 0);
+        poller.on_rx(back.data(), back.size(), now + 10);
+      }
+      std::string topic, payload;
+      if (poller.take_message(now, topic, payload)) {
+        reading = true;
+        if (has(payload, "\"model_name\":\"VMIII-3000\"")) named = true;
+      }
+    }
+    CHECK(reading);
+    CHECK(named == (damage == 0));
+  }
+}
+
 int main() {
   test_refused_answers();
   test_growatt_refused_answers();
@@ -392,6 +433,7 @@ int main() {
   test_rs485_further();
   test_rs485_never_writes();
   test_voltronic_further();
+  test_voltronic_model_name();
   test_the_list_of_readings_is_a_list();
   test_seplos();
   test_growatt();

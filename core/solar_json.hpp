@@ -80,6 +80,7 @@ inline void write_extended(json::Writer& w, const voltronic::Extended& x) {
     for (std::size_t i = 0; i < x.energy_wh.size(); ++i) if (x.energy_wh[i] >= 0) write_within(w, voltronic::kEnergyNames[i], x.energy_wh[i], 0, 1e12, 0);
     w.end_object();
   }
+  if (!x.model_name.empty()) w.field("model_name", x.model_name);
   if (x.has_flags) {
     w.key("options_on").begin_array();
     for (const char* name : x.on) w.string(name);

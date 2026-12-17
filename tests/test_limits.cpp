@@ -290,6 +290,10 @@ static void test_other_replies() {
   CHECK(!parse_qid("1234567", serial) && !parse_qid(std::string(21, '7'), serial) && !parse_qid("1234 5678", serial) && !parse_qid("1234567-", serial) && !parse_qid("", serial) && serial == std::string(20, '7'));
   CHECK(parse_qvfw("VERFW:00041.54", firmware) && firmware == "00041.54" && parse_qvfw("VERFW:1.2-rc_3", firmware));
   CHECK(!parse_qvfw("00041.54", firmware) && !parse_qvfw("VERFW:", firmware) && !parse_qvfw("VERFW:" + std::string(25, '1'), firmware) && !parse_qvfw("VERFW:1 2", firmware) && !parse_qvfw("VERFW:1;2", firmware));
+  std::string model;
+  CHECK(parse_qmn("VMIII-3000", model) && model == "VMIII-3000" && parse_qmn("A", model) && model == "A" && parse_qmn(std::string(24, 'x'), model) && model == std::string(24, 'x'));
+  CHECK(parse_qmn("MAX_6.2-kW", model) && model == "MAX_6.2-kW");
+  CHECK(!parse_qmn("", model) && !parse_qmn("NAK", model) && !parse_qmn(std::string(25, 'x'), model) && !parse_qmn("VM III", model) && !parse_qmn("VM;III", model) && !parse_qmn("VM\rIII", model) && model == "MAX_6.2-kW");
   CHECK(parse_qet("00123456", watt_hours) && watt_hours == 123456 && parse_qet("0", watt_hours) && watt_hours == 0 && parse_qet(std::string(12, '9'), watt_hours) && watt_hours == 999999999999.0);
   CHECK(!parse_qet("", watt_hours) && !parse_qet(std::string(13, '1'), watt_hours) && !parse_qet("12.5", watt_hours) && !parse_qet("-1", watt_hours) && !parse_qet("12a", watt_hours));
   Pv2 second;
