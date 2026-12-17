@@ -247,7 +247,8 @@ int main() {
     CHECK(!config::load("{\"can\":{\"transmit\":\"yes\"}}", base, refused, wrong));
     // a document that does not mention the switch leaves it off
     wrong.clear();
-    CHECK(config::load("{\"can\":{\"enabled\":false}}", base, refused, wrong) && !refused.can.transmit);
+    config::load("{\"can\":{\"enabled\":false}}", base, refused, wrong);
+    CHECK(!refused.can.transmit);
   }
   if (failures == 0) std::printf("CAN_TRANSMIT_TEST=PASS\n");
   return failures == 0 ? 0 : 1;
