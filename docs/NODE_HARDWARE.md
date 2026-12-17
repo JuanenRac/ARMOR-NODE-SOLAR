@@ -58,7 +58,7 @@ means wiring or protocol; bytes heard with `crc` or `format` errors mean speed, 
 
 ## Battery fault limits and the total state of charge
 
-Each battery port has its chemistry and its own limits, edited on the Ports page: `chemistry` (`lfp`, the default, `lto` or `li-ion`), `nominal_v` (12, 24 or 48, 0 unset),
+Each battery port has its chemistry and its own limits, edited on the page of the port (Serial ports (RS-232) or RS-485): `chemistry` (`lfp`, the default, `lto` or `li-ion`), `nominal_v` (12, 24 or 48, 0 unset),
 `cells` in series (0 unset) and `cell_limits` (`low_alarm_mv`, `low_warn_mv`, `high_warn_mv`, `high_alarm_mv`, `delta_warn_mv`, `delta_bad_mv`, `temp_low_c`, `temp_high_c`, which must
 keep their order). Choosing a chemistry fills its defaults from the data sheets: LFP 2800, 3000, 3550, 3650 mV, 50 and 100 mV, 0 to 50 C; LTO 1800, 2000, 2700, 2800 mV, -30 to 55 C;
 Li-ion 3000, 3300, 4150, 4200 mV, 0 to 45 C. A configuration from before has one node-wide `cell_limits`: it is copied to every LFP port the first time it is read, so nothing
@@ -153,7 +153,7 @@ Not built or tried on a board. Wiring proposed for a TJA1057 (CAN) and an SP485 
 | CAN TXD, RXD, S (silent) | 12, 13, 14 |
 
 * GPIO 9 to 14 are the default pins of the emulated ports 4 to 6: leave those ports off, or move them.
-* The RS485 module is an ordinary port with its **DE pin** set (Ports page). Use port 1, 2 or 3 (hardware UARTs; their pins can be any); an emulated port also drives DE but is slower.
+* The RS485 module is an ordinary port with its **DE pin** set (RS-485 page). Use port 1, 2 or 3 (hardware UARTs; their pins can be any); an emulated port also drives DE but is slower.
 * **With the multiplexer board profile this RS485 port cannot be added:** the three hardware UARTs serve the three groups and a port there has no pins of its own, so no DE.
 * A TJA1057 needs 5 V; its RXD is a 5 V signal unless the part is the /3 version (VIO at 3.3 V): do not wire a 5 V RXD to the chip. An SP485 at 5 V needs a divider on RO; an SP3485 is a 3.3 V part.
 * Termination (120 ohm) and a common ground as the battery's manual says.
