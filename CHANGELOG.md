@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The start-up task has a bigger stack (24 KB instead of 16 KB):** a node with six battery ports restarted by itself right after an update with 'A stack overflow in task main' and went back to the previous image, so the update never stayed. The task is deleted when the start-up ends, so the memory is free again afterwards. Not tried on a board.
 - **The shared update code can also install an image that does not come from GitHub** (`sync_firmware_base.py` of ARMOR-COMMON); only the panel uses it. Not tried on a board.
 
 ## [0.8.1.0] - Shared firmware base and latest changes

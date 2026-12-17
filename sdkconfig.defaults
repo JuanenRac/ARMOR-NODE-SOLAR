@@ -57,7 +57,9 @@ CONFIG_MBEDTLS_DYNAMIC_FREE_CONFIG_DATA=y
 CONFIG_MBEDTLS_DYNAMIC_FREE_CA_CERT=y
 # The node makes its own certificate on the first boot in this task: mbedTLS needs several KB of stack to write a certificate (a 4 KB output buffer
 # of its own), and 6144 overflowed there on the first real board (every boot ended in 'A stack overflow in task main').
-CONFIG_ESP_MAIN_TASK_STACK_SIZE=16384
+# 16384 overflowed again on a node with six battery ports once the start-up grew (a core dump with 'A stack overflow in task main' after the update): the task is
+# deleted when app_main returns, so the extra memory is only used during the start.
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=24576
 # the system event task runs every network, Wi-Fi and Bluetooth handler: the default 2304 bytes left 276 bytes free on a running node
 CONFIG_ESP_SYSTEM_EVENT_TASK_STACK_SIZE=4096
 # the inter-processor call tasks (ipc0, ipc1) run what one core asks of the other (a flash write, a Wi-Fi call): the default left 532 bytes free on a running node
