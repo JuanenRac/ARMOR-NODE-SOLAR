@@ -862,47 +862,16 @@ std::shared_ptr<std::vector<std::uint8_t>> panel_image_buffer(std::size_t size, 
 }
 
 std::string panel_image_keep(const std::string& user, std::shared_ptr<std::vector<std::uint8_t>> whole) {
-  if (!whole) return bat::refusal::kImageMissing;
-  const std::string board = bp::image_board(*whole), version = bp::image_version(*whole);
-  if (board.empty()) return "image_header";
-  const std::size_t size = whole->size();
-  {
-    std::lock_guard<std::mutex> guard(g_lock);
-    if (!g_enabled) return "battery_write_disabled";
-    for (int port = 1; port <= bat::Guard::kPorts; ++port) if (g_guard.busy(port)) return bat::refusal::kBusy;
-    if (!g_stage.keep_whole(std::move(whole), uptime_ms()).empty()) return "bad_size";
-  }
-  note(user, 0, "image", "firmware_update", board + " " + version + " " + std::to_string(size), "");
-  return "";
+  (void)user;
+  (void)whole;
+  return bat::refusal::kDisabled;   // no firmware is sent to a battery, so no image is kept for it either
 }
 
 std::string panel_campaign(const std::string& user, const std::string& session, const std::string& action, int port, const std::string& serial, int& module) {
   module = 0;
   if (!writes_on()) return "battery_write_disabled";
   if (action == "create") {
-    if (port < 1 || port > bat::Guard::kPorts) return "invalid_request";
-    const manager::BatteryPortFacts facts = manager::battery_port_facts(static_cast<std::size_t>(port - 1));
-    if (!facts.pylontech) return bat::refusal::kNotPylontech;
-    if (!facts.present || facts.slave) return bat::refusal::kNoBattery;   // the list of a stack is read from its first battery
-    bp::Image image;
-    {
-      std::lock_guard<std::mutex> guard(g_lock);
-      g_stage.expire(uptime_ms());
-      const auto kept = g_stage.image();
-      if (!kept) return bat::refusal::kImageMissing;
-      image.board = bp::image_board(*kept); image.version = bp::image_version(*kept); image.size = kept->size(); image.crc32 = g_stage.crc32();
-      g_stage.touch(uptime_ms());
-    }
-    const std::shared_ptr<const std::string> reading = manager::reading(static_cast<std::size_t>(port - 1));
-    if (!reading) return bat::refusal::kNoBattery;
-    std::lock_guard<std::mutex> guard(g_panel_lock);
-    PanelState& state = panel_data();
-    const memory::ExternalScope in_psram;
-    const std::string why = state.campaign.create(port, user, bp::modules_from_reading(*reading), image, module);
-    if (!why.empty()) { note(user, port, "campaign", "firmware_update", "refused " + why, ""); return why; }
-    keep_campaign();
-    note(user, port, "campaign", "firmware_update", "started " + std::to_string(state.campaign.modules.size()), "");
-    return "";
+    return bat::refusal::kDisabled;   // no campaign starts: no firmware is sent to a battery
   }
   std::string module_serial;
   bool resume = false;

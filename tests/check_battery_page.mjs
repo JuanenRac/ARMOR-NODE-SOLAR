@@ -74,8 +74,11 @@ for (let language = 0; language < 8; language += 1) {
   view = await show({ ...base, password: false });
   check(`no service password ${language}`, view.textContent.includes(say("e_no_password")) && !buttons(view).includes(say("bm_prepare")));
   view = await show(base);
-  check(`ready ${language}`, buttons(view).includes(say("bm_prepare")) && view.all("input").some(i => i.attrs.type === "password") && view.all("option").length >= 20);
-  check(`no campaign without an image ${language}`, view.all("button").find(b => b.textContent.trim() === say("bc_start")).disabled === true);
+  check(`ready ${language}`, buttons(view).includes(say("bm_prepare")) && view.all("input").some(i => i.attrs.type === "password") && view.all("option").length >= 19);
+  const optionTexts = view.all("option").map(o => o.textContent.trim());
+  check(`sending firmware is not offered ${language}`, !optionTexts.includes(say("bm_op_firmware_update")) && !buttons(view).includes(say("bc_start")) && !buttons(view).includes(say("bmn_upload")) && !view.all("input").some(i => i.attrs.type === "file"));
+  check(`the reason is shown ${language}`, view.textContent.includes(say("bm_firmware_blocked")));
+  check(`the refusal "disabled" says firmware is blocked, not that a sensor is off ${language}`, say("bm_ref_disabled") !== "bm_ref_disabled" && say("bm_ref_disabled") !== say("e_disabled") && say("bm_ref_disabled") === say("bm_ref_disabled").trim());
 
   const armed = { stage: "armed", op: "set_clock", user: "admin", mine: true, campaign: false, left_s: 100, reply: { risk: "low", summary: "set the clock", battery: { model: "US3000C", serial: "PPTBH01111100001", soft_version: "V3.0" } } };
   view = await show({ ...base, operation: armed });
@@ -91,14 +94,12 @@ for (let language = 0; language < 8; language += 1) {
 
   const modules = status => [{ n: 1, serial: "PPTBH01111100001", model: "US3000C", board: "", chip: "older", status, code: "" }];
   const campaign = (state, status, extra = {}) => ({ state, port: 2, current: 0, stop_reason: "", image: { board: "US2000C", version: "3.1" }, modules: modules(status), ...extra });
-  view = await show({ ...base, campaign: campaign("active", "pending") });
-  check(`campaign to check ${language}`, buttons(view).includes(say("bc_check")) && !buttons(view).includes(say("bm_prepare")));
-  view = await show({ ...base, campaign: campaign("active", "ready"), operation: { ...armed, op: "firmware_update", campaign: true } });
-  check(`campaign to execute ${language}`, buttons(view).filter(b => b === say("bm_execute")).length === 1);
-  view = await show({ ...base, campaign: campaign("stopped", "failed", { stop_reason: "chip_unknown" }) });
-  check(`campaign stopped ${language}`, buttons(view).includes(say("bc_retry")) && view.textContent.includes(say("bm_ref_chip_unknown")) && !buttons(view).includes(say("bm_execute")));
-  view = await show({ ...base, campaign: campaign("return_cable", "done") });
-  check(`campaign cable ${language}`, buttons(view).includes(say("bc_finish")));
+  // a campaign left in the node's memory by an older firmware is never drawn: there is nothing to check, retry, execute or finish
+  for (const [state, status] of [["active", "pending"], ["active", "ready"], ["stopped", "failed"], ["return_cable", "done"]]) {
+    view = await show({ ...base, campaign: campaign(state, status, { stop_reason: "chip_unknown" }) });
+    const shown = buttons(view);
+    check(`no campaign is drawn (${state}) ${language}`, ![say("bc_check"), say("bc_retry"), say("bc_finish"), say("bc_start"), say("bc_cancel")].some(label => shown.includes(label)) && shown.includes(say("bm_prepare")) && view.textContent.includes(say("bm_firmware_blocked")));
+  }
   check(`no raw key shows ${language}`, !/\b(bm|bmn|bc)_[a-z_]+\b/.test(view.textContent), view.textContent.match(/\b(bm|bmn|bc)_[a-z_]+\b/)?.[0]);
 }
 

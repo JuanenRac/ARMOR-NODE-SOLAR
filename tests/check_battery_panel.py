@@ -44,8 +44,19 @@ def problems_of(ops: str, page: str, texts: str, web: str, node: str) -> list[st
     offered: set[str] = set()
     for listed in re.findall(r'\["\w+", \[([^\]]*)\]\]', groups):
         offered.update(re.findall(r'"(\w+)"', listed))
-    if offered != wanted:
-        found.append(f"the page offers other operations than the node has: {sorted(offered ^ wanted)}")
+    # no firmware is sent to a battery: the node refuses it, so the page must not offer it, nor an image to keep, nor a campaign
+    if "firmware_update" in offered:
+        found.append("the page offers firmware_update, which the node refuses")
+    if offered != wanted - {"firmware_update"}:
+        found.append(f"the page offers other operations than the node has: {sorted(offered ^ (wanted - {'firmware_update'}))}")
+    for route in ("battery/image", "battery/campaign"):
+        if route in page:
+            found.append(f"the page still calls {route}: sending firmware to a battery is blocked")
+    for name in ("panel_image_keep(", "panel_campaign("):
+        if "bat::refusal::kDisabled" not in body(node, "std::string " + name):
+            found.append(f"{name[:-1]} does not answer `disabled`")
+    if not all(key in table for key in ("bm_ref_disabled", "bm_firmware_blocked")):
+        found.append("the refusal `disabled` and the note on blocked firmware need their sentences on the page")
     for op in sorted(wanted):
         for key in (f"bm_op_{op}", f"bm_opd_{op}"):
             if key not in table:
@@ -63,7 +74,7 @@ def problems_of(ops: str, page: str, texts: str, web: str, node: str) -> list[st
 
     refusals = re.findall(r'constexpr const char\* k\w+ = "(\w+)";', ops)
     for code in refusals:
-        if code != "none" and not any(prefix + code in table for prefix in ("bm_ref_", "bm_err_", "bc_code_", "e_")) and not code.startswith("stage_") and code != "disabled":
+        if code != "none" and not any(prefix + code in table for prefix in ("bm_ref_", "bm_err_", "bc_code_", "e_")) and not code.startswith("stage_"):
             found.append(f"the refusal {code} has no sentence on the page")
     for code in ("https_required", "battery_write_disabled", "no_password", "node_paused", "wrong_password", "too_many_attempts", "too_many_orders", "campaign_open", "campaign_state", "serial_repeated",
                  "module_differs", "battery_busy", "image_header", "bad_size", "upload_interrupted", "upload_stalled"):

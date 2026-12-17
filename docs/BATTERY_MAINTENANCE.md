@@ -127,7 +127,7 @@ damaged or the flash could not take it (the log says so) the node has forgotten 
 
 ## From the node's own panel
 
-An administrator can do the same from the panel of the node, with the server and the broker out of the way. The page offers every operation of the table above and the campaign on a stack.
+An administrator can do the same from the panel of the node, with the server and the broker out of the way. The page offers every operation of the table above except `firmware_update`: sending firmware to a battery is blocked, so the page has no firmware operation, no image to keep and no campaign (it only says why). The node answers `disabled` to the order and to the upload of an image or the start of a campaign.
 
 | Lock | What it asks |
 |---|---|
@@ -144,7 +144,9 @@ Nothing forces anything: an unknown chip, an image that does not fit or a model 
 **The record.** The node keeps the last 24 entries (who, port, what, result, serial number) in its own flash, shown at the bottom of the page. The service password is never in it. Orders of the
 server are noted when they start and end, as `server`.
 
-**The firmware image** is uploaded from the browser straight into the node's external memory (PSRAM), 64 to 512 KiB, never into flash. A cut or stalled upload keeps nothing and nothing is sent to a
+*The two paragraphs that follow describe a design that was removed (see the note at the top): the panel offers neither the image upload nor the campaign.*
+
+**The firmware image** was uploaded from the browser straight into the node's external memory (PSRAM), 64 to 512 KiB, never into flash. A cut or stalled upload keeps nothing and nothing is sent to a
 battery. The image is kept 30 minutes (longer while it is being used by a campaign) and is lost with a restart; a node without external memory refuses it (`no_memory`).
 
 **The campaign** follows the server's rules: the list of modules is read from the first battery of the stack, then one module at a time with the cable moved, checked and then executed with its serial
