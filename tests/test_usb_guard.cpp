@@ -127,7 +127,29 @@ static void test_wifi_watch_settings() {
   }
 }
 
+// The settings of how the readings go to the broker: paced unless the file says otherwise, kept in their limits and written back.
+static void test_publish_settings() {
+  config::Settings base = config::default_settings("a1b2c3");
+  base.sta.enabled = true;   // a node needs a network to be valid
+  base.sta.ssid = "bench";
+  CHECK(base.publish.enabled && base.publish.big_message_bytes == 4096 && base.publish.rest_ms == 500 && base.publish.wait_ms == 20000 && base.publish.hold_kb == 256);
+  config::Settings out, again;
+  config::Problems problems;
+  CHECK(config::load(R"({"publish":{"pace":false,"big_message_bytes":8000,"rest_ms":900,"wait_ms":30000,"hold_kb":512}})", base, out, problems));
+  CHECK(!out.publish.enabled && out.publish.big_message_bytes == 8000 && out.publish.rest_ms == 900 && out.publish.wait_ms == 30000 && out.publish.hold_kb == 512);
+  CHECK(config::load(config::to_json(out, true), base, again, problems) && !again.publish.enabled && again.publish.big_message_bytes == 8000 && again.publish.rest_ms == 900 &&
+        again.publish.wait_ms == 30000 && again.publish.hold_kb == 512);
+  CHECK(config::load(R"({"publish":{"rest_ms":0}})", base, out, problems) && out.publish.rest_ms == 0 && out.publish.enabled);   // a member that is not written keeps what the node had
+  for (const char* document : {R"({"publish":{"big_message_bytes":-1}})", R"({"publish":{"big_message_bytes":65537}})", R"({"publish":{"rest_ms":5001}})", R"({"publish":{"wait_ms":999}})",
+                               R"({"publish":{"wait_ms":60001}})", R"({"publish":{"hold_kb":31}})", R"({"publish":{"hold_kb":2049}})", R"({"publish":{"pace":1}})"}) {
+    config::Settings refused;
+    config::Problems why;
+    CHECK(!config::load(document, base, refused, why));
+  }
+}
+
 int main() {
+  test_publish_settings();
   test_wifi_watch_settings();
   which_lines();
   nothing_plugged_is_not_unreadable();

@@ -222,6 +222,21 @@ if the equipment shares its ground with a battery bank, with a common ground on 
 - Read any battery whose protocol is not decoded through a raw port and keep the capture: it is what its decoder will be written from.
 - Leave it running for a day: no reset, no growth of the memory shown in the overview, readings in Studio.
 
+## The readings and a slow link to the broker
+
+A battery port with many modules makes a state message of 10 to 25 KB (six ports with up to thirteen modules of fifteen cells), and the ports make one every few seconds. On a network with a lot of jitter (a broker that is reached over Wi-Fi) one such message can take seconds to be written, the client of the broker cannot answer its keep-alive meanwhile, and the messages that wait behind it hold memory. The log then says `a message of N bytes was written only after N ms`, and in the worst case the connection is lost.
+
+The node therefore hands the readings of the ports (`armor/solar/<node>/<device>/state`) to the broker link one at a time (`core/publish_pacer.hpp`, `main/solar_pacer.cpp`):
+
+* only the newest reading of each device waits: when a newer one arrives, the older one that has not gone yet is replaced and never sent (the server keeps only the latest reading of a device);
+* the next reading is handed on when the link has dealt with the last one; a big message (4096 bytes or more) is followed by a rest as long as the message took, at least 500 ms and at most 5 s, so the client can answer the broker;
+* while the broker is away the readings are held, only the newest of each device, and the newest ones are the first to go when it is back;
+* every other message (answers to an order, the history in pieces, the service sessions, the health report) goes to the link at once and is never replaced.
+
+The settings are in the `publish` group of the settings file (no page of the panel; the panel keeps them when it saves): `pace` (true; false hands every message on at once, as before), `big_message_bytes` (4096, from 0 to 65536; 0: every message makes the link rest), `rest_ms` (500, from 0 to 5000; 0: no rest), `wait_ms` (20000, from 1000 to 60000: how long one message is waited for before the next goes anyway) and `hold_kb` (256, from 32 to 2048: the most the waiting readings may hold; above it the oldest are dropped). The log says once a minute, as a warning, how many readings were replaced, dropped or not waited for.
+
+The contract of the message is unchanged. It is not smaller: a message that carries only what changed, or one message per module, needs the server to merge it with the last reading, which it does not do. What the settings cannot change is the time the client of the broker waits for one write before it closes the connection (10 s, in the code shared with the other nodes). `mqtt.heartbeat_s` (the keep-alive is twice this; 10 by default, up to 300) can be raised on a node whose link is slow. Not tried on a board.
+
 ## Files
 
 `main/` is the ESP-IDF component (`app_main.cpp`, `solar_manager.cpp` one task per port, `uart_ports.cpp` the hardware and emulated ports, `network.cpp`,

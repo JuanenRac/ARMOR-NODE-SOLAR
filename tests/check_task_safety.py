@@ -20,6 +20,7 @@ NEEDS = {
     "heartbeat": (4096, "builds the node info JSON"),
     "mqtt-link": (6144, "TLS and the MQTT client"),
     "mqtt-out": (4096, "queue to the broker"),
+    "mqtt-pace": (4096, "hands the readings of the ports to the broker link one at a time"),
     "github-check": (12288, "TLS and the release JSON"),
     "github-ota": (12288, "TLS, the download and the signature check"),
     "slot-copy": (6144, "copies a firmware slot"),

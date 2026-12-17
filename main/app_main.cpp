@@ -47,6 +47,7 @@ extern "C" {
 #include "network.hpp"
 #include "node_store.hpp"
 #include "solar_manager.hpp"
+#include "solar_pacer.hpp"
 #include "web_recovery.hpp"
 #include "web_server.hpp"
 
@@ -164,9 +165,11 @@ extern "C" void app_main() {
     armor::node_control::start(control);
   }
   // The ports run first: on the bench their statistics are the first thing to look at, with or without a network. A node in setup reads nothing yet.
-  if (!setup) armor::manager::start(settings, [](const std::string& topic, const std::string& payload) { armor::mqtt_link::publish(topic, payload); });
+  // The readings of the ports go to the broker link one at a time, the newest of each device (settings "publish"); every other message goes straight to it.
+  if (!setup) armor::solar_out::start(settings.publish);
+  if (!setup) armor::manager::start(settings, [](const std::string& topic, const std::string& payload) { armor::solar_out::publish(topic, payload); });
   // A battery that talks only CAN (off unless the settings turn it on).
-  if (!setup) armor::canbus::start(settings.can, settings.node_id, [](const std::string& topic, const std::string& payload) { armor::mqtt_link::publish(topic, payload); });
+  if (!setup) armor::canbus::start(settings.can, settings.node_id, [](const std::string& topic, const std::string& payload) { armor::solar_out::publish(topic, payload); });
 
   const armor::netplan::Plan plan = armor::netplan::plan_network(settings, setup, armor::store::setup_code(), armor::store::mac_tail(), armor::store::mac_sum());
   // The weak-signal watch (wifi_watch, off by default) never cuts an operation on a battery, a firmware being written or a long upload to the panel.
