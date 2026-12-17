@@ -86,7 +86,14 @@ try {
   await sleep(500);
   const directCards = (await ev("[...document.querySelectorAll('section.card')].map(c => c.querySelector('h2')?.textContent ?? '')")).filter(h => /^Port \d+/.test(h));
   body = await text();
-  check("the direct profile shows ten ports with their pins", directCards.length === 10 && body.includes("RX pin") && !body.includes("Signals arrive inverted"), String(directCards.length));
+  // port 2 has a DE pin, so the RS-485 page shows it and the RS-232 page shows the other nine
+  check("the direct profile shows nine ports with their pins on the RS-232 page", directCards.length === 9 && !directCards.some(h => h.startsWith("Port 2 ")) && body.includes("RX pin") && !body.includes("Signals arrive inverted"), String(directCards.length));
+  await goto("rs485");
+  const rs485Cards = (await ev("[...document.querySelectorAll('section.card')].map(c => c.querySelector('h2')?.textContent ?? '')")).filter(h => /^Port \d+/.test(h));
+  check("the RS-485 page shows the port with a DE pin and the ports that are free, not the other equipment", rs485Cards.some(h => h.startsWith("Port 2 ")) && rs485Cards.length === 6 && !rs485Cards.some(h => h.startsWith("Port 1 ")), rs485Cards.join("|"));
+  await goto("usb");
+  check("the USB page has the USB card (or says the board has no USB socket) and no serial port card", (await text()).includes(board === "s3-eth" ? "not available on this board" : "While this is on") && (await ev("[...document.querySelectorAll('section.card')].filter(c => /^Port \\d+ /.test(c.querySelector('h2')?.textContent ?? '')).length")) === 0);
+  await goto("ports");
   await shot(`spanel-${board}-direct-ports.png`);
   await clickButton("Discard changes"); await sleep(400);
 
@@ -110,8 +117,8 @@ try {
   const after = await ev("document.getElementById('port-live-0')?.textContent");
   check("the counters of a port refresh by themselves", before && after && before !== after, `${before} -> ${after}`);
 
-  // ask a battery's console one question that only reads
-  await goto("ports");
+  // ask a battery's console one question that only reads (the Pylontech port has a DE pin: it is on the RS-485 page)
+  await goto("rs485");
   check("a Pylontech port offers to ask its battery", (await text()).includes("Ask the battery") && (await ev("[...document.querySelectorAll('.console')].length")) >= 1);
   await clickButton("Ask"); await sleep(2200);
   console.log("DEBUG", await ev("JSON.stringify(S.console)")); check("the answer of the console is shown as it came", ((await ev("document.getElementById('console-answer')?.textContent")) ?? "").includes("System Volt"));
@@ -142,7 +149,7 @@ try {
   await ev("location.reload()"); await sleep(1500);
 
   // ---- every page in every language
-  const pages = ["overview", "ports", "readings", "network", "wifi", "broker", "users", "update"];
+  const pages = ["overview", "ports", "usb", "rs485", "readings", "network", "wifi", "broker", "users", "update"];
   const langs = await ev("LANGS.map(l => l[0])");
   let rawBad = 0;
   for (let li = 0; li < langs.length; li += 1) {

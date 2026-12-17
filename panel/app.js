@@ -258,6 +258,8 @@ async function reboot() {
 const PAGES = [
   { id: "overview", icon: "◎", label: "navOverview", group: "navNode" },
   { id: "ports", icon: "⇋", label: "navPorts", group: "navSolar" },
+  { id: "usb", icon: "⏏", label: "navUsb", group: "navSolar" },
+  { id: "rs485", icon: "⇌", label: "navRs485", group: "navSolar" },
   { id: "readings", icon: "☀", label: "navReadings", group: "navSolar" },
   { id: "battery", icon: "▮", label: "navBattery", group: "navSolar", admin: true },
   { id: "network", icon: "⇄", label: "navNetwork", group: "navNetwork" },
@@ -739,7 +741,7 @@ async function refreshProbe() {
   }
   if (before !== r.data.port + r.data.state) render();
   else patchProbe();
-  if (r.data.state === "running" && S.page === "ports") p.timer = setTimeout(refreshProbe, 1500);
+  if (r.data.state === "running" && isPortsPage()) p.timer = setTimeout(refreshProbe, 1500);
 }
 
 async function startProbe(index) {
@@ -890,7 +892,7 @@ function portCard(index) {
   const bauds = soft ? SOFT_BAUDS : HARDWARE_BAUDS;
   const kindChanged = value => { if (!cfg.name || /^port\d$/.test(cfg.name)) setValue(base + "name", (value === "voltronic" || value === "modbus" ? "inverter" : value === "raw" ? "monitor" : value === "vedirect" ? "victron" : "battery") + "-" + (index + 1)); };
   return el("section", { class: "card" }, el("h2", {}, isUsb ? t("usbInverterTitle") : t("portN", index + 1), isUsb ? "" : " · " + (mux ? t("portGroup", "ABC"[slot.group], slot.channel + 1) : t(soft ? "portEmulated" : "portHardware")), cfg.enabled ? " · " + t(kind[1]).split(" (")[0] : ""),
-    isUsb ? null : field("portEnabled", base + "enabled", { type: "checkbox", rerender: true }),
+    isUsb ? null : field("portEnabled", base + "enabled", { type: "checkbox", rerender: true, after: () => keepHome(index) }),
     cfg.enabled && pairMismatch(index) ? note(t("pairMismatch", index + 1, pairMismatch(index)), "") : null,
     cfg.enabled ? [
       isUsb ? null : brandPicker(index, kindChanged),
@@ -1016,9 +1018,43 @@ function canCard() {
       field("canKeepalive", "can.keepalive", { type: "checkbox" }), el("p", { class: "hint" }, t("canKeepaliveHint")), heard] : null);
 }
 
+// The ports of the node are shown in three menus: Serial ports (RS-232), RS-485 and USB. The settings are the same ones, in the same place of the settings file; only the page that shows
+// each port changes. A port belongs to RS-485 when it has a DE pin (the direction pin of the transceiver) or an RS-485 protocol of a battery; the mux board has RS-232 ports only.
+// A port that is not switched on is offered in both pages. The page a port is shown in is fixed while the person is on the page, so a card does not jump while it is being edited.
+const isPortsPage = () => S.page === "ports" || S.page === "rs485" || S.page === "usb";
+function portIsRs485(index) {
+  const p = S.cfg.ports[index];
+  if (!p || S.cfg.profile === "mux") return false;
+  return p.de >= 0 || (p.kind === "pylontech" && String(p.dialect).startsWith("rs485")) || p.kind === "pace" || ((p.kind === "daly" || p.kind === "jk") && p.dialect === "modbus") || (p.kind === "seplos" && p.dialect === "v3");
+}
+function portHome(index) {
+  S.home = S.home || {};
+  if (!(index in S.home)) S.home[index] = !S.cfg.ports[index].enabled ? "free" : portIsRs485(index) ? "rs485" : "rs232";
+  return S.home[index];
+}
+// A port switched on from a page stays on that page until the person leaves it.
+function keepHome(index) { portHome(index); S.home[index] = S.page === "rs485" ? "rs485" : "rs232"; }
+function portCardsFor(home) {
+  const count = S.cfg.profile === "mux" ? Math.min(10, muxPortCount()) : 10;
+  return Array.from({ length: count }, (_, i) => i).filter(i => { const h = portHome(i); return h === "free" || h === home; }).map(i => portCard(i));
+}
+
+// RS-232: the board profile, the ports that are not RS-485, the capture of the exchanges and the battery that talks CAN.
 function portsPage() {
-  return el("div", {}, note(t("portsWarn")), el("p", { class: "muted" }, t("portsIntro")), note(t("portsRestart"), "info"), captureCard(), usbCard(), canCard(), usbOn() ? el("div", { class: "grid wide" }, portCard(USB_PORT)) : null,
-    el("div", { class: "grid wide" }, [boardCard()].concat(Array.from({ length: S.cfg.profile === "mux" ? Math.min(10, muxPortCount()) : 10 }, (_, i) => i).map(i => portCard(i)))));
+  return el("div", {}, note(t("portsWarn")), el("p", { class: "muted" }, t("portsIntro")), el("p", { class: "muted" }, t("portsRs232Intro")), note(t("portsRestart"), "info"), captureCard(), canCard(),
+    el("div", { class: "grid wide" }, [boardCard()].concat(portCardsFor("rs232"))));
+}
+
+// RS-485: the ports with a DE pin or an RS-485 protocol. The mux board has none.
+function rs485Page() {
+  const mux = S.cfg.profile === "mux";
+  return el("div", {}, note(t("portsWarn")), el("p", { class: "muted" }, t("rs485Intro")), note(t("portsRestart"), "info"),
+    mux ? note(t("rs485MuxNote"), "info") : el("div", { class: "grid wide" }, portCardsFor("rs485")));
+}
+
+// USB: the inverter on the native USB socket (its settings and its port 11).
+function usbPage() {
+  return el("div", {}, note(t("portsRestart"), "info"), usbCard() || note(t("usbUnavailable"), "info"), usbOn() ? el("div", { class: "grid wide" }, portCard(USB_PORT)) : null);
 }
 
 // ---- the readings page --------------------------------------------------------------------------------------------------------------
@@ -1452,7 +1488,7 @@ function aboutPage() {
       el("p", { class: "muted mono" }, "github.com/JuanenRac/ARMOR-NODE-SOLAR")));
 }
 
-const HELP_TOPICS = ["overview", "ports", "usb", "readings", "network", "setup", "wifi", "broker", "users", "update"];
+const HELP_TOPICS = ["overview", "ports", "usb", "rs485", "readings", "network", "setup", "wifi", "broker", "users", "update"];
 let helpTopic = "overview";
 function helpPage() {
   const paragraphs = t("help_" + helpTopic + "_text").split("\n\n");
@@ -1617,7 +1653,7 @@ async function poll() {
   S.polling = true;
   try { await refreshLive(); } finally { S.polling = false; }
   if (S.page === "overview" || (S.page === "readings" && S.readingsDrawn !== readingsSignature())) render(false);
-  else if (S.page === "ports") {
+  else if (isPortsPage()) {
     patchLive();
     await refreshRaw();
     if (S.cfg.can && S.cfg.can.enabled) {
@@ -1669,7 +1705,7 @@ function shell(content) {
   return view;
 }
 
-function go(id) { S.page = id; S.message = S.message && S.message.kind === "ok" ? null : S.message; location.hash = "#/" + id; }
+function go(id) { S.page = id; S.home = null; S.message = S.message && S.message.kind === "ok" ? null : S.message; location.hash = "#/" + id; }
 
 function render(full = true) {
   if (S.rebooting) { $app.replaceChildren(el("div", { class: "center" }, el("div", { class: "login" }, el("h1", {}, t("restarting")), el("p", { class: "muted" }, t("loading"))))); return; }
@@ -1685,6 +1721,8 @@ function render(full = true) {
     case "wifi": content = wifiPage(); break;
     case "broker": content = brokerPage(); break;
     case "ports": content = portsPage(); break;
+    case "rs485": content = rs485Page(); break;
+    case "usb": content = usbPage(); break;
     case "readings": content = readingsPage(); break;
     case "battery": content = loadedBatteryPage(); break;
     case "users": content = usersPage(); break;
@@ -1826,6 +1864,6 @@ async function start() {
 
 window.addEventListener("hashchange", () => {
   const id = location.hash.replace("#/", "");
-  if (PAGES.some(p => p.id === id) && S.session && S.session.authenticated) { S.page = id; if (id === "update") refreshLog(); render(); if (id === "readings") refreshReadings().then(() => { if (S.page === "readings") render(false); }); }
+  if (PAGES.some(p => p.id === id) && S.session && S.session.authenticated) { S.page = id; S.home = null; if (id === "update") refreshLog(); render(); if (id === "readings") refreshReadings().then(() => { if (S.page === "readings") render(false); }); }
 });
 start();
