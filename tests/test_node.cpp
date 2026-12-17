@@ -262,6 +262,37 @@ static void test_soft_uart() {
   std::vector<std::uint8_t> none;
   bad.poll(1000 + 20000, none);
   CHECK(none.empty() && bad.framing_errors() == 1);
+  // a spike on a line at rest (a low pulse shorter than half a bit) is no start bit: without the check it would come out as the byte 0xFF
+  for (const unsigned baud : {9600u, 19200u}) {
+    const double bit = 1000000.0 / baud;
+    softuart::Receiver quiet(baud);
+    std::uint64_t t = 1000;
+    for (int i = 0; i < 200; ++i) {
+      quiet.edge(t, false);
+      quiet.edge(t + static_cast<std::uint64_t>(0.3 * bit), true);
+      t += static_cast<std::uint64_t>(13 * bit);
+    }
+    std::vector<std::uint8_t> nothing;
+    quiet.poll(t + 100000, nothing);
+    CHECK(nothing.empty() && quiet.framing_errors() == 0 && quiet.start_glitches() == 200);
+    // spikes right before and between real bytes: the real ones all come out, whole
+    softuart::Receiver mixed(baud);
+    const std::vector<std::uint8_t> text{'Q', 'P', 'I', 0x00, 0xFF, 0x55, '\r'};
+    std::uint64_t real_start = 5000;
+    mixed.edge(real_start - static_cast<std::uint64_t>(3 * bit), false);   // a spike three bits before the first start bit
+    mixed.edge(real_start - static_cast<std::uint64_t>(2.6 * bit), true);
+    std::uint64_t end = 0;
+    wire(mixed, text, baud, real_start, 0, end);
+    std::vector<std::uint8_t> read;
+    mixed.poll(end + 100000, read);
+    CHECK(read == text && mixed.framing_errors() == 0 && mixed.start_glitches() == 1);
+    // a real byte is not lost when its edges are off by a twelfth of a bit
+    softuart::Receiver shaky(baud);
+    wire(shaky, text, baud, 2000, static_cast<int>(bit / 12), end);
+    read.clear();
+    shaky.poll(end + 100000, read);
+    CHECK(read == text && shaky.start_glitches() == 0);
+  }
 }
 
 // ---- the stand-in equipment ------------------------------------------------------------------------------------------------------------

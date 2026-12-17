@@ -260,6 +260,35 @@ static void test_dyness_message() {
   }
 }
 
+// The question of the first cycle, byte for byte: the full profile asks the master for its whole stack ("FF") when it is the only address, the "dyness" profile always asks with the
+// battery's OWN address as the info (also when it is the only one); with several addresses both profiles ask each at its own.
+static std::string first_question(const std::vector<int>& addresses, bool lite) {
+  d::PylontechRs485Driver driver;
+  driver.set_bus(addresses, lite);
+  const std::vector<std::uint8_t> request = driver.begin();
+  return std::string(request.begin(), request.end());
+}
+static void test_the_question_per_profile() {
+  CHECK(first_question({2}, false) == "~20024642E002FFFD09\r");
+  CHECK(first_question({2}, true) == "~20024642E00202FD33\r");
+  CHECK(first_question({}, true) == "~20024642E00202FD33\r");     // the default address is 2
+  CHECK(first_question({}, false) == "~20024642E002FFFD09\r");
+  p::Frame parsed;
+  CHECK(p::parse_frame(first_question({3}, true), parsed) && parsed.address == 3 && parsed.cid2 == 0x42 && parsed.info == "03");
+  CHECK(first_question({3}, false).substr(13, 2) == "FF");
+  for (const bool lite : {false, true}) {
+    const std::string two = first_question({2, 3}, lite);
+    CHECK(two.substr(13, 2) == "02");
+  }
+  // the checksum of every frame built is the one of the layout (sum of the characters between "~" and the checksum, negated, 16 bits)
+  for (const bool lite : {false, true}) {
+    const std::string q = first_question({5}, lite);
+    unsigned sum = 0;
+    for (std::size_t i = 1; i + 5 <= q.size(); ++i) sum += static_cast<unsigned char>(q[i]);
+    CHECK(q.substr(q.size() - 5, 4) == p::hex((~sum + 1) & 0xFFFF, 4));
+  }
+}
+
 static void test_only_reading_commands() {
   // whatever the addresses and the profile, nothing but a reading command is ever built
   for (const bool lite : {false, true}) {
@@ -283,6 +312,7 @@ int main() {
   test_alarms_and_serials_of_every_module();
   test_dyness_profile();
   test_dyness_message();
+  test_the_question_per_profile();
   test_only_reading_commands();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
