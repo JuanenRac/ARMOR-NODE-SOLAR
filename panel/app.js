@@ -1012,13 +1012,19 @@ function canCard() {
       isNum(m.temperature_max_c) ? num(m.temperature_max_c, 1) + " °C" : null, m.manufacturer || null, one && isNum(one.max_charge_a) ? t("sxx_charge_current") + " " + num(one.max_charge_a, 1) + " A" : null,
       one && isNum(one.max_discharge_a) ? t("sxx_discharge_current") + " " + num(one.max_discharge_a, 1) + " A" : null, m.alarm ? t("rd_alarm") : null].filter(Boolean).join(" · ")) : el("p", { class: "muted" }, t("canNoBattery")),
     live.ids.length ? el("pre", { class: "mono" }, live.ids.map(x => [x.id, "[" + x.length + "]", x.data, "x" + x.count, x.period_ms + " ms"].join("  ")).join("\n")) : null];
+  // the record of what the node was asked to send on this bus and what was decided (the verdict is the code the node answers with)
+  const verdictText = { sent: "canTxSent", off: "canTxOff", listen_only: "canTxListen", not_listed: "canTxNotListed", too_soon: "canTxTooSoon", minute_full: "canTxMinuteFull", bus_error: "canTxBusError" };
+  const canAudit = () => !live || !live.tx || !live.tx.audit || !live.tx.audit.length ? null : [el("p", { class: "muted" }, t("canTxAudit")),
+    el("pre", { class: "mono" }, live.tx.audit.map(x => [x.id, "[" + x.length + "]", t(verdictText[x.verdict] || "canTxNotListed"), "x" + x.count].join("  ")).join("\n"))];
   return card(t("canTitle"), el("p", { class: "muted" }, t("canIntro")), field("canEnabled", "can.enabled", { type: "checkbox", rerender: true }),
     can.enabled ? [el("div", { class: "row" }, field("txPin", "can.tx", pins("can.tx", can.tx, false)), field("rxPin", "can.rx", pins("can.rx", can.rx, false)), field("canSilentPin", "can.silent", pins("can.silent", can.silent, true))),
       el("div", { class: "row" }, field("deviceName", "can.name", { max: 32 }), field("canBitrate", "can.bitrate", { type: "select", number: true, options: [125000, 250000, 500000, 1000000].map(v => [v, v / 1000 + " kbit/s"]) }),
         field("pollSeconds", "can.poll_s", { type: "number", min: 2, max: 3600 }),
         field("canLed", "can.led", { type: "select", number: true, options: [[0, t("none")]].concat([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => [n, t("portN", n)])) })), el("p", { class: "hint" }, t("canLedHint")),
       field("canListenOnly", "can.listen_only", { type: "checkbox" }), el("p", { class: "hint" }, t("canListenHint")),
-      field("canKeepalive", "can.keepalive", { type: "checkbox" }), el("p", { class: "hint" }, t("canKeepaliveHint")), heard] : null);
+      field("canKeepalive", "can.keepalive", { type: "checkbox" }), el("p", { class: "hint" }, t("canKeepaliveHint")),
+      field("canTransmit", "can.transmit", { type: "checkbox" }), el("p", { class: "hint" }, t("canTransmitHint")),
+      field("canTransmitMin", "can.transmit_min_ms", { type: "number", min: 1000, max: 60000 }), el("p", { class: "hint" }, t("canTransmitMinHint")), canAudit(), heard] : null);
 }
 
 // The ports of the node are shown in three menus: Serial ports (RS-232), RS-485 and USB. The settings are the same ones, in the same place of the settings file; only the page that shows
