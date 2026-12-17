@@ -592,6 +592,7 @@ const kindOf = id => KINDS.find(k => k[0] === id) || KINDS[0];
 const BRANDS = [
   ["Pylontech US2000 / US3000 / US5000 (console)", "pylontech", "auto"], ["Pylontech (RS485)", "pylontech", "rs485"], ["Pylontech US5000 / Force (RS485, system)", "pylontech", "rs485-system"], ["Gobel Power RN (RS485)", "pylontech", "rs485"],
   ["Dyness B4850 / Turbo Energy (RS485)", "pylontech", "rs485", "dyness", "2"],
+  ["Dyness B4850 / Turbo Energy (RS485, Growatt mode)", "pylontech", "growatt-bms", "", "1"],
   ["Seplos (2.0, RS485 / RS232)", "seplos", "auto"], ["PACE BMS (RS485)", "pace", "auto"], ["ANT-BMS", "ant", "auto"], ["Daly", "daly", "auto"], ["JBD / Xiaoxiang / Overkill", "jbd", "auto"], ["JK BMS (RS485 / UART)", "jk", "auto"],
   ["JK BMS (Modbus RTU)", "jk", "modbus"], ["Daly (Modbus RTU)", "daly", "modbus"], ["Seplos V3 (Modbus RTU)", "seplos", "v3"], ["PACE BMS (Modbus RTU)", "pace", "modbus"],
   ["Victron SmartShunt / BMV", "vedirect", "monitor"], ["Growatt TL3-X / MAX / MIX / SPH / WIT", "modbus", "growatt"],
@@ -618,6 +619,9 @@ function brandPicker(index, kindChanged) {
       setValue(base + "rs485_profile", b[3] || "pylontech");
       if (b[4] && !cfg.addresses) setValue(base + "addresses", b[4]);   // the address the battery has by default (2: the master)
       if (b[3] === "dyness") nameDyness(base, cfg);
+    } else if (b[2] === "growatt-bms") {   // a Dyness / Turbo Energy battery with its DIP switches set to "Growatt SPF": Modbus at 9600 baud, the address its switches give (1 by default)
+      if (b[4] && !cfg.addresses) setValue(base + "addresses", b[4]);
+      nameDyness(base, cfg);
     }
     setValue(base + "baud", index === RS485_PORT && b[1] === "pylontech" ? 9600 : 0);   // an emulated line keeps 19200 baud at most: the console's default speed does not fit it
     kindChanged(b[1]);
@@ -944,13 +948,14 @@ function portCard(index) {
         cfg.kind === "pace" && cfg.dialect !== "modbus" ? el("p", { class: "hint" }, t("paceHint")) : null,
         cfg.dialect === "modbus" && (cfg.kind === "daly" || cfg.kind === "jk" || cfg.kind === "pace") || cfg.kind === "seplos" && cfg.dialect === "v3" ? el("p", { class: "hint" }, t("bmsModbusHint")) : null,
         cfg.kind === "seplos" && cfg.dialect !== "v3" || cfg.kind === "pace" && cfg.dialect !== "modbus" ? field("addressesLabel", base + "addresses", { max: 48, placeholder: cfg.kind === "pace" ? "1" : "", hint: t("packAddressesHint") }) : null,
-        cfg.kind === "pylontech" ? field("dialectLabel", base + "dialect", { type: "select", rerender: true, options: [["auto", t("dialectPyConsole")], ["rs485", t("dialectPyRs485")], ["rs485-system", t("dialectPySystem")]], hint: t("pyRs485Hint") }) : null,
+        cfg.kind === "pylontech" ? field("dialectLabel", base + "dialect", { type: "select", rerender: true, options: [["auto", t("dialectPyConsole")], ["rs485", t("dialectPyRs485")], ["rs485-system", t("dialectPySystem")], ["growatt-bms", t("dialectPyGrowatt")]], hint: t("pyRs485Hint") }) : null,
         cfg.kind === "pylontech" && cfg.dialect === "rs485" ? field("addressesLabel", base + "addresses", { max: 48, placeholder: "2", hint: t("addressesHint") }) : null,
+        cfg.kind === "pylontech" && cfg.dialect === "growatt-bms" ? field("addressesLabel", base + "addresses", { max: 48, placeholder: "1", hint: t("addressesHintGrowatt") }) : null,
         cfg.kind === "pylontech" && cfg.dialect === "rs485" ? field("rs485ProfileLabel", base + "rs485_profile", { type: "select", options: [["pylontech", t("rs485Profile_pylontech")], ["dyness", t("rs485Profile_dyness")]], hint: t("rs485ProfileHint") }) : null,
         cfg.kind === "vedirect" ? field("dialectLabel", base + "dialect", { type: "select", options: [["auto", t("dialectAuto")], ["monitor", "BMV / SmartShunt"], ["monitor-hex", "BMV / SmartShunt (HEX)"], ["inverter", "Phoenix inverter"], ["mppt", "SmartSolar MPPT"]], hint: t("vedirectHint") }) : null,
         cfg.kind === "voltronic" && (cfg.dialect === "auto" || cfg.dialect === "pi30") ? field("parallelLabel", base + "parallel", { type: "number", min: 0, max: 10, hint: t("parallelHint") }) : null),
       cfg.kind === "voltronic" && (cfg.dialect === "auto" || cfg.dialect === "pi30") ? [field("pv2Label", base + "pv2", { type: "checkbox" }), el("p", { class: "hint" }, t("pv2Hint"))] : null,
-      cfg.kind === "pylontech" && !String(cfg.dialect).startsWith("rs485") && !isUsb ? [field("wake1200Label", base + "wake_1200", { type: "checkbox" }), el("p", { class: "hint" }, t("wake1200Hint"))] : null,
+      cfg.kind === "pylontech" && !String(cfg.dialect).startsWith("rs485") && cfg.dialect !== "growatt-bms" && !isUsb ? [field("wake1200Label", base + "wake_1200", { type: "checkbox" }), el("p", { class: "hint" }, t("wake1200Hint"))] : null,
       batteryPort(cfg) ? chemistryBlock(index) : null,
       batteryPort(cfg) ? [el("div", { class: "row" }, field("makerLabel", base + "maker", { max: 32 }), field("modelLabel", base + "model", { max: 24 })), el("p", { class: "hint" }, t("makerHint"))] : null,
       cfg.kind === "voltronic" || cfg.kind === "modbus" || (cfg.kind === "vedirect" && cfg.dialect !== "monitor" && cfg.dialect !== "monitor-hex") ? [el("div", { class: "row" },
@@ -1060,7 +1065,7 @@ function portIsRs485(index) {
   const p = S.cfg.ports[index];
   if (index === RS485_PORT) return true;   // the board's own RS-485, in either profile
   if (!p || S.cfg.profile === "mux") return false;
-  return p.de >= 0 || (p.kind === "pylontech" && String(p.dialect).startsWith("rs485")) || p.kind === "pace" || ((p.kind === "daly" || p.kind === "jk") && p.dialect === "modbus") || (p.kind === "seplos" && p.dialect === "v3");
+  return p.de >= 0 || (p.kind === "pylontech" && (String(p.dialect).startsWith("rs485") || p.dialect === "growatt-bms")) || p.kind === "pace" || ((p.kind === "daly" || p.kind === "jk") && p.dialect === "modbus") || (p.kind === "seplos" && p.dialect === "v3");
 }
 function portHome(index) {
   S.home = S.home || {};
@@ -1091,6 +1096,7 @@ const MODULE_RS485 = { tx: 9, rx: 10, de: 11 }, MODULE_CAN = { tx: 12, rx: 13, s
 // because an emulated line keeps 19200 baud at most)]. Only what the RS-485 page lists (portIsRs485).
 const RS485_PROFILES = [
   ["Dyness / Turbo Energy", "B4850 / Lithium Series 2.4 kWh", "Dyness (RS485)", "pylontech", "rs485", "dyness", "2", 9600],
+  ["Dyness / Turbo Energy", "B4850 / Lithium Series 2.4 kWh", "Dyness (RS485, Growatt mode)", "pylontech", "growatt-bms", "", "1", 9600],
   ["Pylontech", "US2000 / US3000 / US5000 / Gobel Power RN", "Pylontech RS485", "pylontech", "rs485", "pylontech", "", 9600],
   ["Pylontech", "US5000 / Force (system)", "Pylontech RS485 (system)", "pylontech", "rs485-system", "pylontech", "", 9600],
   ["Seplos", "V3", "Modbus RTU", "seplos", "v3", "", "", 19200],
@@ -1143,7 +1149,7 @@ function applyRs485Profile(r) {
   const port = rs485ProfilePort(), base = "ports." + port + ".", cfg = S.cfg.ports[port];
   setValue(base + "kind", r[3]); setValue(base + "dialect", r[4]); setValue(base + "baud", port === RS485_PORT ? r[7] : 0);
   if (r[4] === "rs485") setValue(base + "rs485_profile", r[5]);
-  if (r[5] === "dyness") nameDyness(base, cfg);
+  if (r[5] === "dyness" || r[4] === "growatt-bms") nameDyness(base, cfg);
   if (r[6] && !cfg.addresses) setValue(base + "addresses", r[6]);
   if (port !== RS485_PORT) { setValue(base + "tx", MODULE_RS485.tx); setValue(base + "rx", MODULE_RS485.rx); setValue(base + "de", MODULE_RS485.de); }
   render();
