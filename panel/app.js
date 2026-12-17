@@ -260,6 +260,7 @@ const PAGES = [
   { id: "ports", icon: "⇋", label: "navPorts", group: "navSolar" },
   { id: "usb", icon: "⏏", label: "navUsb", group: "navSolar" },
   { id: "rs485", icon: "⇌", label: "navRs485", group: "navSolar" },
+  { id: "can", icon: "⇆", label: "navCan", group: "navSolar" },
   { id: "readings", icon: "☀", label: "navReadings", group: "navSolar" },
   { id: "battery", icon: "▮", label: "navBattery", group: "navSolar", admin: true },
   { id: "network", icon: "⇄", label: "navNetwork", group: "navNetwork" },
@@ -398,6 +399,7 @@ function ledCard() {
 function setupPage() {
   const cfg = S.cfg;
   return el("div", { class: "grid wide" },
+    boardCard(),
     ledCard(),
     card(t("clockTitle"),
       field("timeZone", "time.zone", { type: "select", options: TIME_ZONES.some(z => z[0] === S.cfg.time.zone) ? TIME_ZONES.map(z => z) : [[S.cfg.time.zone, S.cfg.time.zone]].concat(TIME_ZONES) }),
@@ -586,6 +588,7 @@ const kindOf = id => KINDS.find(k => k[0] === id) || KINDS[0];
 // Brands and models a person knows, each one a kind of equipment and a variant of its protocol. Nothing else is stored: the choice shown is read back from those two.
 const BRANDS = [
   ["Pylontech US2000 / US3000 / US5000 (console)", "pylontech", "auto"], ["Pylontech (RS485)", "pylontech", "rs485"], ["Pylontech US5000 / Force (RS485, system)", "pylontech", "rs485-system"], ["Gobel Power RN (RS485)", "pylontech", "rs485"],
+  ["Dyness B4850 / Turbo Energy (RS485)", "pylontech", "rs485", "dyness", "2"],
   ["Seplos (2.0, RS485 / RS232)", "seplos", "auto"], ["PACE BMS (RS485)", "pace", "auto"], ["ANT-BMS", "ant", "auto"], ["Daly", "daly", "auto"], ["JBD / Xiaoxiang / Overkill", "jbd", "auto"], ["JK BMS (RS485 / UART)", "jk", "auto"],
   ["JK BMS (Modbus RTU)", "jk", "modbus"], ["Daly (Modbus RTU)", "daly", "modbus"], ["Seplos V3 (Modbus RTU)", "seplos", "v3"], ["PACE BMS (Modbus RTU)", "pace", "modbus"],
   ["Victron SmartShunt / BMV", "vedirect", "monitor"], ["Growatt TL3-X / MAX / MIX / SPH / WIT", "modbus", "growatt"],
@@ -594,12 +597,17 @@ const BRANDS = [
   ["Easun / ISolar SMG II (Modbus)", "modbus", "smg2"], ["SRNE hybrid inverter (Modbus)", "modbus", "srne-hybrid"], ["SRNE MPPT charger (Modbus)", "modbus", "srne-mppt"], ["SRNE MPPT charger (Modbus, register table)", "modbus", "srne-mppt-table"]];
 function brandPicker(index, kindChanged) {
   const cfg = S.cfg.ports[index], base = "ports." + index + ".";
-  const current = BRANDS.findIndex(b => b[1] === cfg.kind && b[2] === (cfg.dialect || "auto"));
+  // A brand of an RS485 battery is read back from three values: the kind, the dialect and the answers the battery gives (rs485_profile, "pylontech" unless the entry says otherwise).
+  const current = BRANDS.findIndex(b => b[1] === cfg.kind && b[2] === (cfg.dialect || "auto") && (b[2] !== "rs485" || (b[3] || "pylontech") === (cfg.rs485_profile || "pylontech")));
   const pick = e => {
     const b = BRANDS[Number(e.target.value)];
     if (!b) return;
     setValue(base + "kind", b[1]);
     setValue(base + "dialect", b[2]);
+    if (b[2] === "rs485") {
+      setValue(base + "rs485_profile", b[3] || "pylontech");
+      if (b[4] && !cfg.addresses) setValue(base + "addresses", b[4]);   // the address the battery has by default (2: the master)
+    }
     setValue(base + "baud", 0);
     kindChanged(b[1]);
     render();
@@ -711,6 +719,8 @@ function muxGroupRows(g) {
       field("muxChannels", base + "channels", { type: "select", number: true, rerender: true, options: [1, 2, 3, 4].map(n => [n, String(n)]) })));
 }
 
+// The board profile (Configuration page): the wiring of the ten serial ports, "direct" (each port its own pins) or "mux" (the base board with multiplexers). The RS-485 module (SP3485) and
+// the CAN module (TJA1057) are not profiles: they are separate additions, the CAN one on its own page and the RS-485 one a port with a DE pin on the RS-485 page.
 function boardCard() {
   const mux = S.cfg.profile === "mux";
   return el("section", { class: "card" }, el("h2", {}, t("profileTitle")),
@@ -1030,7 +1040,7 @@ function canCard() {
 // The ports of the node are shown in three menus: Serial ports (RS-232), RS-485 and USB. The settings are the same ones, in the same place of the settings file; only the page that shows
 // each port changes. A port belongs to RS-485 when it has a DE pin (the direction pin of the transceiver) or an RS-485 protocol of a battery; the mux board has RS-232 ports only.
 // A port that is not switched on is offered in both pages. The page a port is shown in is fixed while the person is on the page, so a card does not jump while it is being edited.
-const isPortsPage = () => S.page === "ports" || S.page === "rs485" || S.page === "usb";
+const isPortsPage = () => S.page === "ports" || S.page === "rs485" || S.page === "usb" || S.page === "can";
 function portIsRs485(index) {
   const p = S.cfg.ports[index];
   if (!p || S.cfg.profile === "mux") return false;
@@ -1048,17 +1058,95 @@ function portCardsFor(home) {
   return Array.from({ length: count }, (_, i) => i).filter(i => { const h = portHome(i); return h === "free" || h === home; }).map(i => portCard(i));
 }
 
-// RS-232: the board profile, the ports that are not RS-485, the capture of the exchanges and the battery that talks CAN.
+// RS-232: the ports that are not RS-485 and the capture of the exchanges. The board profile is on the Configuration page and the battery that talks CAN on the CAN page.
 function portsPage() {
-  return el("div", {}, note(t("portsWarn")), el("p", { class: "muted" }, t("portsIntro")), el("p", { class: "muted" }, t("portsRs232Intro")), note(t("portsRestart"), "info"), captureCard(), canCard(),
-    el("div", { class: "grid wide" }, [boardCard()].concat(portCardsFor("rs232"))));
+  return el("div", {}, note(t("portsWarn")), el("p", { class: "muted" }, t("portsIntro")), el("p", { class: "muted" }, t("portsRs232Intro")), note(t("portsRestart"), "info"), captureCard(),
+    el("div", { class: "grid wide" }, portCardsFor("rs232")));
 }
 
-// RS-485: the ports with a DE pin or an RS-485 protocol. The mux board has none.
+// ---- the profile of the RS-485 page and the profile of the CAN page: maker, then model, then protocol, and nothing else ----------------------------------------------------
+// Each menu has its own profile for its own port: no profile mixes the two. Nothing is stored for them: the RS-485 one is read back from the port (kind, dialect and answers), the CAN one is
+// the choice made on the page (the settings file has no maker or model for the CAN bus), so it shows "choose" again after the page is loaded.
+const MODULE_RS485 = { tx: 9, rx: 10, de: 11 }, MODULE_CAN = { tx: 12, rx: 13, silent: 14 }, MODULE_PORTS = [0, 1, 2];   // the board's SP3485 and TJA1057; the RS-485 port is a hardware UART's
+// [maker, model, protocol, kind, dialect, rs485_profile (the answers of a Pylontech-like battery), the address asked by default]. Only what the RS-485 page lists (portIsRs485).
+const RS485_PROFILES = [
+  ["Dyness / Turbo Energy", "B4850 / Lithium Series 2.4 kWh", "Dyness (RS485)", "pylontech", "rs485", "dyness", "2"],
+  ["Pylontech", "US2000 / US3000 / US5000 / Gobel Power RN", "Pylontech RS485", "pylontech", "rs485", "pylontech", ""],
+  ["Pylontech", "US5000 / Force (system)", "Pylontech RS485 (system)", "pylontech", "rs485-system", "pylontech", ""],
+  ["Seplos", "V3", "Modbus RTU", "seplos", "v3", "", ""],
+  ["PACE", "BMS", "PACE RS485", "pace", "auto", "", ""],
+  ["PACE", "BMS", "Modbus RTU", "pace", "modbus", "", ""],
+  ["JK", "BMS", "Modbus RTU", "jk", "modbus", "", ""],
+  ["Daly", "BMS", "Modbus RTU", "daly", "modbus", "", ""],
+];
+// [maker, model, protocol, bitrate]. The node decodes the Pylontech CAN layout and lists every other frame raw.
+const CAN_PROFILES = [
+  ["Dyness / Turbo Energy", "B4850 / Lithium Series 2.4 kWh", "Pylontech CAN layout, 500 kbit/s (DIP 4 off)", 500000],
+  ["Dyness / Turbo Energy", "B4850 / Lithium Series 2.4 kWh", "Pylontech CAN layout, 250 kbit/s (DIP 4 on)", 250000],
+  ["Pylontech", "US2000 / US3000 / US5000 / Force", "Pylontech CAN layout, 500 kbit/s", 500000],
+];
+const uniqueOf = list => list.filter((x, i) => list.indexOf(x) === i);
+// Three lists one after the other: the makers, the models of the maker chosen and the protocols of that model. `at` is the row of the table that is chosen (-1: none); `choose(row)` takes another.
+function profileCascade(table, at, choose) {
+  const row = at >= 0 ? table[at] : null;
+  const first = test => table.findIndex(test);
+  const list = (labelKey, values, current, pick, enabled) => el("label", { class: "field" }, el("span", {}, t(labelKey)),
+    el("select", { disabled: !isAdmin() || !enabled, onchange: e => { if (e.target.value !== "") pick(e.target.value); } },
+      el("option", { value: "", selected: current === null }, t("profChoose")), values.map(([value, text]) => el("option", { value: String(value), selected: String(value) === String(current) }, text))));
+  return el("div", { class: "row" },
+    list("profMaker", uniqueOf(table.map(r => r[0])).map(m => [m, m]), row ? row[0] : null, m => choose(first(r => r[0] === m)), true),
+    list("profModel", row ? uniqueOf(table.filter(r => r[0] === row[0]).map(r => r[1])).map(m => [m, m]) : [], row ? row[1] : null, m => choose(first(r => r[0] === row[0] && r[1] === m)), !!row),
+    list("profProtocol", row ? table.map((r, i) => [i, r[2]]).filter(([i]) => table[i][0] === row[0] && table[i][1] === row[1]) : [], row ? at : null, i => choose(Number(i)), !!row));
+}
+function moduleRs485Port() {
+  const at = MODULE_PORTS.find(i => { const p = S.cfg.ports[i]; return p && p.tx === MODULE_RS485.tx && p.rx === MODULE_RS485.rx && p.de === MODULE_RS485.de; });
+  return at === undefined ? -1 : at;
+}
+// The port the RS-485 profile sets: the one that already has the board's pins, else the first of the hardware ports that is off.
+function rs485ProfilePort() {
+  if (MODULE_PORTS.includes(S.rs485Port)) return S.rs485Port;
+  const at = moduleRs485Port();
+  if (at >= 0) return at;
+  const free = MODULE_PORTS.find(i => S.cfg.ports[i] && !S.cfg.ports[i].enabled);
+  return free === undefined ? 0 : free;
+}
+function applyRs485Profile(index) {
+  const r = RS485_PROFILES[index], port = rs485ProfilePort(), base = "ports." + port + ".", cfg = S.cfg.ports[port];
+  setValue(base + "kind", r[3]); setValue(base + "dialect", r[4]); setValue(base + "baud", 0);
+  if (r[4] === "rs485") setValue(base + "rs485_profile", r[5]);
+  if (r[6] && !cfg.addresses) setValue(base + "addresses", r[6]);
+  setValue(base + "tx", MODULE_RS485.tx); setValue(base + "rx", MODULE_RS485.rx); setValue(base + "de", MODULE_RS485.de);
+  render();
+}
+function rs485ProfileCard() {
+  const port = rs485ProfilePort(), cfg = S.cfg.ports[port];
+  const at = RS485_PROFILES.findIndex(r => r[3] === cfg.kind && r[4] === (cfg.dialect || "auto") && (r[4] !== "rs485" || r[5] === (cfg.rs485_profile || "pylontech")));
+  return card(t("rs485ProfileTitle"), el("p", { class: "muted" }, t("rs485ProfileIntro")),
+    el("label", { class: "field" }, el("span", {}, t("profPort")), el("select", { disabled: !isAdmin(), onchange: e => { S.rs485Port = Number(e.target.value); render(); } },
+      MODULE_PORTS.map(i => el("option", { value: String(i), selected: i === port }, t("portN", i + 1))))),
+    profileCascade(RS485_PROFILES, at, applyRs485Profile), el("p", { class: "hint" }, t("rs485ProfileHint")));
+}
+function canProfileCard() {
+  const can = S.cfg.can;
+  if (!can) return null;
+  if (S.canProfile >= 0 && (!CAN_PROFILES[S.canProfile] || CAN_PROFILES[S.canProfile][3] !== can.bitrate)) S.canProfile = -1;   // the bitrate was changed by hand
+  const at = S.canProfile === undefined ? -1 : S.canProfile;
+  return card(t("canProfileTitle"), el("p", { class: "muted" }, t("canProfileIntro")),
+    profileCascade(CAN_PROFILES, at, i => { S.canProfile = i; setValue("can.bitrate", CAN_PROFILES[i][3]); setValue("can.tx", MODULE_CAN.tx); setValue("can.rx", MODULE_CAN.rx); setValue("can.silent", MODULE_CAN.silent); render(); }),
+    el("p", { class: "hint" }, t("canProfileHint")));
+}
+
+// RS-485: the ports with a DE pin or an RS-485 protocol, and the profile of the board's RS-485 port. The mux board has none.
 function rs485Page() {
   const mux = S.cfg.profile === "mux";
-  return el("div", {}, note(t("portsWarn")), el("p", { class: "muted" }, t("rs485Intro")), note(t("portsRestart"), "info"),
-    mux ? note(t("rs485MuxNote"), "info") : el("div", { class: "grid wide" }, portCardsFor("rs485")));
+  return el("div", {}, note(t("portsWarn")), el("p", { class: "muted" }, t("rs485Intro")), el("p", { class: "hint" }, t("rs485ModuleHint")), note(t("portsRestart"), "info"),
+    mux ? null : rs485ProfileCard(),
+    mux ? [note(t("rs485MuxNote"), "info"), el("div", { class: "actions" }, el("button", { class: "b", onclick: () => go("setup") }, t("navSetup")))] : el("div", { class: "grid wide" }, portCardsFor("rs485")));
+}
+
+// CAN: the battery that talks only CAN (its settings, what is heard of it and the raw frames). It is its own menu and works with either board profile (it uses no serial port).
+function canPage() {
+  return el("div", {}, note(t("portsWarn")), el("p", { class: "hint" }, t("canModuleHint")), note(t("portsRestart"), "info"), canProfileCard(), canCard() || el("p", { class: "muted" }, t("canUnavailable")));
 }
 
 // USB: the inverter on the native USB socket (its settings and its port 11).
@@ -1497,7 +1585,7 @@ function aboutPage() {
       el("p", { class: "muted mono" }, "github.com/JuanenRac/ARMOR-NODE-SOLAR")));
 }
 
-const HELP_TOPICS = ["overview", "ports", "usb", "rs485", "readings", "network", "setup", "wifi", "broker", "users", "update"];
+const HELP_TOPICS = ["overview", "ports", "usb", "rs485", "can", "readings", "network", "setup", "wifi", "broker", "users", "update"];
 let helpTopic = "overview";
 function helpPage() {
   const paragraphs = t("help_" + helpTopic + "_text").split("\n\n");
@@ -1731,6 +1819,7 @@ function render(full = true) {
     case "broker": content = brokerPage(); break;
     case "ports": content = portsPage(); break;
     case "rs485": content = rs485Page(); break;
+    case "can": content = canPage(); break;
     case "usb": content = usbPage(); break;
     case "readings": content = readingsPage(); break;
     case "battery": content = loadedBatteryPage(); break;

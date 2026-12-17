@@ -79,13 +79,18 @@ an emulated port...). Each enabled port has:
 - **Speed**, **seconds between readings**, and for a battery how many modules to read cell by cell.
 - **RX, TX and DE pins.** DE is the direction pin of an RS485 transceiver (high while the node sends; tie DE and RE together).
 
-**Where the ports are in the panel.** The ports are shown in three menus; the settings are the same ones, in the same place of the settings file (`ports`, `usb_host`, `can`, `profile`, `mux`, `capture`), and only the page that shows each of them changes:
+**Where the ports are in the panel.** The ports are shown in four menus (Serial ports (RS-232), USB, RS-485 and CAN) and the board profile is on the Configuration page; the settings are the same ones, in the same place of the settings file (`ports`, `usb_host`, `can`, `profile`, `mux`, `capture`), and only the page that shows each of them changes:
 
-- **Serial ports (RS-232):** the board profile (direct or multiplexer) with its groups and lights, the ports that are not RS-485 (every port of the multiplexer board is RS-232), the capture of the exchanges and the battery that talks CAN.
-- **RS-485:** the ports with a DE pin or with an RS-485 protocol of a battery (Pylontech over RS-485, PACE, Modbus RTU of Daly or JK, Seplos V3). The multiplexer board has no RS-485 ports. A port that is not switched on is offered on both pages: one switched on from a page stays on it until the person leaves the page, and afterwards it is shown on the page its DE pin and protocol say.
+- **Serial ports (RS-232):** the ports that are not RS-485 (every port of the multiplexer board is RS-232) and the capture of the exchanges.
+- **RS-485:** the ports with a DE pin or with an RS-485 protocol of a battery (Pylontech over RS-485, PACE, Modbus RTU of Daly or JK, Seplos V3). The multiplexer board has no RS-485 ports in the firmware yet (the RS-485 port of the base board, SP3485 on GPIO 9, 10 and 11, is pending: see *A battery on CAN, or on RS485, through the base board's own transceivers* in the hardware notes); its note links to the Configuration page, where *Without base board* can be chosen to use an RS-485 port now. The page also gives the pins of the board's SP3485 (DI on GPIO 9, RO on GPIO 10, DE and /RE on GPIO 11, 3.3 V) and has its own **RS-485 profile**: a maker, then a model, then a protocol (Dyness / Turbo Energy B4850, Pylontech, Seplos V3, PACE, JK, Daly) that sets the equipment, the protocol, the address and those pins on the chosen hardware port (1 to 3); it is read back from the port. A port that is not switched on is offered on both pages: one switched on from a page stays on it until the person leaves the page, and afterwards it is shown on the page its DE pin and protocol say.
 - **USB:** the inverter on the native USB socket (`usb_host`: its switch, vendor and product, the recovery from a lost link) and its own port 11. On the Ethernet board the page only says the socket is not available.
 
-The help of the panel has a topic for each of the three.
+- **CAN:** the battery that talks only CAN (`can`: its switch, its own **CAN profile** (a maker, then a model, then a protocol: it sets the pins of the board's TJA1057, GPIO 12, 13 and 14, and the bitrate; the choice is kept in the page only), the bitrate, listening only, the keep-alive and the sending switches, the frames heard). It uses no serial port, so it works with either board profile.
+- **Configuration:** the *Board* card, next to the clock, Bluetooth, the automatic restart, the security and the backup of the settings. There is one board: the base board, with ten RS-232 ports on three UARTs and multiplexers (its groups and lights are here), plus its RS-485 port and its CAN bus (the RS-485 and CAN pages). *Without base board* (advanced) is kept for a node wired by hand, port by port. The internal values of `profile` stay `mux` and `direct`, so the settings of a node that is already set up are read and saved exactly as before.
+
+The help of the panel has a topic for each of the four (and the Configuration topic tells where the board profile is).
+
+The brand list of a port also has **Dyness B4850 / Turbo Energy (RS485)**: it sets the equipment to Pylontech, the variant to RS485, `rs485_profile` to `dyness` and, when the port has no address yet, the address `2`; the brand shown is read back from those three values, so an RS485 port with the plain Pylontech answers still shows *Pylontech (RS485)*.
 
 **Emulated ports** time the line by software: an interrupt on every edge of the RX pin notes the time and the bytes are worked out from those times, and a hardware
 timer changes the TX pin at every bit. They are for slow lines: **up to 19200 baud** (the panel refuses more). The Pylontech console runs at 115200 baud, so it needs a
@@ -199,7 +204,7 @@ if the equipment shares its ground with a battery bank, with a common ground on 
    already made keep the identity they were given, so the two are not unified. A tool that looks for a node by the MAC it sees on the cable must not use it to derive the setup code.
 3. After the setup the node keeps its own Wi-Fi **ARMOR-NODE-SOLAR-xxxxxx** (its password is the setup code; change it in the Wi-Fi page) so it can always be reached, and
    joins the network you gave it. Holding BOOT for 8 seconds within 30 seconds of power-up erases the settings and the users.
-4. In the panel: **Serial ports (RS-232)**, **RS-485** and **USB** (enable and set each port, save, restart), **Broker** (the address and the identity), **Readings** (the last reading of every port).
+4. In the panel: **Serial ports (RS-232)**, **RS-485**, **CAN** and **USB** (enable and set each port, save, restart), **Configuration** (the board profile), **Broker** (the address and the identity), **Readings** (the last reading of every port).
 5. On the broker: `sudo scripts/mqtt_identity.sh add solar-node <node id>` (ARMOR-DEVOPS) makes the node's identity, which may write `armor/solar/<node id>/#` and
    nothing else. In Studio, *Inverters* and *Batteries* declare the equipment with the same node id and device name; the first reading fills it in.
 
