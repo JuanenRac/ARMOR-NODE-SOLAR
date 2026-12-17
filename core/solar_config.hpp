@@ -276,6 +276,8 @@ struct CanBus {
   int bitrate = 500000;
   bool listen_only = true;            // the node does not even acknowledge a frame. With only the node and the battery on the bus it has to be off, or the battery repeats itself unheard
   bool keepalive = false;             // send 0x305 once a second (some batteries wait for it): the only frame the node can send; not possible while listening only
+  bool transmit = false;              // the master switch of everything the node sends on this bus (core/can_transmit.hpp): off, nothing leaves, not even the keepalive. Not possible while listening only
+  int transmit_min_ms = 1000;         // the owner's minimum between two frames of one kind, 1000 to 60000 (a frame kind never goes out sooner than its own minimum either)
   int poll_s = 10;                    // seconds between two readings published
   int led = 0;                        // the port LED (1 to 10) that shows this battery: a pulse for a reading, a blink when it falls silent or has an alert; 0: none
 };
@@ -905,6 +907,8 @@ inline void read_settings(const json::Value& document, Settings& s, Problems& pr
     read_int(*can, "bitrate", s.can.bitrate, 125000, 1000000, "can.bitrate", problems);
     read_bool(*can, "listen_only", s.can.listen_only, "can.listen_only", problems);
     read_bool(*can, "keepalive", s.can.keepalive, "can.keepalive", problems);
+    read_bool(*can, "transmit", s.can.transmit, "can.transmit", problems);
+    read_int(*can, "transmit_min_ms", s.can.transmit_min_ms, 1000, 60000, "can.transmit_min_ms", problems);
     read_int(*can, "poll_s", s.can.poll_s, 2, 3600, "can.poll_s", problems);
     read_int(*can, "led", s.can.led, 0, 10, "can.led", problems);
   }
@@ -1230,6 +1234,7 @@ inline Problems validate(const Settings& s) {
     if (!valid_device_name(s.can.name)) bad(problems, "can.name", s.can.name.empty() ? "required" : "invalid");
     else if (std::find(names.begin(), names.end(), s.can.name) != names.end()) bad(problems, "can.name", "conflict");
     if (s.can.keepalive && s.can.listen_only) bad(problems, "can.keepalive", "invalid");
+    if (s.can.transmit && s.can.listen_only) bad(problems, "can.transmit", "invalid");
     if (s.can.led > 0 && s.ports[static_cast<std::size_t>(s.can.led - 1)].enabled) bad(problems, "can.led", "conflict");   // a LED shows one thing
   }
   store_check::check_setup(s.firmware_store, [&](const std::string& path, const char* code) { detail::bad(problems, path, code); });
@@ -1289,7 +1294,7 @@ inline std::string to_json(const Settings& s, bool secrets, bool battery_secrets
   for (const MuxGroup& group : s.mux) w.begin_object().field("tx", group.tx).field("rx", group.rx).field("s0", group.s0).field("s1", group.s1).field("channels", group.channels).end_object();
   w.end_array();
   w.key("can").begin_object().field("enabled", s.can.enabled).field("name", s.can.name).field("tx", s.can.tx).field("rx", s.can.rx).field("silent", s.can.silent).field("bitrate", s.can.bitrate)
-      .field("listen_only", s.can.listen_only).field("keepalive", s.can.keepalive).field("poll_s", s.can.poll_s).field("led", s.can.led).end_object();
+      .field("listen_only", s.can.listen_only).field("keepalive", s.can.keepalive).field("transmit", s.can.transmit).field("transmit_min_ms", s.can.transmit_min_ms).field("poll_s", s.can.poll_s).field("led", s.can.led).end_object();
   w.key("leds").begin_object().field("data", s.leds.data).field("clock", s.leds.clock).field("latch", s.leds.latch).field("led9", s.leds.led9).field("led10", s.leds.led10).end_object();
   w.key("web").begin_object().field("mode", to_text(s.web)).field("admin_sources", s.admin_sources).end_object();
   w.key("ble").begin_object().field("mode", to_text(s.ble)).field("passkey_mode", to_text(s.ble_passkey));

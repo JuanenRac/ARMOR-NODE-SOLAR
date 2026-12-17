@@ -1,4 +1,4 @@
-// ARMOR-NODE-SOLAR - the CAN link to a battery (see can_link.hpp). The only call that sends a frame is the keepalive, and only when the owner turned it on. NOT VERIFIED ON A BOARD.
+// ARMOR-NODE-SOLAR - the CAN link to a battery (see can_link.hpp). The only frame the node can send is the keepalive, and only through the gate of core/can_transmit.hpp (closed list, pace, audit) when the owner turned on both the switch and the keepalive. NOT VERIFIED ON A BOARD.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #include "can_link.hpp"
 
@@ -13,6 +13,7 @@
 #include "freertos/task.h"
 
 #include "core/can_battery.hpp"
+#include "core/can_transmit.hpp"
 #include "core/solar_json.hpp"
 #include "mqtt_link.hpp"
 
@@ -23,6 +24,7 @@ constexpr const char* kTag = "can-battery";
 
 std::mutex g_lock;                       // the battery and what is said of it
 solar::can::Battery g_battery;
+solar::can::TxGate g_gate;               // every frame the node sends passes it (core/can_transmit.hpp)
 std::string g_reading;                   // the last battery message ("" while there is none)
 const char* g_state = "off";
 config::CanBus g_settings;
@@ -54,12 +56,17 @@ bool open_bus() {
   return twai_start() == ESP_OK;
 }
 
-void send_keepalive() {
-  const solar::can::Frame frame = solar::can::keepalive();
-  twai_message_t message{};
-  message.identifier = frame.id;
-  message.data_length_code = frame.length;
-  twai_transmit(&message, 0);   // a bus with nobody to acknowledge it is not waited for
+// The only way a frame leaves the node: through the gate, which lets through the closed list only, at the allowed pace, and writes down what it decided.
+void send_through_gate(const solar::can::Frame& frame, std::uint64_t now_ms) {
+  std::lock_guard<std::mutex> guard(g_lock);
+  g_gate.send(frame, now_ms, [](const solar::can::Frame& f) {
+    twai_message_t message{};
+    message.identifier = f.id;
+    message.extd = f.extended ? 1 : 0;
+    message.data_length_code = f.length;
+    for (int i = 0; i < f.length && i < 8; ++i) message.data[i] = f.data[i];
+    return twai_transmit(&message, 0) == ESP_OK;   // a bus with nobody to acknowledge it is not waited for
+  });
 }
 
 void publish_reading(std::uint64_t now_ms) {
@@ -108,7 +115,7 @@ void task(void*) {
     else if (known && info.state == TWAI_STATE_STOPPED) twai_start();
     if (g_settings.keepalive && !g_settings.listen_only && known && info.state == TWAI_STATE_RUNNING && now >= keepalive_at) {
       keepalive_at = now + solar::can::kKeepaliveEveryMs;
-      send_keepalive();
+      send_through_gate(solar::can::keepalive(), now);
     }
     {
       std::lock_guard<std::mutex> guard(g_lock);
@@ -126,6 +133,7 @@ void task(void*) {
 void start(const config::CanBus& settings, const std::string& node_id, manager::Publish publish) {
   if (!settings.enabled) return;
   g_settings = settings;
+  g_gate.configure(settings.transmit, settings.listen_only, static_cast<std::uint64_t>(settings.transmit_min_ms));
   g_node = node_id;
   g_publish = std::move(publish);
   if (!open_bus()) {

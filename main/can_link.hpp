@@ -10,7 +10,7 @@ namespace armor::canbus {
 
 void start(const config::CanBus& settings, const std::string& node_id, manager::Publish publish);
 
-// {"state": "off" | "silent" | "receiving" | "bus_off" | "error", "frames_total", "ids": [...], "reading": the battery message or null}
+// {"state": "off" | "silent" | "receiving" | "bus_off" | "error", "tx": the gate (what may be sent and the audit of what was), "frames_total", "ids": [...], "reading": the battery message or null}
 std::string status_json();
 
 }  // namespace armor::canbus
