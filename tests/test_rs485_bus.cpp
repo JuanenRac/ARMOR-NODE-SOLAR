@@ -284,7 +284,7 @@ static void test_the_question_per_profile() {
   for (const bool lite : {false, true}) {
     const std::string q = first_question({5}, lite);
     unsigned sum = 0;
-    for (std::size_t i = 1; i + 5 <= q.size(); ++i) sum += static_cast<unsigned char>(q[i]);
+    for (std::size_t i = 1; i + 5 < q.size(); ++i) sum += static_cast<unsigned char>(q[i]);
     CHECK(q.substr(q.size() - 5, 4) == p::hex((~sum + 1) & 0xFFFF, 4));
   }
 }

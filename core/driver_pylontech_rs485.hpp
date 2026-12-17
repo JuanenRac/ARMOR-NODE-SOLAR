@@ -239,7 +239,7 @@ class PylontechRs485Driver final : public Driver {
 
   Rx take_analog(const pylontech::Frame& frame, std::vector<std::uint8_t>& next) {
     if (frame.cid2 != 0) return analog_failed("nak", next);
-    const bool whole = addresses_.size() == 1;
+    const bool whole = addresses_.size() == 1 && !lite_;   // asked with FF (see begin())
     std::vector<pylontech::AnalogModule> read;
     if (!pylontech::read_analog(frame.info, whole, read)) return analog_failed("format", next);
     for (std::size_t i = 0; i < read.size() && out_.modules.size() < 16; ++i) {
