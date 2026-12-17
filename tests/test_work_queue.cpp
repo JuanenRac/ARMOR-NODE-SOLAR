@@ -203,7 +203,8 @@ static void test_pacer_settings_of_the_rest() {
   Link l2;
   CHECK(b.take(0, true, l2.finished, l2.topic, l2.payload));
   l2.finished = 1;
-  CHECK(!b.take(100, true, l2.finished, l2.topic, l2.payload) && b.take(500, true, l2.finished, l2.topic, l2.payload));
+  // the link is found through at 100 ms and the rest of 500 ms starts then: nothing goes at 500, the next one goes at 600
+  CHECK(!b.take(100, true, l2.finished, l2.topic, l2.payload) && !b.take(500, true, l2.finished, l2.topic, l2.payload) && b.take(600, true, l2.finished, l2.topic, l2.payload));
 }
 
 static void test_pacer_does_not_wait_for_ever() {

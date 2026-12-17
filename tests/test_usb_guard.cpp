@@ -130,6 +130,8 @@ static void test_wifi_watch_settings() {
 // The settings of how the readings go to the broker: paced unless the file says otherwise, kept in their limits and written back.
 static void test_publish_settings() {
   config::Settings base = config::default_settings("a1b2c3");
+  base.sta.enabled = true;   // a node needs a network to be valid
+  base.sta.ssid = "bench";
   CHECK(base.publish.enabled && base.publish.big_message_bytes == 4096 && base.publish.rest_ms == 500 && base.publish.wait_ms == 20000 && base.publish.hold_kb == 256);
   config::Settings out, again;
   config::Problems problems;
