@@ -138,7 +138,24 @@ static void setting() {
   CHECK(config::load(R"({"ports":[{"enabled":true,"kind":"pylontech","name":"b","rx":4,"tx":48}],"status_led":{"enabled":false}})", base, out, problems));
 }
 
+// The full-brightness colour of every state, and what a value that is no state shows: nothing.
+static void every_colour() {
+  CHECK(base_colour(State::kStarting).b == 255 && base_colour(State::kStarting).r == 0);
+  CHECK(base_colour(State::kNoNetwork).r == 255 && base_colour(State::kNoNetwork).g == 140);
+  CHECK(base_colour(State::kNoReading).r == 255 && base_colour(State::kNoReading).g == 220);
+  CHECK(base_colour(State::kPartial).r == 255 && base_colour(State::kPartial).g == 90);
+  CHECK(base_colour(State::kOk).g == 255 && base_colour(State::kOk).b == 40);
+  CHECK(base_colour(State::kAlert).r == 255 && base_colour(State::kAlert).g == 0);
+  CHECK(base_colour(State::kUpdating).r == 150 && base_colour(State::kUpdating).b == 255);
+  CHECK(base_colour(State::kOff).r == 0 && base_colour(State::kOff).g == 0 && base_colour(State::kOff).b == 0);
+  const Rgb unknown = base_colour(static_cast<State>(99));
+  CHECK(unknown.r == 0 && unknown.g == 0 && unknown.b == 0);
+  CHECK(period_ms(State::kOk) == 0 && period_ms(State::kUpdating) == 0);   // only the alert and the lack of network blink
+  CHECK(period_ms(State::kAlert) == 1000 && period_ms(State::kNoNetwork) == 2000);
+}
+
 int main() {
+  every_colour();
   states();
   colours();
   purposes();
