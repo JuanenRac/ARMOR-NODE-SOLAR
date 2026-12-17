@@ -44,15 +44,30 @@ static Bytes modbus(std::initializer_list<int> head) {
 
 static std::uint64_t g_now = 0;
 
+// What a battery at `slave` answers to the question of sixteen registers from 0x0010 (Modbus 03, 32 data bytes), made by hand: SOC 0x0015 = 87 %, voltage 0x0016 = 5280 (52.80 V).
+static Bytes growatt_answer(int slave) {
+  Bytes out{static_cast<std::uint8_t>(slave), 0x03, 32};
+  for (int i = 0; i < 16; ++i) {
+    const unsigned value = i == 5 ? 87 : i == 6 ? 5280 : 0;
+    out.push_back(static_cast<std::uint8_t>(value >> 8));
+    out.push_back(static_cast<std::uint8_t>(value));
+  }
+  const std::uint16_t crc = drivers::crc16_modbus(out.data(), out.size());
+  out.push_back(static_cast<std::uint8_t>(crc));
+  out.push_back(static_cast<std::uint8_t>(crc >> 8));
+  return out;
+}
+
 // A line that records every write and answers as told; time passes only in it.
 struct FakeLine {
-  enum class Mode { kSilent, kEcho, kAnswerPlainQpi, kEchoThenAnswer, kNoise, kStream };
+  enum class Mode { kSilent, kEcho, kAnswerPlainQpi, kEchoThenAnswer, kNoise, kStream, kAnswerGrowatt };
   Mode mode = Mode::kSilent;
   int baud = 0;
   bool inverted = false;
   Format format = Format::k8N1;
   std::vector<Bytes> writes;
-  std::vector<int> bauds;
+  std::vector<int> bauds, write_bauds;
+  std::vector<bool> write_inverted;
   Bytes pending;
   bool any_inverted = false, any_other_format = false;
 
@@ -66,8 +81,11 @@ struct FakeLine {
   void discard() { pending.clear(); }
   bool write(const std::uint8_t* data, std::size_t length) {
     writes.emplace_back(data, data + length);
+    write_bauds.push_back(baud);
+    write_inverted.push_back(inverted);
     g_now += length * 10'000 / static_cast<std::uint64_t>(baud) + 1;
     const Bytes sent = writes.back();
+    if (mode == Mode::kAnswerGrowatt && baud == 9600 && !inverted && format == Format::k8N1 && sent == drivers::modbus_read(5, 0x0010, 16)) pending = growatt_answer(5);
     const bool right = baud == 2400 && !inverted && format == Format::k8N1 && sent == bytes("QPI\r");
     const Bytes answer = bytes("(PI30\r");
     if (mode == Mode::kEcho) pending = sent;
@@ -103,7 +121,7 @@ static std::string run(Probe& p, FakeLine& line) {
 }
 
 static void test_only_reading_questions() {
-  CHECK(kQueries.size() == 37);
+  CHECK(kQueries.size() == 71);
   for (const Query& q : kQueries) {
     const Bytes frame = build(q);
     CHECK(!frame.empty());
@@ -140,6 +158,124 @@ static void test_only_reading_questions() {
   CHECK(!read_only(bytes(":6B5\n")));                     // VE.Direct restart
   for (const char* c : {"trst\r", "login debug\r", "setbaud\r", "pwr 1\r", "ctrl\r", "shut\r"}) CHECK(!read_only(bytes(c)));
   CHECK(!read_only(Bytes{}));
+}
+
+// The questions of a battery in Growatt BMS mode (the public Growatt BMS RS485 protocol): Modbus 03, slaves 0 to 16, sixteen registers from 0x0010 and the one of the state of charge.
+static void test_growatt_bms_questions() {
+  const auto frame = [](std::initializer_list<int> bytes_of) {
+    Bytes out;
+    for (const int b : bytes_of) out.push_back(static_cast<std::uint8_t>(b));
+    return out;
+  };
+  // exact frames with their CRC (low byte first); slave 1, SOC is the example of the document: 01 03 00 15 00 01 95 CE
+  const struct { int slave; Bytes block, soc; } exact[] = {
+      {0, frame({0x00, 0x03, 0x00, 0x10, 0x00, 0x10, 0x44, 0x12}), frame({0x00, 0x03, 0x00, 0x15, 0x00, 0x01, 0x94, 0x1F})},
+      {1, frame({0x01, 0x03, 0x00, 0x10, 0x00, 0x10, 0x45, 0xC3}), frame({0x01, 0x03, 0x00, 0x15, 0x00, 0x01, 0x95, 0xCE})},
+      {2, frame({0x02, 0x03, 0x00, 0x10, 0x00, 0x10, 0x45, 0xF0}), frame({0x02, 0x03, 0x00, 0x15, 0x00, 0x01, 0x95, 0xFD})},
+      {16, frame({0x10, 0x03, 0x00, 0x10, 0x00, 0x10, 0x46, 0x82}), frame({0x10, 0x03, 0x00, 0x15, 0x00, 0x01, 0x96, 0x8F})}};
+  for (const auto& e : exact) {
+    const std::string slave = std::to_string(e.slave);
+    int found = 0;
+    for (const Query& q : kQueries) {
+      if (std::string(q.name) == "Growatt BMS read slave " + slave + " registers 0x0010 x16") { CHECK(build(q) == e.block && read_only(e.block)); ++found; }
+      if (std::string(q.name) == "Growatt BMS read slave " + slave + " SOC 0x0015 x1") { CHECK(build(q) == e.soc && read_only(e.soc)); ++found; }
+    }
+    CHECK(found == 2);
+  }
+  // every slave from 0 to 16 has both questions, labelled with its address, and nothing else is of that family
+  int growatt = 0;
+  for (const Query& q : kQueries) {
+    if (!growatt_family(q.family)) continue;
+    ++growatt;
+    CHECK(has(q.name, "Growatt BMS read slave " + std::to_string(static_cast<int>(q.slave)) + " ") && q.slave <= 16 && !q.core);
+    const Bytes f = build(q);
+    CHECK(f.size() == 8 && f[0] == q.slave && f[1] == 0x03 && read_only(f));
+  }
+  CHECK(growatt == 34);
+  // nothing near them is a reading: the write functions, another slave, another start or count, a bad CRC
+  CHECK(!read_only(modbus({1, 0x10, 0x00, 0x10, 0x00, 0x10})));
+  CHECK(!read_only(modbus({1, 0x06, 0x00, 0x13, 0x00, 0x00})));
+  CHECK(!read_only(modbus({1, 0x10, 0x00, 0x13, 0x00, 0x01, 0x02, 0x00, 0x00})));   // the preset of the document's change log: 01 10 00 13 00 01 02 00 00
+  CHECK(!read_only(modbus({17, 0x03, 0x00, 0x10, 0x00, 0x10})));
+  CHECK(!read_only(modbus({1, 0x04, 0x00, 0x10, 0x00, 0x10})));
+  CHECK(!read_only(modbus({1, 0x03, 0x00, 0x10, 0x00, 0x11})));
+  CHECK(!read_only(modbus({17, 0x03, 0x00, 0x15, 0x00, 0x01})));
+  CHECK(!read_only(modbus({1, 0x03, 0x00, 0x11, 0x00, 0x10})));
+  CHECK(!read_only(modbus({1, 0x03, 0x00, 0x15, 0x00, 0x02})));
+  CHECK(!read_only(modbus({1, 0x03, 0x01, 0x10, 0x00, 0x10})));
+  Bytes bad_crc = exact[1].soc;
+  bad_crc.back() ^= 0x01;
+  CHECK(!read_only(bad_crc));
+  // only at 9600 and 19200, in normal polarity
+  const Query& block = kQueries[37];
+  CHECK(growatt_family(block.family));
+  CHECK(asked_at(block, 9600, false) && asked_at(block, 19200, false));
+  CHECK(!asked_at(block, 2400, false) && !asked_at(block, 4800, false) && !asked_at(block, 38400, false) && !asked_at(block, 115200, false) && !asked_at(block, 9600, true) && !asked_at(block, 19200, true));
+  CHECK(asked_at(kQueries[0], 2400, true) && asked_at(kQueries[8], 115200, false));
+  // an emulated port at 19200 at most: 190 steps before, and now 5 listening, 37 questions at each of five speeds and the 34 Growatt ones at two
+  {
+    g_now = 0;
+    Setup setup;
+    setup.emulated = true;
+    setup.max_baud = 19200;
+    Probe p(setup, fake_clock());
+    FakeLine line;
+    run(p, line);
+    CHECK(p.progress().total == 5 + 5 * 37 + 2 * 34 && p.progress().state == State::kDone);
+    int growatt_writes = 0;
+    for (std::size_t i = 0; i < line.writes.size(); ++i) {
+      const Bytes& w = line.writes[i];
+      if (w.size() == 8 && w[1] == 0x03 && w[3] == 0x10 && w[5] == 0x10 && w[2] == 0x00 && w[4] == 0x00) {
+        ++growatt_writes;
+        CHECK(line.write_bauds[i] == 9600 || line.write_bauds[i] == 19200);
+        CHECK(!line.write_inverted[i]);
+      }
+    }
+    CHECK(growatt_writes == 17 * 2);
+  }
+  // on a UART port: normal polarity only, at 9600 and 19200, whatever the port's own polarity
+  {
+    g_now = 0;
+    Setup setup;
+    setup.invert = true;
+    Probe p(setup, fake_clock());
+    FakeLine line;
+    run(p, line);
+    CHECK(p.progress().state == State::kDone && g_now < Probe::kActiveLimitMs);
+    int growatt_writes = 0;
+    for (std::size_t i = 0; i < line.writes.size(); ++i) {
+      const Bytes& w = line.writes[i];
+      if (w.size() != 8 || w[1] != 0x03 || w[2] != 0x00 || w[4] != 0x00) continue;
+      if (!((w[3] == 0x10 && w[5] == 0x10) || (w[3] == 0x15 && w[5] == 0x01))) continue;
+      ++growatt_writes;
+      CHECK(!line.write_inverted[i] && (line.write_bauds[i] == 9600 || line.write_bauds[i] == 19200));
+    }
+    CHECK(growatt_writes == 34 * 2);
+  }
+  // an answer: a Modbus 03 reply of 32 bytes from slave 5 is found, and a reply from slave 0 (all switches off) is recognised too
+  const Bytes answer = growatt_answer(5);
+  CHECK(std::string(recognise(answer.data(), answer.size())) == "Modbus");
+  const Bytes from_zero = growatt_answer(0);
+  CHECK(std::string(recognise(from_zero.data(), from_zero.size())) == "Modbus");
+  CHECK(judge(exact[1].block, answer).result == Result::kAnswer);
+  {
+    g_now = 0;
+    Setup setup;
+    setup.emulated = true;
+    setup.max_baud = 19200;
+    Probe p(setup, fake_clock());
+    FakeLine line;
+    line.mode = FakeLine::Mode::kAnswerGrowatt;
+    const std::string record = run(p, line);
+    CHECK(std::string(p.progress().verdict()) == "answered" && p.progress().found.size() == 1);
+    if (!p.progress().found.empty()) {
+      const Found& f = p.progress().found.front();
+      CHECK(f.baud == 9600 && f.format == Format::k8N1 && !f.inverted && std::string(f.protocol) == "Modbus");
+      CHECK(std::string(f.query) == "Growatt BMS read slave 5 registers 0x0010 x16");
+    }
+    CHECK(has(record, "ANSWERED Growatt BMS read slave 5 registers 0x0010 x16 at 9600 8N1 normal (Modbus)"));
+    CHECK(has(record, "Growatt BMS read slave 5 SOC 0x0015 x1"));
+  }
 }
 
 static void test_a_silent_port_is_swept_whole_and_in_time() {
@@ -366,6 +502,7 @@ static void test_a_paused_member_leaves_the_others_reading() {
 
 int main() {
   test_only_reading_questions();
+  test_growatt_bms_questions();
   test_a_silent_port_is_swept_whole_and_in_time();
   test_echo_answer_and_noise_are_told_apart();
   test_what_came_is_recognised();

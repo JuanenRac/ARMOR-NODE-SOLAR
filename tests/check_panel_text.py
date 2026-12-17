@@ -141,10 +141,17 @@ def check_brands_and_profile(table, problems):
     app = (ROOT / "panel" / "app.js").read_text(encoding="utf-8")
     if '["Dyness B4850 / Turbo Energy (RS485)", "pylontech", "rs485", "dyness", "2"]' not in app:
         problems.append("the list of brands has no Dyness B4850 / Turbo Energy (RS485) with the dyness answers and address 2")
+    # the same battery with its switches set to the Growatt SPF mode: its own dialect (read only, 9600 baud), in the brand list and in the RS-485 profiles
+    for needle in ('["Dyness B4850 / Turbo Energy (RS485, Growatt mode)", "pylontech", "growatt-bms", "", "1"]', '["Dyness / Turbo Energy", "B4850 / Lithium Series 2.4 kWh", "Dyness (RS485, Growatt mode)", "pylontech", "growatt-bms", "", "1", 9600]'):
+        if needle not in app:
+            problems.append(f"the Growatt mode of the Dyness / Turbo Energy battery is missing: {needle[:60]}")
+    for key in ("dialectPyGrowatt", "addressesHintGrowatt"):
+        if key not in table:
+            problems.append(f"the panel has no text {key}")
     if '(b[3] || "pylontech") === (cfg.rs485_profile || "pylontech")' not in app:
         problems.append("a brand of an RS485 battery is not read back with its rs485_profile")
     # a Dyness does not say its maker or model: both the brand list and the RS-485 profile must write them in the port (the model is kept to 24 characters)
-    if app.count("nameDyness(base, cfg);") != 2 or 'DYNESS_MAKER = "Dyness / Turbo Energy", DYNESS_MODEL = "B4850 / Series 2.4 kWh"' not in app:
+    if app.count("nameDyness(base, cfg);") != 3 or 'DYNESS_MAKER = "Dyness / Turbo Energy", DYNESS_MODEL = "B4850 / Series 2.4 kWh"' not in app:
         problems.append("the Dyness brand or its RS-485 profile does not write the maker and the model of the port")
     for needle in ('["Dyness / Turbo Energy", "B4850 / Lithium Series 2.4 kWh", "Dyness (RS485)", "pylontech", "rs485", "dyness", "2", 9600]', "const CAN_PROFILES = [", "function profileCascade(", "rs485ProfilePorts().length ? rs485ProfileCard() : null", "const RS485_PORT = 11", "canProfileCard(), canCard()", 'setValue("can.maker", r[0]); setValue("can.model", r[1])'):
         if needle not in app:

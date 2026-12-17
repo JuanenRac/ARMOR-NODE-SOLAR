@@ -42,7 +42,7 @@ constexpr int kInverterMaxBaud = 19200;   // inverters talk slowly: faster speed
 
 // ---- the questions ------------------------------------------------------------------------------------------------------------------------------------------
 
-enum class Family : std::uint8_t { kVoltronicCrc, kVoltronicPlain, kPi18, kPi17, kModbusHolding, kModbusInput, kDaly, kJbd, kJk, kAntOld, kAntNew, kVedirectHex, kPylontech };
+enum class Family : std::uint8_t { kVoltronicCrc, kVoltronicPlain, kPi18, kPi17, kModbusHolding, kModbusInput, kDaly, kJbd, kJk, kAntOld, kAntNew, kVedirectHex, kPylontech, kGrowattBlock, kGrowattSoc };
 
 struct Query {
   const char* name;
@@ -53,7 +53,7 @@ struct Query {
   bool core;              // also asked in the formats other than 8N1
 };
 
-constexpr std::array<Query, 37> kQueries{{
+constexpr std::array<Query, 71> kQueries{{
     {"Voltronic QPI with CRC (PI30)", Family::kVoltronicCrc, "QPI", 0, 0, true},
     {"Voltronic QPIGS with CRC (PI30)", Family::kVoltronicCrc, "QPIGS", 0, 0, false},
     {"Voltronic QPI without CRC (PI00/PI16)", Family::kVoltronicPlain, "QPI", 0, 0, true},
@@ -91,6 +91,40 @@ constexpr std::array<Query, 37> kQueries{{
     {"ANT-BMS status (new protocol)", Family::kAntNew, "", 0, 0, false},
     {"VE.Direct HEX get 0xED8D", Family::kVedirectHex, "", 0, 0xED8D, false},
     {"Pylontech console pwr", Family::kPylontech, "pwr", 0, 0, false},
+    {"Growatt BMS read slave 0 registers 0x0010 x16", Family::kGrowattBlock, "", 0, 0x0010, false},
+    {"Growatt BMS read slave 0 SOC 0x0015 x1", Family::kGrowattSoc, "", 0, 0x0015, false},
+    {"Growatt BMS read slave 1 registers 0x0010 x16", Family::kGrowattBlock, "", 1, 0x0010, false},
+    {"Growatt BMS read slave 1 SOC 0x0015 x1", Family::kGrowattSoc, "", 1, 0x0015, false},
+    {"Growatt BMS read slave 2 registers 0x0010 x16", Family::kGrowattBlock, "", 2, 0x0010, false},
+    {"Growatt BMS read slave 2 SOC 0x0015 x1", Family::kGrowattSoc, "", 2, 0x0015, false},
+    {"Growatt BMS read slave 3 registers 0x0010 x16", Family::kGrowattBlock, "", 3, 0x0010, false},
+    {"Growatt BMS read slave 3 SOC 0x0015 x1", Family::kGrowattSoc, "", 3, 0x0015, false},
+    {"Growatt BMS read slave 4 registers 0x0010 x16", Family::kGrowattBlock, "", 4, 0x0010, false},
+    {"Growatt BMS read slave 4 SOC 0x0015 x1", Family::kGrowattSoc, "", 4, 0x0015, false},
+    {"Growatt BMS read slave 5 registers 0x0010 x16", Family::kGrowattBlock, "", 5, 0x0010, false},
+    {"Growatt BMS read slave 5 SOC 0x0015 x1", Family::kGrowattSoc, "", 5, 0x0015, false},
+    {"Growatt BMS read slave 6 registers 0x0010 x16", Family::kGrowattBlock, "", 6, 0x0010, false},
+    {"Growatt BMS read slave 6 SOC 0x0015 x1", Family::kGrowattSoc, "", 6, 0x0015, false},
+    {"Growatt BMS read slave 7 registers 0x0010 x16", Family::kGrowattBlock, "", 7, 0x0010, false},
+    {"Growatt BMS read slave 7 SOC 0x0015 x1", Family::kGrowattSoc, "", 7, 0x0015, false},
+    {"Growatt BMS read slave 8 registers 0x0010 x16", Family::kGrowattBlock, "", 8, 0x0010, false},
+    {"Growatt BMS read slave 8 SOC 0x0015 x1", Family::kGrowattSoc, "", 8, 0x0015, false},
+    {"Growatt BMS read slave 9 registers 0x0010 x16", Family::kGrowattBlock, "", 9, 0x0010, false},
+    {"Growatt BMS read slave 9 SOC 0x0015 x1", Family::kGrowattSoc, "", 9, 0x0015, false},
+    {"Growatt BMS read slave 10 registers 0x0010 x16", Family::kGrowattBlock, "", 10, 0x0010, false},
+    {"Growatt BMS read slave 10 SOC 0x0015 x1", Family::kGrowattSoc, "", 10, 0x0015, false},
+    {"Growatt BMS read slave 11 registers 0x0010 x16", Family::kGrowattBlock, "", 11, 0x0010, false},
+    {"Growatt BMS read slave 11 SOC 0x0015 x1", Family::kGrowattSoc, "", 11, 0x0015, false},
+    {"Growatt BMS read slave 12 registers 0x0010 x16", Family::kGrowattBlock, "", 12, 0x0010, false},
+    {"Growatt BMS read slave 12 SOC 0x0015 x1", Family::kGrowattSoc, "", 12, 0x0015, false},
+    {"Growatt BMS read slave 13 registers 0x0010 x16", Family::kGrowattBlock, "", 13, 0x0010, false},
+    {"Growatt BMS read slave 13 SOC 0x0015 x1", Family::kGrowattSoc, "", 13, 0x0015, false},
+    {"Growatt BMS read slave 14 registers 0x0010 x16", Family::kGrowattBlock, "", 14, 0x0010, false},
+    {"Growatt BMS read slave 14 SOC 0x0015 x1", Family::kGrowattSoc, "", 14, 0x0015, false},
+    {"Growatt BMS read slave 15 registers 0x0010 x16", Family::kGrowattBlock, "", 15, 0x0010, false},
+    {"Growatt BMS read slave 15 SOC 0x0015 x1", Family::kGrowattSoc, "", 15, 0x0015, false},
+    {"Growatt BMS read slave 16 registers 0x0010 x16", Family::kGrowattBlock, "", 16, 0x0010, false},
+    {"Growatt BMS read slave 16 SOC 0x0015 x1", Family::kGrowattSoc, "", 16, 0x0015, false},
 }};
 
 // The bytes of a question. Only the table above goes in.
@@ -116,9 +150,16 @@ inline Bytes build(const Query& q) {
     case Family::kAntNew: out = ant::request(ant::Protocol::kNew); break;
     case Family::kVedirectHex: out = drivers::VedirectHexDriver::request(q.number); break;
     case Family::kPylontech: out = {'p', 'w', 'r', '\r'}; break;
+    case Family::kGrowattBlock: out = drivers::modbus_read(q.slave, 0x0010, 16); break;
+    case Family::kGrowattSoc: out = drivers::modbus_read(q.slave, 0x0015, 1); break;
   }
   return out;
 }
+
+// The Growatt BMS questions (Modbus 03, 9600 8N1, slave 0 to 16 as the DIP switches of the battery set it) are asked at the two speeds an inverter's RS485 does and in normal polarity
+// only, so that they add a few dozen steps and not hundreds.
+inline bool growatt_family(Family f) { return f == Family::kGrowattBlock || f == Family::kGrowattSoc; }
+inline bool asked_at(const Query& q, int baud, bool inverted) { return !growatt_family(q.family) || (!inverted && (baud == 9600 || baud == 19200)); }
 
 // The second lock, which knows nothing of the table: true only for a frame that is one of the reading requests described here. Anything else is never written to the line.
 inline bool read_only(const Bytes& f) {
@@ -146,6 +187,14 @@ inline bool read_only(const Bytes& f) {
       return f[text.size()] == crc[0] && f[text.size() + 1] == crc[1];
     }
     return is("^P003PI\r") || is("^P003GS\r");
+  }
+  // Growatt BMS, Modbus RTU function 03 only: slaves 0 to 16, sixteen registers from 0x0010 or the one of the state of charge, 0x0015
+  if (n == 8 && f[0] <= 16 && f[1] == 0x03) {
+    const unsigned first = (static_cast<unsigned>(f[2]) << 8) | f[3], count = (static_cast<unsigned>(f[4]) << 8) | f[5];
+    if ((first == 0x0010 && count == 16) || (first == 0x0015 && count == 1)) {
+      const std::uint16_t crc = drivers::crc16_modbus(f.data(), 6);
+      return f[6] == static_cast<std::uint8_t>(crc) && f[7] == static_cast<std::uint8_t>(crc >> 8);
+    }
   }
   // Modbus RTU: functions 03 and 04 (read registers), slaves 1 to 10, one register
   if (n == 8 && f[0] >= 1 && f[0] <= 10 && (f[1] == 0x03 || f[1] == 0x04)) {
@@ -183,7 +232,7 @@ inline const char* recognise(const std::uint8_t* d, std::size_t n) {
         if (p[0] == '^' && voltronic::pi18::parse_reply(p, end + 1, kind, text)) return "Voltronic PI17/PI18";
       }
     }
-    if (left >= 5 && p[0] >= 1 && p[0] <= 247) {
+    if (left >= 5 && p[0] <= 247) {   // a Growatt BMS may be at slave 0 (all its DIP switches off)
       std::size_t whole = 0;
       if (p[1] == 0x83 || p[1] == 0x84) whole = 5;
       else if ((p[1] == 0x03 || p[1] == 0x04) && p[2] >= 2 && (p[2] & 1) == 0) whole = 5u + p[2];
@@ -492,7 +541,8 @@ class Probe {
     }
     for (const int baud : bauds)
       for (const bool inverted : polarities)
-        for (std::size_t q = 0; q < kQueries.size(); ++q) steps_.push_back({baud, Format::k8N1, inverted, static_cast<int>(q)});
+        for (std::size_t q = 0; q < kQueries.size(); ++q)
+          if (asked_at(kQueries[q], baud, inverted)) steps_.push_back({baud, Format::k8N1, inverted, static_cast<int>(q)});
     for (const Format format : others)
       for (const int baud : bauds)
         for (std::size_t q = 0; q < kQueries.size(); ++q)

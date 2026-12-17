@@ -10,6 +10,7 @@
 #include "driver_bms.hpp"
 #include "driver_bms_modbus.hpp"
 #include "driver_growatt.hpp"
+#include "driver_growatt_bms.hpp"
 #include "driver_modbus.hpp"
 #include "driver_pace.hpp"
 #include "driver_pylontech_rs485.hpp"
@@ -66,6 +67,7 @@ constexpr std::array<Protocol, 29> kProtocols{{
 inline std::unique_ptr<drivers::Driver> make_driver(config::Kind kind, std::string_view dialect) {
   if (kind == config::Kind::kPylontech && dialect == "rs485") return std::make_unique<drivers::PylontechRs485Driver>();
   if (kind == config::Kind::kPylontech && dialect == "rs485-system") return std::make_unique<drivers::PylontechSystemDriver>();
+  if (kind == config::Kind::kPylontech && dialect == "growatt-bms") return std::make_unique<drivers::GrowattBmsDriver>();   // a Dyness / Turbo Energy battery set to "Growatt SPF" (not in the shared catalogue yet)
   if (kind == config::Kind::kPace && dialect == "modbus") return std::make_unique<drivers::BmsModbusDriver>(drivers::BmsMap::kPace);
   if (kind == config::Kind::kDaly && dialect == "modbus") return std::make_unique<drivers::BmsModbusDriver>(drivers::BmsMap::kDaly);
   if (kind == config::Kind::kJk && dialect == "modbus") return std::make_unique<drivers::BmsModbusDriver>(drivers::BmsMap::kJk);

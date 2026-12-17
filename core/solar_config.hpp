@@ -229,8 +229,9 @@ inline bool parse_addresses(std::string_view text, std::vector<int>& out) {
   }
 }
 
-// A Pylontech port set to a variant that talks frames over RS485 (each module, "rs485", or the system as a whole, "rs485-system") and not to the console.
-inline bool pylontech_on_rs485(std::string_view dialect) { return dialect == "rs485" || dialect == "rs485-system"; }
+// A Pylontech port set to a variant that talks frames over RS485 (each module, "rs485", the system as a whole, "rs485-system", or a battery in its Growatt BMS mode, "growatt-bms") and
+// not to the console.
+inline bool pylontech_on_rs485(std::string_view dialect) { return dialect == "rs485" || dialect == "rs485-system" || dialect == "growatt-bms"; }
 
 struct PortConfig {
   bool enabled = false;
@@ -528,6 +529,7 @@ inline bool valid_dialect(Kind kind, const std::string& dialect) {
 inline int effective_baud(const PortConfig& port) {
   Kind kind;
   if (port.baud != 0 || !kind_from_text(port.kind, kind)) return port.baud;
+  if (kind == Kind::kPylontech && port.dialect == "growatt-bms") return 9600;   // the Growatt BMS protocol is 9600 8N1, not the 115200 of the console
   return kind == Kind::kSeplos && port.dialect == "v3" ? 19200 : info_of(kind).default_baud;   // Seplos V3 (Modbus) is faster than 2.0
 }
 inline int effective_poll_s(const PortConfig& port) {
