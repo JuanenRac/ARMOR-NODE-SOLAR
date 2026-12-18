@@ -166,7 +166,7 @@ try {
   body = await text();
   check("the RS-485 page tells the pins of the SP3485 module", body.includes("SP3485") && body.includes("GPIO 9") && body.includes("GPIO 11"));
   // the profile of the RS-485 page: maker, then model, then protocol, set on one port with the board's pins
-  const pick = (cardTitle, index, value) => ev(`(() => { const c = [...document.querySelectorAll('section.card')].find(x => x.querySelector('h2')?.textContent === ${JSON.stringify(cardTitle)}); const sel = c.querySelectorAll('select')[${index}]; sel.value = ${JSON.stringify(value)}; sel.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  const pick = (cardTitle, index, value) => call("function (cardTitle, index, value) { const c = [...this.querySelectorAll('section.card')].find(x => x.querySelector('h2')?.textContent === cardTitle); const sel = c.querySelectorAll('select')[index]; sel.value = value; sel.dispatchEvent(new Event('change', { bubbles: true })); }", cardTitle, index, value);
   // with the multiplexer board the profile is offered too, and sets the board's own port 12 (the only place there)
   if (board !== "s3-eth") {   // the Ethernet board has no RS-485 of its own
     await ev("S.cfg.profile = 'mux'; render();"); await sleep(300);
