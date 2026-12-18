@@ -236,6 +236,23 @@ def check_probe_runs(table, problems):
         problems.append("the panel never shows probeRuns")
 
 
+def check_probe_noise(table, problems):
+    """Bytes with nobody transmitting: the verdict lists the six checks in order, ground first, in the eight languages."""
+    texts = table.get("probeNoise", [])
+    if not texts:
+        problems.append("probeNoise is missing")
+    for language, text in enumerate(texts):
+        marks = [text.find(f"({n})") for n in range(1, 7)]
+        if -1 in marks or marks != sorted(marks):
+            problems.append(f"probeNoise: the text {language} does not list the six checks (1) to (6) in order")
+        for word in ("GND", "RJ45", "A/B", "RS-485", "CAN", "{0}", "拨码开关" if language == 6 else "DIP"):
+            if word not in text:
+                problems.append(f"probeNoise: the text {language} does not mention {word}")
+    source = (ROOT / "panel" / "app.js").read_text(encoding="utf-8")
+    if '"probeNoise"' not in source:
+        problems.append("the panel never shows probeNoise")
+
+
 def main():
     text =(ROOT / "panel" / "text.js").read_text(encoding="utf-8")
     table = rows(text)
@@ -265,6 +282,7 @@ def main():
     check_backup_switch(table, problems)
     check_probe_silence(table, problems)
     check_probe_runs(table, problems)
+    check_probe_noise(table, problems)
     if problems:
         print("PANEL_TEXT=FAIL")
         for problem in problems:

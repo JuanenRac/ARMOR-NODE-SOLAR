@@ -58,9 +58,14 @@ static Bytes growatt_answer(int slave) {
   return out;
 }
 
+static Bytes pylontech_frame(unsigned address, unsigned cid2, const std::string& info) {
+  const std::string text = pylontech::build_frame(0x20, address, 0x46, cid2, info);
+  return Bytes(text.begin(), text.end());
+}
+
 // A line that records every write and answers as told; time passes only in it.
 struct FakeLine {
-  enum class Mode { kSilent, kEcho, kAnswerPlainQpi, kEchoThenAnswer, kNoise, kStream, kAnswerGrowatt, kRuns, kAnswerGrowatt4800 };
+  enum class Mode { kSilent, kEcho, kAnswerPlainQpi, kEchoThenAnswer, kNoise, kStream, kAnswerGrowatt, kRuns, kAnswerGrowatt4800, kListenNoise, kLoneAfterQuestion, kAnswerPylontech };
   Mode mode = Mode::kSilent;
   int baud = 0;
   bool inverted = false;
@@ -78,7 +83,10 @@ struct FakeLine {
     any_other_format = any_other_format || f != Format::k8N1;
     return true;
   }
-  void discard() { pending.clear(); }
+  void discard() {
+    pending.clear();
+    if (mode == Mode::kListenNoise && baud == 9600) pending = {0xFE, 0xFF};   // a line nobody drives lets bytes through, also while only listening
+  }
   bool write(const std::uint8_t* data, std::size_t length) {
     writes.emplace_back(data, data + length);
     write_bauds.push_back(baud);
@@ -94,6 +102,8 @@ struct FakeLine {
     if (mode == Mode::kNoise && baud == 9600) pending = {0x00, 0xF8, 0x80};
     // the bytes the owner heard after a Growatt BMS question: runs of ones and zeros
     if (mode == Mode::kRuns && baud == 9600) pending = {0xFC, 0xF0, 0xE0, 0xFF, 0xF8, 0xF0, 0x00, 0xFF, 0xF8, 0xFE, 0xF8, 0xFF, 0xFF, 0xF0, 0xE0, 0xFF, 0x80, 0x00, 0xFF, 0xFF, 0x00};
+    if (mode == Mode::kLoneAfterQuestion && baud == 9600) pending = {0xF0};
+    if (mode == Mode::kAnswerPylontech && baud == 19200 && !inverted && format == Format::k8N1 && sent == pylontech_frame(2, 0x42, "02")) pending = pylontech_frame(2, 0x00, "");
     if (mode == Mode::kAnswerGrowatt4800 && baud == 4800 && !inverted && format == Format::k8N1 && sent == drivers::modbus_read(5, 0x0010, 16)) pending = growatt_answer(5);
     return true;
   }
@@ -124,7 +134,7 @@ static std::string run(Probe& p, FakeLine& line) {
 }
 
 static void test_only_reading_questions() {
-  CHECK(kQueries.size() == 71);
+  CHECK(kQueries.size() == 76);
   for (const Query& q : kQueries) {
     const Bytes frame = build(q);
     CHECK(!frame.empty());
@@ -215,7 +225,7 @@ static void test_growatt_bms_questions() {
   CHECK(asked_at(block, 9600, false) && asked_at(block, 19200, false) && asked_at(block, 2400, false) && asked_at(block, 4800, false));
   CHECK(!asked_at(block, 1200, false) && !asked_at(block, 38400, false) && !asked_at(block, 115200, false) && !asked_at(block, 9600, true) && !asked_at(block, 19200, true));
   CHECK(asked_at(kQueries[0], 2400, true) && asked_at(kQueries[8], 115200, false));
-  // an emulated port at 19200 at most: 5 listening, 37 questions at each of five speeds and the 34 Growatt ones at four (326 steps; 258 when they were asked at two speeds)
+  // an emulated port at 19200 at most: 5 listening, 37 questions at each of five speeds, the 34 Growatt ones at four and the 5 of the RS485 protocol of a Pylontech battery at two (336 steps; 258 before)
   {
     g_now = 0;
     Setup setup;
@@ -224,7 +234,7 @@ static void test_growatt_bms_questions() {
     Probe p(setup, fake_clock());
     FakeLine line;
     run(p, line);
-    CHECK(p.progress().total == 5 + 5 * 37 + 4 * 34 && p.progress().total == 326 && p.progress().state == State::kDone);
+    CHECK(p.progress().total == 5 + 5 * 37 + 4 * 34 + 2 * 5 && p.progress().total == 336 && p.progress().state == State::kDone);
     int growatt_writes = 0;
     for (std::size_t i = 0; i < line.writes.size(); ++i) {
       const Bytes& w = line.writes[i];
@@ -376,6 +386,78 @@ static void test_echo_answer_and_noise_are_told_apart() {
 }
 
 // The "garbage" heuristic: bytes that are mostly runs of ones and zeros
+static void test_pylontech_rs485_questions() {
+  int found = 0;
+  for (const Query& q : kQueries) {
+    if (q.family != Family::kPylontechRs485) continue;
+    ++found;
+    const Bytes f = build(q);
+    CHECK(f == pylontech_frame(q.slave, q.number, q.text) && read_only(f) && f.size() <= 64 && !q.core);
+    CHECK(q.number == 0x42 || q.number == 0x47);
+    CHECK(asked_at(q, 9600, false) && asked_at(q, 19200, false) && !asked_at(q, 4800, false) && !asked_at(q, 2400, false) && !asked_at(q, 115200, false) && !asked_at(q, 9600, true) && !asked_at(q, 19200, true));
+  }
+  CHECK(found == 5);
+  // the exact frame the driver sends for the analogue values of address 2 with info 02 (check sum included)
+  CHECK(pylontech_frame(2, 0x42, "02") == bytes(pylontech::build_frame(0x20, 2, 0x46, 0x42, "02")));
+  // nothing near them is a reading: another command (the management one, the settings, the serial number), another version or battery type, a wrong check sum or length, a longer INFO
+  for (const unsigned cid2 : {0x00u, 0x43u, 0x44u, 0x45u, 0x51u, 0x92u, 0x93u, 0x2Fu, 0x81u, 0xA0u}) CHECK(!read_only(pylontech_frame(2, cid2, "02")) && !read_only(pylontech_frame(2, cid2, "")));
+  CHECK(!read_only(pylontech_frame(2, 0x42, "")) && !read_only(pylontech_frame(2, 0x42, "0200")) && !read_only(pylontech_frame(2, 0x47, "02")));
+  {
+    const std::string other_version = pylontech::build_frame(0x21, 2, 0x46, 0x42, "02"), other_type = pylontech::build_frame(0x20, 2, 0x4A, 0x42, "02"), address0 = pylontech::build_frame(0x20, 0, 0x46, 0x42, "02");
+    CHECK(!read_only(bytes(other_version)) && !read_only(bytes(other_type)) && !read_only(bytes(address0)));
+    Bytes bad_sum = pylontech_frame(2, 0x42, "02");
+    bad_sum[bad_sum.size() - 3] = bad_sum[bad_sum.size() - 3] == '0' ? '1' : '0';
+    CHECK(!read_only(bad_sum));
+    Bytes no_cr = pylontech_frame(2, 0x42, "02");
+    no_cr.pop_back();
+    CHECK(!read_only(no_cr));
+  }
+  // its reply is recognised, whole and with a leading echo
+  const Bytes reply = pylontech_frame(2, 0x00, "");
+  CHECK(std::string(recognise(reply.data(), reply.size())) == "Pylontech RS485");
+  Bytes damaged = reply;
+  damaged[5] = damaged[5] == '0' ? '1' : '0';
+  CHECK(std::string(recognise(damaged.data(), damaged.size())).empty());
+  {
+    g_now = 0;
+    Setup setup;
+    setup.emulated = true;
+    setup.max_baud = 19200;
+    Probe p(setup, fake_clock());
+    FakeLine line;
+    line.mode = FakeLine::Mode::kAnswerPylontech;
+    run(p, line);
+    CHECK(std::string(p.progress().verdict()) == "answered" && !p.progress().found.empty());
+    CHECK(p.progress().found.front().baud == 19200 && std::string(p.progress().found.front().protocol) == "Pylontech RS485");
+  }
+}
+
+// Line noise: bytes while only listening, or only isolated run bytes, and nobody answers
+static void test_line_noise_is_told() {
+  CHECK(lone_runs(Bytes{0xFE}.data(), 1) && lone_runs(Bytes{0xFF, 0xF0}.data(), 2) && lone_runs(Bytes{0xC0}.data(), 1) && lone_runs(Bytes{0x80, 0x00}.data(), 2));
+  CHECK(!lone_runs(Bytes{}.data(), 0) && !lone_runs(Bytes{0xFF, 0xFF, 0xFF}.data(), 3) && !lone_runs(Bytes{0x12}.data(), 1) && !lone_runs(Bytes{0xFF, 0x12}.data(), 2));
+  for (const FakeLine::Mode mode : {FakeLine::Mode::kListenNoise, FakeLine::Mode::kLoneAfterQuestion}) {
+    g_now = 0;
+    Probe p(Setup{}, fake_clock());
+    FakeLine line;
+    line.mode = mode;
+    const std::string record = run(p, line);
+    CHECK(std::string(p.progress().verdict()) == "noise" && p.progress().answers == 0);
+    CHECK((p.progress().listen_hits > 0) == (mode == FakeLine::Mode::kListenNoise) && p.progress().lone == p.progress().unknown);
+    CHECK(has(record, "nobody is transmitting on this line") && has(record, "(1) a common ground (GND) between the node and the battery (pin 2 of the RJ45 in Pylontech and Dyness)"));
+    CHECK(has(record, "(6) measure the voltage between A and B at rest with a multimeter") && !has(record, "NOT ONE BYTE"));
+  }
+  // longer garbage after a question is a run, not noise; an answer wins over everything
+  {
+    g_now = 0;
+    Probe p(Setup{}, fake_clock());
+    FakeLine line;
+    line.mode = FakeLine::Mode::kRuns;
+    run(p, line);
+    CHECK(std::string(p.progress().verdict()) == "runs" && p.progress().listen_hits == 0);
+  }
+}
+
 static void test_runs_of_ones_and_zeros_are_told() {
   const Bytes owner{0xFC, 0xF0, 0xE0, 0xFF, 0xF8, 0xF0, 0x00, 0xFF, 0xF8, 0xFE, 0xF8, 0xFF, 0xFF, 0xF0, 0xE0, 0xFF, 0x80, 0x00, 0xFF, 0xFF, 0x00};
   CHECK(bit_runs(owner));
@@ -557,6 +639,8 @@ int main() {
   test_a_silent_port_is_swept_whole_and_in_time();
   test_echo_answer_and_noise_are_told_apart();
   test_runs_of_ones_and_zeros_are_told();
+  test_pylontech_rs485_questions();
+  test_line_noise_is_told();
   test_what_came_is_recognised();
   test_the_speeds_of_each_port();
   test_stop_and_time_limit();
