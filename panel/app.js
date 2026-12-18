@@ -599,6 +599,9 @@ const BRANDS = [
   ["Voltronic / MPP Solar Axpert, PIP, MKS (PI30)", "voltronic", "pi30"], ["Voltronic / MPP Solar, older units (PI00 / PI16, no CRC)", "voltronic", "pi00"], ["Revo / some PIP-GK (REVO)", "voltronic", "revo"],
   ["InfiniSolar 5K / LV6K / WP / TWIN (PI17)", "voltronic", "pi17"], ["InfiniSolar V / SunGoldPower / LV5048 (PI18)", "voltronic", "pi18"], ["Voltronic / MPP Solar MPPT (PI34)", "voltronic", "pi34"], ["LV5048 (PI41)", "voltronic", "pi41"],
   ["Easun / ISolar SMG II (Modbus)", "modbus", "smg2"], ["SRNE hybrid inverter (Modbus)", "modbus", "srne-hybrid"], ["SRNE MPPT charger (Modbus)", "modbus", "srne-mppt"], ["SRNE MPPT charger (Modbus, register table)", "modbus", "srne-mppt-table"]];
+// The brand list is shown under one titled group per maker, so a Dyness or a Turbo Energy is found without knowing the equipment list below; the order of BRANDS is kept inside each group.
+const BRAND_GROUPS = [["Pylontech / Gobel Power", /^(Pylontech|Gobel)/], ["Dyness / Turbo Energy", /^Dyness/], ["Seplos", /^Seplos/], ["PACE", /^PACE/], ["ANT", /^ANT/], ["Daly", /^Daly/], ["JBD", /^JBD/], ["JK", /^JK/],
+  ["Voltronic / MPP Solar", /^(Voltronic|Revo|InfiniSolar|LV5048)/], ["Growatt", /^Growatt/], ["Victron", /^Victron/], ["SRNE / Easun", /^(SRNE|Easun)/]];
 // A Dyness B4850 / Turbo Energy does not say who made it (it knows only 0x42 and 0x47), so the port carries the maker and the model the owner chose: the server, Studio and the screen then
 // show "Dyness / Turbo Energy" and not an unknown maker. What the owner already wrote is kept.
 const DYNESS_MAKER = "Dyness / Turbo Energy", DYNESS_MODEL = "B4850 / Series 2.4 kWh";
@@ -628,7 +631,8 @@ function brandPicker(index, kindChanged) {
     render();
   };
   return el("div", { class: "row" }, el("label", {}, t("brandLabel"), el("select", { class: "brand-picker", disabled: !isAdmin(), onchange: pick },
-    el("option", { value: "-1", selected: current < 0 }, t("brandOther")), BRANDS.map((b, i) => el("option", { value: String(i), selected: i === current }, b[0])))), el("p", { class: "hint" }, t("brandHint")));
+    el("option", { value: "-1", selected: current < 0 }, t("brandOther")),
+      BRAND_GROUPS.map(([title, re]) => el("optgroup", { label: title }, BRANDS.map((b, i) => [b, i]).filter(([b]) => re.test(b[0])).map(([b, i]) => el("option", { value: String(i), selected: i === current }, b[0])))))), el("p", { class: "hint" }, t("brandHint")));
 }
 
 // How the equipment list is shown: titled groups, the usual brand first and the others by brand. The values are those of KINDS.

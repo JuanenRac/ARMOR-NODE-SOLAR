@@ -62,6 +62,24 @@ def main():
             problems.append(f"the brand {name} is of the kind {kind}, which the firmware does not know")
     if not any(name.startswith("Growatt") and (kind, dialect) == ("modbus", "growatt") for name, kind, dialect in brands):
         problems.append("the brand list has no Growatt")
+    # whoever looks for a Dyness, a Turbo Energy or a Gobel finds it in the equipment list too, in every language
+    row = re.search(r'^  kind_pylontech: \[(.*)\],$', text, re.M)
+    texts = re.findall(r'"(?:[^"\\]|\\.)*"', row.group(1)) if row else []
+    if len(texts) != 8:
+        problems.append("kind_pylontech needs its eight texts")
+    for word in ("Dyness", "Turbo Energy", "Gobel"):
+        missing = [i for i, one in enumerate(texts) if word not in one]
+        if missing:
+            problems.append(f"kind_pylontech does not name {word} in the languages {missing}")
+    # every brand sits under a maker group of the brand picker
+    group_rows = re.findall(r'\["([^"]+)", /(\^[^/]+)/\]', app[app.find("const BRAND_GROUPS = ["):app.find("// A Dyness B4850")])
+    if not group_rows:
+        problems.append("the brand groups were not found")
+    for name, _, _ in brands:
+        if not any(re.match(pattern, name) for _, pattern in group_rows):
+            problems.append(f"the brand {name} is in no maker group of the brand picker")
+    if not any(title.startswith("Dyness") for title, _ in group_rows):
+        problems.append("the brand picker has no Dyness group")
     for problem in problems:
         print("FAIL:", problem)
     print("equipment options: " + ("FAILED" if problems else "OK"))
