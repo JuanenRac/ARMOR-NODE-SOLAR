@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 oder neuer">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Sprache">
   <img src="https://img.shields.io/badge/Devices-Voltronic%20%C2%B7%20Pylontech-ffb020.svg" alt="Devices">
-  <img src="https://img.shields.io/badge/Tests-75%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-77%20host%20programs-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.8.1.5-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Reifegrad">
 </p>
 
 ---
 
-**Ehrlichkeitsprüfung - was heute läuft:** Die Firmware baut im ESP-IDF-5.5.5-Container, ihr Kern (die Einstellungen, der Austausch mit jeder Geräteart, die Arithmetik der emulierten UART, der Bluetooth-Kanal, die Versions- und Signaturprüfungen: 33.000+ Prüfungen in 75 Testprogrammen) wird auf einem Computer mit Ersatzgeräten getestet, die von ihr erzeugten Nachrichten akzeptiert ARMOR-COMMON, und das Panel wurde in einem Browser gegen einen Ersatzknoten geprüft. **Auf einer echten Platine wurde nur dies erprobt: das Lesen von Pylontech-Batterien über ihre Ports, WLAN, MQTT und das Web-Panel.** Es wurde kein Wechselrichter angeschlossen und nichts auf eine Batterie geschrieben; alles andere, darunter die Wechselrichter-Formate, ist auf Hardware nicht bestätigt. Die ANT-BMS-Rahmen in den Tests wurden von anderen Personen an ihren eigenen Geräten aufgezeichnet: dieses Projekt hat selbst noch keinen gelesen.
+**Ehrlichkeitsprüfung - was heute läuft:** Die Firmware baut im ESP-IDF-5.5.5-Container, ihr Kern (die Einstellungen, der Austausch mit jeder Geräteart, die Arithmetik der emulierten UART, der Bluetooth-Kanal, die Versions- und Signaturprüfungen: 33.000+ Prüfungen in 77 Testprogrammen) wird auf einem Computer mit Ersatzgeräten getestet, die von ihr erzeugten Nachrichten akzeptiert ARMOR-COMMON, und das Panel wurde in einem Browser gegen einen Ersatzknoten geprüft. **Auf einer echten Platine wurde nur dies erprobt: das Lesen von Pylontech-Batterien über ihre Ports, WLAN, MQTT und das Web-Panel.** Es wurde kein Wechselrichter angeschlossen und nichts auf eine Batterie geschrieben; alles andere, darunter die Wechselrichter-Formate, ist auf Hardware nicht bestätigt. Die ANT-BMS-Rahmen in den Tests wurden von anderen Personen an ihren eigenen Geräten aufgezeichnet: dieses Projekt hat selbst noch keinen gelesen.
 
 ---
 
@@ -40,7 +40,7 @@
 | Reifegrad | Funktionsfähig |
 | Rolle | Solar-Feldknoten für ESP32-S3: Wechselrichter und Batterien (Familie: Field Nodes, übergeordnet: ARMOR-COMMON) |
 | Technik | C++17, ESP-IDF 5.5.5, ESP32-S3 |
-| Tests | 75 Host-Programmen und 15 Python-Prüfungen (`ctest`) |
+| Tests | 77 Host-Programmen und 16 Python-Prüfungen (`ctest`) |
 | Geräte | Voltronic- / MPP-Solar-Wechselrichter, Pylontech-Batterien, ANT-BMS; 10 serielle Ports |
 | Läuft auf | ESP32-S3-WROOM-1 N16R8 oder Waveshare ESP32-S3-ETH; Host-Tests auf jedem Computer |
 | Auf echter Hardware | Lesen von Pylontech-Batterien über die Ports, WLAN, MQTT und Web-Panel. Wechselrichter und Schreiben auf Batterien: nicht erprobt |
@@ -57,7 +57,7 @@ Jede Zeile ist ein Teil dieses Repositorys, und die Ampel sagt, wie weit er heut
 | Bereich | Stand | Was das hier bedeutet |
 |---|---|---|
 | Software | 🟢 | Die Firmware wird im ESP-IDF-5.5.5-Container für beide Platinen (WLAN und Ethernet) gebaut. |
-| Tests | 🟢 | 33.000+ Prüfungen in 75 Host-Programmen bestehen (`ctest`): die Einstellungen, der Austausch mit jeder Geräteart, die emulierte UART, der Bluetooth-Kanal und die Versionsprüfungen. |
+| Tests | 🟢 | 33.000+ Prüfungen in 77 Host-Programmen bestehen (`ctest`): die Einstellungen, der Austausch mit jeder Geräteart, die emulierte UART, der Bluetooth-Kanal und die Versionsprüfungen. |
 | Protokolle und Daten | 🟡 | Die Telegramme, Prüfsummen und Messwerte von Voltronic, Pylontech und ANT-BMS werden gegen die dokumentierten Telegramme und aufgezeichnete Beispiele geprüft; Pylontech-Batterien wurden auf einer Platine gelesen, ein echter Wechselrichter noch nicht. |
 | Oberfläche | 🟡 | Das Web-Panel wurde auf einer Platine benutzt und wird außerdem in einem Browser gegen eine Nachbildung des Knotens erprobt. |
 | Hardware | 🟡 | Auf einer Platine erprobt: das Lesen von Pylontech-Batterien über ihre Ports, WLAN, MQTT und das Web-Panel. Wechselrichter und das Schreiben auf Batterien wurden nicht erprobt. |
@@ -77,6 +77,8 @@ Jede Zeile ist ein Teil dieses Repositorys, und die Ampel sagt, wie weit er heut
 * **Weitere Protokolle, ein Katalog:** Modbus-Wechselrichter und -Laderegler (EASun SMG II, SRNE), DALY-, JBD- und JK-Batterieplatinen, Victron VE.Direct und die Varianten PI41 und PI34 der Voltronic-Familie, jedes mit eigenem Porttyp ([Protokolle](docs/PROTOCOLS.md)). Nach den öffentlichen Dokumenten geschrieben und nur auf einem Rechner erprobt. Ein Wechselrichter, der Modus oder Warnungen nie beantwortet, wird trotzdem gelesen, und die Rohansicht eines Ports zeigt das Gesendete und den letzten Fehler. Ein Modbus-Port kann auch einen Laderegler aus einer Registertabelle lesen („SRNE MPPT (register table)“, standardmäßig aus; nicht an einem Regler erprobt).
 * **Batterien über Modbus RTU, Seplos und Growatt:** PACE-, DALY-, JK- und Seplos-V3-Batterien (nur Funktionen 03 und 04, Register aus öffentlichen Dokumenten), Seplos-2.0-Telemetrie und Growatt-Wechselrichter (Eingangsregister). Der Knoten liest sie nur; keines dieser Geräte wurde angeschlossen (nur Simulator).
 * **Einen stummen Port sondieren:** eine im Panel gestartete Diagnose, die Geschwindigkeiten, Formate und Polaritäten nur mit lesenden Anfragen durchgeht (nie ein schreibender Befehl), jedes gesendete und empfangene Byte festhält und Echo, Antwort und Stille unterscheidet. Nicht auf einer Platine erprobt.
+* **Dyness B4850 / Turbo Energy im Growatt-Modus (nur Lesen):** Eine Batterie mit den DIP-Schaltern im Modus "Growatt SPF over RS485" ignoriert jede Pylontech-Frage; der Knoten hat dafür einen eigenen Treiber, `growatt-bms` (eine Variante des Pylontech-Ports: 9600 Baud 8N1, Adressen 1 bis 16, nur Modbus-RTU-Funktion `0x03`; die Funktion `0x10` wird nie gebaut). Er liest die Register `0x0010` bis `0x001F` und, wenn die Batterie sie beantwortet, `0x0020` bis `0x002F`: Ladezustand, Spannung, Strom, Temperatur, Lade- und Entladegrenzen, Kapazität, Zyklen, Gesundheitszustand, Status, Fehler-, Warn- und erweitertes Fehlerwort mit Namen und die Zellextrema, die in derselben Batterienachricht wie bei den anderen Pylontech-Batterien an Server, Studio und Bildschirm gehen. Das Panel bietet ihn als "Dyness B4850 / Turbo Energy (RS485, Growatt-Modus)" in der Markenliste und im RS-485-Profil an (Adresse 1, 9600 Baud), und die Port-Sonde stellt auch die Fragen des Growatt-BMS (Slaves 0 bis 16, bei 9600 und 19200 Baud). Die Einheit des maximalen Ladestroms, das Vorzeichen des Stroms und die Bits des Gesundheitszustands sind Lesarten des öffentlichen Dokuments, das sie nicht klärt. Nur mit dem Simulator erprobt, nicht an einer Batterie: Der Test an einer echten Batterie steht noch am Prüfstand aus.
+* **Totale Stille sagt zuerst: A und B vertauschen:** Kommt in keiner Kombination auch nur ein Byte zurück (und kein Rahmenfehler), kann die Sonde eine RS-485-Leitung mit vertauschten A und B nicht von einer toten unterscheiden; ihr Urteil ("Das ist Verkabelung, kein Protokoll") listet die Prüfungen deshalb in dieser Reihenfolge: A und B vertauschen (die häufigste Ursache), die RJ45-Pins der Batterie (Pylontech und Dyness: Pin 1 = 485A, Pin 2 = GND, Pin 3 = 485B, wie im Handbuch des Herstellers), die DIP-Schalter der Adresse, dass das Kabel am RS-485-Port der Batterie steckt (nicht an CAN oder am Link-Port), zuerst nur eine Batterie und ein Neustart der Batterie nach jeder Änderung. Derselbe Text steht im Sondenprotokoll der Firmware, im Panel (acht Sprachen) und in [docs/NODE_FIRMWARE.md](docs/NODE_FIRMWARE.md); kein Protokoll ändert sich. Am Rechner getestet, nicht auf einer Platine.
 * **Ein unlesbarer Port sagt, warum:** Die Seite *Anschlüsse* zeigt, ob nur Nullen ankommen, die eigene Anfrage des Knotens zurückkommt, die Bytes unlesbar sind (Geschwindigkeit, Pegel oder Polarität), ein anderes Gerät lesbaren Text schreibt oder nie ein ganzer Rahmen ankommt, mit Geschwindigkeit, Pins, Polarität, Anzahl und letzten Bytes; die Konsole einer Pylontech-Slave-Batterie wird als solche benannt, und ein Modul, das sein Datenblatt nicht beantwortet, ist auf der Seite *Messwerte* markiert. Am Computer getestet, nicht auf einer Platine.
 * **Eine Web-Anfrage, die nicht endet, wird gemeldet:** nach 20 Sekunden an derselben Anfrage nennt das Protokoll sie samt dem internen Speicher in diesem Moment, und der Zustandsbericht bringt dies zum Server, obwohl das Panel nicht antwortet; eine Anfrage ab 5 Sekunden ist eine Warnung. Am Computer getestet, nicht auf einer Platine.
 * **Batteriegrenzen und Systemladung:** die Grenzen für Zellspannung, Zellenspreizung und Temperatur sind Einstellungen des Knotens (Vorgaben 2,80 / 3,00 / 3,55 / 3,65 V, 50 / 100 mV, 0 / 50 °C), und der Ladezustand des Gesamtsystems wird nach Kapazität gewichtet, ohne Zahl, wenn ein Stapel seine nicht nennt.
@@ -179,7 +181,7 @@ Es wurde noch kein Frame von einem echten Wechselrichter gelesen (Pylontech-Batt
 |---|---|
 | Von diesem Projekt an einem echten Gerät gelesen | `pylontech-console` |
 | Dekodiert eine von anderen veröffentlichte Aufzeichnung eines echten Geräts; dieses Projekt hat es nicht angeschlossen | `pylontech-rs485`, `ant-bms`, `seplos-rs485` |
-| Nach öffentlichen Unterlagen geschrieben, nur mit Testdaten erprobt | `pi30`, `pi00`, `pi17`, `pi30-revo`, `pi18`, `pi41`, `pi34`, `modbus-smg2`, `modbus-srne-hybrid`, `modbus-srne-mppt`, `modbus-srne-mppt-table`, `vedirect-mppt`, `vedirect-inverter`, `vedirect-monitor`, `vedirect-monitor-hex`, `pylontech-rs485-system`, `daly-uart`, `jbd`, `jk-rs485`, `modbus-growatt`, `pace-rs485` , `pace-modbus`, `daly-modbus`, `jk-modbus`, `seplos-v3` |
+| Nach öffentlichen Unterlagen geschrieben, nur mit Testdaten erprobt | `pi30`, `pi00`, `pi17`, `pi30-revo`, `pi18`, `pi41`, `pi34`, `modbus-smg2`, `modbus-srne-hybrid`, `modbus-srne-mppt`, `modbus-srne-mppt-table`, `vedirect-mppt`, `vedirect-inverter`, `vedirect-monitor`, `vedirect-monitor-hex`, `pylontech-rs485-system`, `daly-uart`, `jbd`, `jk-rs485`, `modbus-growatt`, `growatt-bms`, `pace-rs485` , `pace-modbus`, `daly-modbus`, `jk-modbus`, `seplos-v3` |
 
 ## ⚙️ Konfiguration
 
@@ -215,7 +217,7 @@ cmake -S tests -B build/host && cmake --build build/host && ctest --test-dir bui
 python -I tools/armor_ci_validate.py
 ```
 
-75 Host-Testprogramme und 15 Python-Prüfungen laufen unter `ctest`, mit `-Werror` gebaut.
+77 Host-Testprogramme und 16 Python-Prüfungen laufen unter `ctest`, mit `-Werror` gebaut.
 
 Python-Prüfungen: die Panel-Texte in acht Sprachen, die Tasks, die Speicherpfade, die Bluetooth-Sitzung unter ihrer Sperre und die vom Panel aufgerufenen Routen (und in manchen Knoten die HTTP-Codes oder die Glyphen der Schriften)
 
