@@ -272,7 +272,7 @@ static void test_growatt_bms_questions() {
     for (std::size_t i = 0; i < line.writes.size(); ++i) {
       const Bytes& w = line.writes[i];
       const int baud = line.write_bauds[i];
-      if (!w.empty() && w[0] == '~') {
+      if (w.size() > 2 && w[0] == '~' && w[1] == '2' && w.back() == '\r') {   // not the ANT-BMS request 7E A1 ..., which starts with the same byte and goes to every speed
         ++pylontech_writes;
         CHECK(!line.write_inverted[i] && (baud == 9600 || baud == 19200));
         continue;
@@ -405,6 +405,10 @@ static void test_pylontech_rs485_questions() {
     CHECK(asked_at(q, 9600, false) && asked_at(q, 19200, false) && !asked_at(q, 4800, false) && !asked_at(q, 2400, false) && !asked_at(q, 115200, false) && !asked_at(q, 9600, true) && !asked_at(q, 19200, true));
   }
   CHECK(found == 5);
+  // the ANT-BMS request starts with 0x7E too: it is not a Pylontech frame, and the guard still takes it as its own
+  const Bytes ant = ant::request(ant::Protocol::kNew);
+  CHECK(ant.size() == 10 && ant[0] == '~' && ant[1] == 0xA1 && read_only(ant));
+  CHECK(!read_only(Bytes{'~', '2', '0', '2', '4', '6', '4', '2', '\r'}) && !read_only(Bytes{'~', 0xA1, 0x01, 0x00, 0x00, 0xBE, 0x18, 0x55, 0xAA, 0x56}));
   // the exact frame the driver sends for the analogue values of address 2 with info 02 (check sum included)
   CHECK(pylontech_frame(2, 0x42, "02") == bytes(pylontech::build_frame(0x20, 2, 0x46, 0x42, "02")));
   // nothing near them is a reading: another command (the management one, the settings, the serial number), another version or battery type, a wrong check sum or length, a longer INFO

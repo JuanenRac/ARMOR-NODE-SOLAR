@@ -212,7 +212,7 @@ inline bool read_only(const Bytes& f) {
     }
   }
   // Pylontech RS485: a whole, valid frame (checksums) of version 0x20 for a battery (0x46) that asks the analogue values (0x42, INFO of one byte) or the system parameters (0x47, no INFO)
-  if (f[0] == '~' && n != 10) {
+  if (f[0] == '~' && f[1] == '2' && f[n - 1] == '\r') {   // '~' then the version 20 in ASCII, ending in CR; the ANT-BMS request 7E A1 ... is another thing
     pylontech::Frame frame;
     if (n > 24 || !pylontech::parse_frame(std::string_view(reinterpret_cast<const char*>(f.data()), n), frame)) return false;
     if (frame.version != 0x20 || frame.cid1 != 0x46 || frame.address < 1 || frame.address > 254) return false;
@@ -263,7 +263,7 @@ inline const char* recognise(const std::uint8_t* d, std::size_t n) {
         if (p[whole - 2] == static_cast<std::uint8_t>(crc) && p[whole - 1] == static_cast<std::uint8_t>(crc >> 8)) return "Modbus";
       }
     }
-    if (p[0] == '~') {   // a frame of the RS485 protocol of a Pylontech battery: valid checksums and length
+    if (p[0] == '~' && left >= 18 && p[1] == '2') {   // (the ANT-BMS 7E A1 is not one) a frame of the RS485 protocol of a Pylontech battery: valid checksums and length
       for (std::size_t end = 17; end < left && end < 4200; ++end) {
         pylontech::Frame frame;
         if (p[end] == '\r' && pylontech::parse_frame(std::string_view(reinterpret_cast<const char*>(p), end + 1), frame)) return "Pylontech RS485";
