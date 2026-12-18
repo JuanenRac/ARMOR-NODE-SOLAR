@@ -505,7 +505,13 @@ class Probe {
     out += "  steps with an answer: " + std::to_string(p.answers) + "; with unexplained bytes: " + std::to_string(p.unknown) + "; with only an echo: " + std::to_string(p.echoes) + "\n";
     for (const Found& f : p.found) out += std::string("  ANSWERED ") + f.query + " at " + std::to_string(f.baud) + " " + format_name(f.format) + (f.inverted ? " inverted" : " normal") + " (" + f.protocol + ")\n";
     for (const Found& f : p.noise) out += std::string("  bytes at ") + std::to_string(f.baud) + " " + format_name(f.format) + (f.inverted ? " inverted" : " normal") + " after " + f.query + "\n";
-    if (p.answers == 0 && p.unknown == 0 && p.echoes == 0) out += "  NOT ONE BYTE in " + std::to_string(p.combinations) + " combinations\n  This is wiring, not a protocol: a wrong speed or protocol would still bring bytes or framing errors. Check the pins of the cable, the ground, the level converter and the equipment's port.\n";
+    if (p.answers == 0 && p.unknown == 0 && p.echoes == 0) out += "  NOT ONE BYTE in " + std::to_string(p.combinations) + " combinations\n  This is wiring, not a protocol: a wrong speed or protocol would still bring bytes or framing errors.\n  The test cannot tell whether A and B are swapped (the silence is the same). Check, in this order:\n"
+                                                                    "  (1) swap A and B (the A/B polarity is the most frequent cause; this test cannot detect it)\n"
+                                                                    "  (2) the RJ45 pins of the battery (Pylontech and Dyness: pin 1 = 485A, pin 2 = GND, pin 3 = 485B, as in the maker's manual; for other brands, their manual)\n"
+                                                                    "  (3) the address DIP switches\n"
+                                                                    "  (4) that the cable is on the battery's RS-485 port, not CAN or the link port\n"
+                                                                    "  (5) connect one battery only, first\n"
+                                                                    "  (6) restart the battery after each change\n";
     else if (p.answers == 0 && p.unknown == 0) out += "  only an ECHO: the node hears itself (a bridge between TX and RX) and nothing else\n";
     return out;
   }

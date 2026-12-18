@@ -202,8 +202,28 @@ def check_backup_switch(table, problems):
             problems.append(f"the panel has no text for {key}")
 
 
+def check_probe_silence(table, problems):
+    """Total silence cannot show swapped A and B: the verdict of the probe names the swap first, then the other five checks in order, in the eight languages."""
+    swaps = ["swap A and B", "intercambia A y B", "A und B vertauschen", "inversez A et B", "scambia A e B", "A と B を入れ替える", "对调 A 和 B", "troque A e B"]
+    texts = table.get("probeSilent", [])
+    for language, swap in enumerate(swaps):
+        if language >= len(texts):
+            break
+        text = texts[language]
+        if swap.lower() not in text.lower() or "A/B" not in text:
+            problems.append(f"probeSilent: the text {language} does not tell to swap A and B")
+        marks = [text.find(f"({n})") for n in range(1, 7)]
+        if -1 in marks or marks != sorted(marks):
+            problems.append(f"probeSilent: the text {language} does not list the six checks (1) to (6) in order")
+        elif text.find(swap) > marks[1]:
+            problems.append(f"probeSilent: the text {language} does not put the swap of A and B first")
+        for word in ("RJ45", "485A", "485B", "拨码开关" if language == 6 else "DIP", "RS-485", "CAN"):
+            if word not in text:
+                problems.append(f"probeSilent: the text {language} does not mention {word}")
+
+
 def main():
-    text = (ROOT / "panel" / "text.js").read_text(encoding="utf-8")
+    text =(ROOT / "panel" / "text.js").read_text(encoding="utf-8")
     table = rows(text)
     problems = []
     for key, strings in table.items():
@@ -229,6 +249,7 @@ def main():
     check_brands_and_profile(table, problems)
     check_address_card(table, problems)
     check_backup_switch(table, problems)
+    check_probe_silence(table, problems)
     if problems:
         print("PANEL_TEXT=FAIL")
         for problem in problems:
