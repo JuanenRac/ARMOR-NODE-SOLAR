@@ -45,6 +45,9 @@ class ModbusDriver final : public Driver {
     return request();
   }
   void set_layout_guard(bool wanted) override { guard_ = wanted; }
+  // The model of an SMG II is not named by any register this driver knows: what the unit answers to the question of its register map (184) and the first whole read of its main block are
+  // kept as they came (read only), so the exact model can be told from them.
+  void set_keep_replies(bool wanted) override { keep_ = wanted; }
   // The unit says (register 184) a layout whose registers 201..234 mean something else: its figures are not read. The question is asked again every cycle, so a change is seen.
   bool layout_unsupported() const override { return unsupported_; }
   int layout() const { return layout_; }
@@ -96,6 +99,7 @@ class ModbusDriver final : public Driver {
   }
   // No answer to register 184: the unit is read as it always was.
   Rx no_layout(std::vector<std::uint8_t>& next) {
+    if (keep_) replies_.put("register 184 (register map)", "no answer");
     ++layout_silences_;
     unsupported_ = false;
     probing_ = false;
@@ -105,6 +109,7 @@ class ModbusDriver final : public Driver {
   // The vendor's 2024 document gives the layouts 3 to 10 another register map; 0, 1 (and any other word) are the map read here.
   Rx take_layout(std::vector<std::uint8_t>& next) {
     layout_ = detail::be16(frame_.data() + 3);
+    if (keep_) replies_.put("register 184 (register map)", hex_words(frame_.data() + 3, 1));
     unsupported_ = layout_ >= 3 && layout_ <= 10;
     if (unsupported_) return bad("layout");
     layout_known_ = true;
@@ -123,8 +128,21 @@ class ModbusDriver final : public Driver {
     if (out_.warnings.size() < 32) out_.warnings.emplace_back(name);
   }
 
+  // The words of a reply as the unit sent them, four hexadecimal digits each, separated by spaces.
+  static std::string hex_words(const std::uint8_t* data, std::size_t count) {
+    static constexpr char kDigits[] = "0123456789ABCDEF";
+    std::string out;
+    for (std::size_t i = 0; i < count; ++i) {
+      if (i != 0) out += ' ';
+      for (std::size_t k = 0; k < 2; ++k) { out += kDigits[data[2 * i + k] >> 4]; out += kDigits[data[2 * i + k] & 15]; }
+    }
+    return out;
+  }
+
   void decode(const std::uint8_t* data) {
     const Block b = block();
+    // the first whole read of the main block of an SMG II, taken once (its figures change every cycle, so it is not written again)
+    if (keep_ && map_ == ModbusMap::kSmg2 && b.essential && !replies_.has("registers 201..234")) replies_.put("registers 201..234", hex_words(data, b.count));
     const auto u = [&](std::uint16_t reg) { return static_cast<double>(detail::be16(data + 2 * (reg - b.first))); };
     const auto s = [&](std::uint16_t reg) { return static_cast<double>(detail::be16s(data + 2 * (reg - b.first))); };
     voltronic::Status& o = out_.status;
@@ -212,6 +230,7 @@ class ModbusDriver final : public Driver {
   std::uint8_t address_;
   std::size_t at_ = 0, length_ = 0;
   bool got_main_ = false;
+  bool keep_ = false;
   bool guard_ = false, probing_ = false, layout_known_ = false, unsupported_ = false;
   int layout_ = -1, layout_silences_ = 0;
   std::array<std::uint8_t, 5 + 2 * kMaxRegisters> frame_{};

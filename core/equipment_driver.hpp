@@ -54,6 +54,8 @@ class Driver {
   virtual bool layout_unsupported() const { return false; }
   // Further questions that only read (who the equipment is, its limits and alarms): off until the poller turns them on.
   virtual void set_extended(bool) {}
+  // Whether what the equipment answers about its model is kept as it came, in the book of replies (off until the poller turns it on from the port's switch `keep_replies`; read only).
+  virtual void set_keep_replies(bool) {}
   // A battery on a bus: the addresses to ask and whether it knows only its values and parameters (see PylontechRs485Driver). Ignored by the others.
   virtual void set_bus(const std::vector<int>&, bool) {}
   // What the equipment answered about itself, for the copy the owner can export.

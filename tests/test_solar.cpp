@@ -704,6 +704,35 @@ static void test_pylontech_pwrsys() {
     CHECK(!last.empty() && (last.find("\"bms_system\":{\"modules_total\":8") != std::string::npos) == knows);
     CHECK(knows ? asked > 2 : asked == 2);
   }
+
+  // the answer to `pwrsys` is kept as it came only behind the port's switch (off by default), parsed or not, and nothing more is asked than without it
+  for (const bool keep : {false, true}) {
+    for (const bool knows : {true, false}) {
+      Poller poller(armor::config::Kind::kPylontech, "solar-1", "bank-1", 5, 1);
+      poller.set_extended(true);
+      poller.set_keep_replies(keep);
+      std::uint64_t now = 1000;
+      int asked = 0;
+      for (int turn = 0; turn < 3000; ++turn) {
+        const std::vector<std::uint8_t> tx = poller.next_tx(now);
+        now += 40;
+        if (!tx.empty()) {
+          std::string command(tx.begin(), tx.end());
+          while (!command.empty() && command.front() == '\r') command.erase(0, 1);
+          while (!command.empty() && command.back() == '\r') command.pop_back();
+          const std::string answer = command == "pwrsys" ? (knows ? std::string(kPwrsys) : std::string("@\r\nInvalid command or fail to excute.\r\n$$\r\npylon>")) : sheet_answer(command, 0, false);
+          if (command == "pwrsys") ++asked;
+          poller.on_rx(reinterpret_cast<const std::uint8_t*>(answer.data()), answer.size(), now);
+        }
+        std::string topic, payload;
+        poller.take_message(now, topic, payload);
+      }
+      const std::string kept = poller.replies().json();
+      CHECK(asked >= 2);
+      CHECK((kept.find("pwrsys") != std::string::npos) == keep);
+      CHECK(!keep || (kept.find(knows ? "Power System Information" : "Invalid command") != std::string::npos));
+    }
+  }
 }
 
 // End of charge ("High") is not an alarm; a protection, the system alarm column and a word never seen are. A `bat` table that lost bytes on the line is not taken.

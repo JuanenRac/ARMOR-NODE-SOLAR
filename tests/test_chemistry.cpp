@@ -82,6 +82,18 @@ static void test_defaults_and_round_trip() {
   problems.clear();
   CHECK(config::load(stored, base, again, problems));
   for (std::size_t i = 0; i < again.ports.size(); ++i) CHECK(again.ports[i].chemistry == edited.ports[i].chemistry && again.ports[i].limits == edited.ports[i].limits && again.ports[i].nominal_v == edited.ports[i].nominal_v);
+  // the switch that keeps what the equipment says of its model is off in every port, is read, is stored and read again, and refuses what is not a boolean
+  for (const config::PortConfig& port : base.ports) CHECK(!port.keep_replies);
+  config::Settings kept;
+  problems.clear();
+  CHECK(config::load("{\"ports\":[{\"keep_replies\":true},{}]}", base, kept, problems) && kept.ports[0].keep_replies && !kept.ports[1].keep_replies);
+  CHECK(config::to_json(kept, true).find("\"keep_replies\":true") != std::string::npos && config::to_json(edited, true).find("\"keep_replies\":true") == std::string::npos);
+  config::Settings kept_again;
+  problems.clear();
+  CHECK(config::load(config::to_json(kept, true), base, kept_again, problems) && kept_again.ports[0].keep_replies);
+  config::Settings refused;
+  problems.clear();
+  CHECK(!config::load("{\"ports\":[{\"keep_replies\":\"yes\"}]}", base, refused, problems));
   // what the panel is sent (no secrets) and what it puts back fits the panel's body limit with room to spare
   CHECK(config::to_json(edited, false).size() < 10 * 1024);
 }

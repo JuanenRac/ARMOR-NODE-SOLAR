@@ -828,7 +828,60 @@ static void test_smg_register_map() {
   CHECK(poller.state(200) == "garbled" && poller.unreadable_cause(200) == "layout" && !poller.take_message(1, topic, payload) && poller.stats().last_error == "layout");
 }
 
+// The model of an SMG II is kept as the unit said it (register 184 and the first whole read of the main block) only behind the switch, read only and once; evidence is the simulator.
+static void test_smg_replies_kept() {
+  const auto has = [](const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; };
+  Bytes next;
+  // switched off (the default): nothing is kept, and the questions are the same
+  drivers::ModbusDriver off(drivers::ModbusMap::kSmg2);
+  off.set_layout_guard(true);
+  off.begin();
+  CHECK(give(off, modbus_reply({1}), next) == drivers::Rx::kNext && next == drivers::modbus_read(1, 201, 34));
+  CHECK(give(off, modbus_reply(std::vector<int>(34, 0)), next) == drivers::Rx::kNext && off.replies().empty());
+  // switched on: the register map word and the main block, as hexadecimal words, written once
+  drivers::ModbusDriver on(drivers::ModbusMap::kSmg2);
+  on.set_layout_guard(true);
+  on.set_keep_replies(true);
+  CHECK(on.begin() == drivers::modbus_read(1, 184, 1));
+  CHECK(give(on, modbus_reply({1}), next) == drivers::Rx::kNext && next == drivers::modbus_read(1, 201, 34));
+  CHECK(on.replies().size() == 1 && has(on.replies().json(), "register 184 (register map)") && has(on.replies().json(), "0001"));
+  std::vector<int> main_block(34, 0);
+  main_block[0] = 3; main_block[1] = 0x1A2B;
+  CHECK(give(on, modbus_reply(main_block), next) == drivers::Rx::kNext);
+  CHECK(on.replies().size() == 2 && has(on.replies().json(), "registers 201..234") && has(on.replies().json(), "0003 1A2B 0000"));
+  const std::uint32_t version = on.replies().version();
+  on.begin();
+  main_block[1] = 0x0001;
+  CHECK(give(on, modbus_reply(main_block), next) == drivers::Rx::kNext && on.replies().version() == version);   // the figures change every cycle: the block is taken once
+  // a unit with no register 184 is written down as silent, and a later answer replaces it
+  drivers::ModbusDriver mute(drivers::ModbusMap::kSmg2);
+  mute.set_layout_guard(true);
+  mute.set_keep_replies(true);
+  mute.begin();
+  CHECK(mute.timeout(next) == drivers::Rx::kNext && has(mute.replies().json(), "no answer"));
+  // a layout that is not read here is kept too: the owner can tell which one it was
+  drivers::ModbusDriver other(drivers::ModbusMap::kSmg2);
+  other.set_layout_guard(true);
+  other.set_keep_replies(true);
+  other.begin();
+  CHECK(give(other, modbus_reply({4}), next) == drivers::Rx::kBad && has(other.replies().json(), "0004"));
+  // the SRNE maps have no register map word and keep nothing
+  drivers::ModbusDriver srne(drivers::ModbusMap::kSrneHybrid);
+  srne.set_keep_replies(true);
+  srne.begin();
+  CHECK(give(srne, modbus_reply(std::vector<int>(15, 0)), next) == drivers::Rx::kNext && srne.replies().empty());
+  // through the poller: the same switch, and nothing is kept when it is off
+  Poller poller(config::Kind::kModbus, "solar-1", "smg-1", 5, 0, "smg2");
+  poller.set_extended(true);
+  poller.set_keep_replies(true);
+  poller.next_tx(0);
+  const Bytes one = modbus_reply({1});
+  poller.on_rx(one.data(), one.size(), 100);
+  CHECK(has(poller.replies().json(), "register 184 (register map)"));
+}
+
 int main() {
+  test_smg_replies_kept();
   test_jbd();
   test_daly();
   test_jk();

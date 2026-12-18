@@ -16,12 +16,15 @@ class ReplyBook {
  public:
   static constexpr std::size_t kMost = 32;
   static constexpr std::size_t kMostText = 700;
+  static constexpr std::size_t kMostLong = 1600;   // the most any answer may be given room for (see put)
 
   // The latest answer to a question; a new question beyond the limit is not kept.
-  void put(std::string_view ask, std::string_view answer) {
+  // `most` is how long the kept answer may be: a longer one is cut (the answer of `pwrsys` of a stack of eight modules is longer than the usual one).
+  void put(std::string_view ask, std::string_view answer, std::size_t most = kMostText) {
+    if (most > kMostLong) most = kMostLong;
     std::string text;
     for (const char c : answer) {
-      if (text.size() >= kMostText) break;
+      if (text.size() >= most) break;
       if (c == '\n' || (c >= 0x20 && c < 0x7F)) text += c;
     }
     for (std::size_t i = 0; i < entries_.size(); ++i) {
@@ -44,6 +47,11 @@ class ReplyBook {
     ++version_;
   }
 
+  // Whether a question has an answer kept already (so an answer that only needs to be taken once is not written again).
+  bool has(std::string_view ask) const {
+    for (const Entry& e : entries_) if (ask_of(e) == ask) return true;
+    return false;
+  }
   bool empty() const { return entries_.empty(); }
   std::size_t size() const { return entries_.size(); }
   std::uint32_t version() const { return version_; }   // changes when an answer is new or different
