@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The switch that keeps what the equipment says of its model has its checkbox in the panel:** a Pylontech port that speaks the console and a Modbus port of an SMG II (or automatic) show *Keep what the equipment says of its model* (eight languages, off by default, as in the settings file), with the note that it is only a reading and that the answers leave with the copy of the equipment. A guard in `tests/check_panel_text.py`; checked on a computer only, not on a board.
+
 ## [0.8.1.6] - Extended port probe, line test, CAN vector tests and optional keeping of equipment replies
 
 - The generated README files (eight languages) are regenerated from the current sources, so the figures they state (test counts and the like) match the repository again. They also tell the Dyness B4850 / Turbo Energy Growatt-mode driver and the advice to swap A and B first.

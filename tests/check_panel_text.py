@@ -291,6 +291,21 @@ def check_line_test(table, problems):
         problems.append("the line test is not tied to an emulated port in the page")
 
 
+def check_kept_replies(table, problems):
+    """The switch that keeps what the equipment answers about its model: a checkbox on the ports that keep something (a Pylontech console and an SMG II), with its texts in the eight
+    languages saying that it is off by default and that nothing is asked of the equipment for it."""
+    for key in ("keepRepliesLabel", "keepRepliesHint"):
+        if key not in table:
+            problems.append(f"{key} is missing")
+    for language, text in enumerate(table.get("keepRepliesHint", [])):
+        for word in ("pwrsys", "SMG II"):
+            if word not in text:
+                problems.append(f"keepRepliesHint: the text {language} does not mention {word}")
+    source = (ROOT / "panel" / "app.js").read_text(encoding="utf-8")
+    if 'base + "keep_replies", { type: "checkbox" }' not in source:
+        problems.append("the panel does not offer the switch keep_replies")
+
+
 def main():
     text =(ROOT / "panel" / "text.js").read_text(encoding="utf-8")
     table = rows(text)
@@ -323,6 +338,7 @@ def main():
     check_probe_extended(table, problems)
     check_probe_noise(table, problems)
     check_line_test(table, problems)
+    check_kept_replies(table, problems)
     if problems:
         print("PANEL_TEXT=FAIL")
         for problem in problems:
