@@ -291,6 +291,17 @@ static void test_a_silent_port_is_swept_whole_and_in_time() {
   CHECK(std::string(p.progress().verdict()) == "silent");
   CHECK(p.progress().combinations == 32);               // 8 speeds x 2 polarities in 8N1, then 8 speeds in 8E1 and 8N2
   CHECK(has(record, "NOT ONE BYTE in 32 combinations"));
+  // total silence cannot show swapped A and B: the verdict lists the checks, the swap first
+  const size_t swap_at = record.find("(1) swap A and B");
+  CHECK(swap_at != std::string::npos);
+  CHECK(has(record, "cannot tell whether A and B are swapped"));
+  size_t at = swap_at;
+  for (const char* step : {"(2) the RJ45 pins of the battery", "(3) the address DIP switches", "(4) that the cable is on the battery's RS-485 port", "(5) connect one battery only", "(6) restart the battery"}) {
+    const size_t next = record.find(step, at);
+    CHECK(next != std::string::npos);
+    if (next != std::string::npos) at = next;
+  }
+  CHECK(has(record, "pin 1 = 485A, pin 2 = GND, pin 3 = 485B"));
   CHECK(has(record, "received: nothing"));
   CHECK(has(record, "#" + std::to_string(p.progress().total) + " "));
   CHECK(line.any_inverted && line.any_other_format);
