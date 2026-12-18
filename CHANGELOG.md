@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A Dyness, a Turbo Energy or a Gobel battery is easy to find in the web panel:** the "Equipment" entry for Pylontech now names Pylontech, Dyness, Turbo Energy and Gobel Power (in all eight languages), the "Brand and model" hint says plainly that it is the place to choose a brand and that it fills in the equipment, the protocol and the speed, and the brand list is shown under one titled group per maker (Pylontech / Gobel Power, Dyness / Turbo Energy, Seplos, Growatt and so on) instead of a flat list. No protocol or firmware changes. A test checks that the entry names the brands in every language and that every brand sits in a maker group.
+
 ## [0.8.1.4] - A Dyness B4850 in its Growatt mode, its own address and a steadier RS-485 line
 
 - **The `growatt-bms` dialect is in the protocol table of the node:** the row (Pylontech port, 9600 baud, battery message) now sits in `kProtocols` next to the shared catalogue entry, so the family check that compares both finds them equal.
