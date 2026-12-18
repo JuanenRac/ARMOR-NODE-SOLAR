@@ -6,6 +6,8 @@
 #include <memory>
 #include <string>
 
+#include "core/line_test.hpp"
+
 namespace armor::ports {
 
 struct Options {
@@ -34,6 +36,9 @@ class Port {
   virtual bool set_format(bool even_parity, bool two_stop_bits) { return !even_parity && !two_stop_bits; }
   // Drops whatever the port holds unread.
   virtual void discard() {}
+  // The line test (core/line_test.hpp): holds the TX line at one level (mark: high, break: low) with the direction pin of an RS-485 transceiver on, or lets the line go (kNone: idle high,
+  // direction pin off). Sends no frame. Only an emulated port can; a hardware UART answers false and nothing is driven.
+  virtual bool hold(solar::linetest::Hold level) { (void)level; return false; }
 };
 
 // Opens a port, or returns nullptr with the reason in `error` ("busy", "driver", "pins", "baud").

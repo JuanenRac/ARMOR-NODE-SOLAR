@@ -210,6 +210,7 @@ struct ProbeShared {
   int port = -1;
   bool fast = false;
   bool extended = false;
+  bool line_test = false;   // the line test (core/line_test.hpp): no question, the line is held at a level for a multimeter
   probe::Progress progress;
   std::unique_ptr<probe::Log> log;   // made by the port's task, so in the external memory
   std::uint64_t started_ms = 0, ended_ms = 0;
@@ -270,6 +271,7 @@ struct PortProbeLine {
   std::size_t read(std::uint8_t* out, std::size_t capacity, unsigned wait_ms) { return port.read(out, capacity, wait_ms); }
   bool write(const std::uint8_t* data, std::size_t length) { return port.write(data, length); }
   std::uint32_t framing_errors() { return port.framing_errors(); }
+  bool hold(solar::linetest::Hold level) { return port.hold(level); }   // the line test: only an emulated port can hold a level
 };
 struct MuxProbeLine {
   solar::MuxLine& line;
@@ -278,6 +280,7 @@ struct MuxProbeLine {
   std::size_t read(std::uint8_t* out, std::size_t capacity, unsigned wait_ms) { return line.read(out, capacity, wait_ms); }
   bool write(const std::uint8_t* data, std::size_t length) { return line.write(data, length); }
   std::uint32_t framing_errors() { return line.framing_errors(); }
+  bool hold(solar::linetest::Hold) { return false; }   // the line of a multiplexed group cannot hold a level: the line test is refused there
 };
 
 // The port's task takes the probe that was asked: from here on the port says "probing".
@@ -291,7 +294,8 @@ std::unique_ptr<probe::Probe> probe_begin(Slot& slot, bool emulated, bool has_tx
   setup.max_baud = emulated ? static_cast<int>(softuart::kMaxBaud) : 115200;
   setup.inverter = slot.config.kind == "voltronic" || slot.config.kind == "modbus" || slot.config.kind == "vedirect";
   setup.version = esp_app_get_description()->version;
-  { std::lock_guard<std::mutex> guard(g_probe.lock); setup.fast = g_probe.fast; setup.extended = g_probe.extended; }
+  setup.own_rs485 = slot.index == config::kRs485Slot;   // port 12: the board's own SP3485
+  { std::lock_guard<std::mutex> guard(g_probe.lock); setup.fast = g_probe.fast; setup.extended = g_probe.extended; setup.line_test = g_probe.line_test; }
   probe::Clock clock;
   clock.uptime_ms = uptime_ms;
   clock.stamp = probe_stamp;
@@ -318,7 +322,10 @@ std::unique_ptr<probe::Probe> probe_begin(Slot& slot, bool emulated, bool has_tx
 template <class Line>
 bool probe_step(Slot& slot, probe::Probe& prober, Line line) {
   if (g_probe_cancel.load()) prober.stop();
-  const std::string entry = prober.step(line, &g_probe_cancel);
+  // the line test only holds a level and listens (Probe::line_tick); every other probe asks its questions (Probe::step)
+  const std::string entry = prober.line_test()
+      ? prober.line_tick([&line](solar::linetest::Hold level) { return line.hold(level); }, [&line](std::uint8_t* out, std::size_t capacity, unsigned wait_ms) { return line.read(out, capacity, wait_ms); }, &g_probe_cancel)
+      : prober.step(line, &g_probe_cancel);
   const bool over = prober.finished();
   const std::string summary = over ? prober.summary() : std::string();
   {
@@ -943,7 +950,7 @@ std::string start_bms_settings(std::size_t index) {
   return "";
 }
 
-std::string start_probe(std::size_t index, bool fast, bool extended) {
+std::string start_probe(std::size_t index, bool fast, bool extended, bool line_test) {
   if (index >= config::kSlotCount) return "no_port";
   const memory::ExternalScope in_psram;
   // the record of a probe is a few hundred kilobytes: only with external memory to spare
@@ -952,13 +959,16 @@ std::string start_probe(std::size_t index, bool fast, bool extended) {
   std::lock_guard<std::mutex> guard(slot.lock);
   if (!slot.status.enabled || !slot.open) return "port_off";
   if (slot.console.state == "running" || slot.settings.state == "running" || slot.battery_running) return "busy";
+  // the line test holds a level on a line: only an emulated port with a TX pin (port 12 and the other emulated ports; core/line_test.hpp). The probe's own check refuses it again.
+  if (line_test && !solar::linetest::allowed(slot.status.soft, slot.config.tx >= 0)) return slot.status.soft ? "no_tx" : "line_not_available";
   int nobody = -1;
   if (!g_probe_port.compare_exchange_strong(nobody, static_cast<int>(index))) return "busy";
   {
     std::lock_guard<std::mutex> shared(g_probe.lock);
     g_probe.port = static_cast<int>(index);
     g_probe.fast = fast;
-    g_probe.extended = extended;
+    g_probe.extended = extended && !line_test;   // the line test sends no question: the extended level has nothing to add to it
+    g_probe.line_test = line_test;
     g_probe.progress = probe::Progress();
     g_probe.log.reset();
     g_probe.started_ms = uptime_ms();
@@ -983,6 +993,7 @@ ProbeStatus probe_status() {
   out.port = g_probe.port + 1;
   out.fast = g_probe.fast;
   out.extended = g_probe.extended;
+  out.line_test = g_probe.line_test;
   out.progress = g_probe.progress;
   out.elapsed_ms = (g_probe.ended_ms != 0 ? g_probe.ended_ms : uptime_ms()) - g_probe.started_ms;
   if (g_probe.log) { out.log_size = g_probe.log->size(); out.truncated = g_probe.log->truncated(); }

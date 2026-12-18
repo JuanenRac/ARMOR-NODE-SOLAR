@@ -67,6 +67,8 @@ add_executable(test_battery_ops_fuzz test_battery_ops_fuzz.cpp)
 add_executable(test_probe_fuzz test_probe_fuzz.cpp)
 add_executable(test_battery_panel_fuzz test_battery_panel_fuzz.cpp)
 add_executable(test_port_probe test_port_probe.cpp)
+add_executable(test_line_test test_line_test.cpp)
+add_executable(test_can_decode test_can_decode.cpp)
 add_executable(test_battery_write test_battery_write.cpp)
 add_executable(test_runner_edges test_runner_edges.cpp)
 # writing to a battery from the node's own panel: who may ask, the record, the image kept and the campaign on a stack
@@ -166,6 +168,8 @@ add_test(NAME parallel COMMAND test_parallel)
 add_test(NAME protocols COMMAND test_protocols)
 add_test(NAME console COMMAND test_console)
 add_test(NAME port_probe COMMAND test_port_probe)
+add_test(NAME line_test COMMAND test_line_test)
+add_test(NAME can_decode COMMAND test_can_decode)
 add_test(NAME battery_write COMMAND test_battery_write)
 add_test(NAME runner_edges COMMAND test_runner_edges)
 add_test(NAME battery_panel COMMAND test_battery_panel)
@@ -198,6 +202,8 @@ if(Python3_FOUND)
   add_test(NAME task_safety COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_task_safety.py)
   # what the interrupts of the soft serial ports touch lives in the internal memory
   add_test(NAME isr_memory COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_isr_memory.py)
+  # the line test for a multimeter sends nothing and only an emulated port holds a level; the CAN input only listens and its one transmit is the gate's
+  add_test(NAME line_and_can_locks COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_line_and_can_locks.py)
   # the compatibility page says what the table says
   add_test(NAME compat_doc COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/make_compatibility.py --check)
   # the port tasks keep their data in the external memory and the readings go out port by port

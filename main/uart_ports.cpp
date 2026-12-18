@@ -269,6 +269,20 @@ class SoftPort final : public Port {
     return done;
   }
 
+  // The line test: only the level of TX (and the direction pin) changes; no frame is built and the timer of the transmitter is not touched. Never together with a frame going out.
+  bool hold(solar::linetest::Hold level) override {
+    if (shared_.tx < 0) return false;
+    std::lock_guard<std::mutex> one_at_a_time(g_tx_lock);
+    if (level == solar::linetest::Hold::kNone) {
+      gpio_set_level(static_cast<gpio_num_t>(shared_.tx), 1);   // idle high
+      if (shared_.de >= 0) gpio_set_level(static_cast<gpio_num_t>(shared_.de), 0);
+      discard();   // the edges of our own levels are not bytes
+      return true;
+    }
+    if (shared_.de >= 0) gpio_set_level(static_cast<gpio_num_t>(shared_.de), 1);
+    gpio_set_level(static_cast<gpio_num_t>(shared_.tx), level == solar::linetest::Hold::kMark ? 1 : 0);
+    return true;
+  }
   bool soft() const override { return true; }
   std::uint32_t overruns() const override { return shared_.overruns.load(std::memory_order_relaxed); }
   std::uint32_t framing_errors() const override { return past_framing_errors_ + receiver_.framing_errors(); }
