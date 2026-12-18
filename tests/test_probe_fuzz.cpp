@@ -61,10 +61,13 @@ int main() {
   CHECK(std::string(pr::format_name(pr::Format::k8N1)) == "8N1" && std::string(pr::format_name(pr::Format::k8E1)) == "8E1" && std::string(pr::format_name(pr::Format::k8N2)) == "8N2");
 
   std::size_t answers = 0, echoes = 0, unknown = 0, nothing = 0;
-  for (const pr::Query& q : pr::kQueries) {
+  // the standard questions and those of the extended level: all of them go through the lock of the extended level, the standard ones through the standard lock too
+  for (std::size_t index = 0; index < pr::kQueries.size() + pr::kExtendedCount; ++index) {
+    const pr::Query& q = pr::query_at(index);
     const Bytes frame = pr::build(q);
     CHECK(!frame.empty());
-    CHECK(pr::read_only(frame));
+    CHECK(pr::read_only(frame, true));
+    if (index < pr::kQueries.size()) CHECK(pr::read_only(frame));
     for (int round = 0; round < 400; ++round) {
       // a question changed in any way is no longer a reading: a byte flipped, one added, one taken off, another one in the place
       Bytes changed = frame;

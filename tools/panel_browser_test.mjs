@@ -140,6 +140,7 @@ try {
   // ---- the probe of a port: start, the record while it runs, stop, and the result
   await goto("ports"); await sleep(400);
   check("a port that is on offers to be probed", (await ev("document.querySelectorAll('.probe-start').length")) >= 1 && (await text()).includes("Probe this port"));
+  check("the probe offers the extended level, off by default", (await ev("document.querySelectorAll('.probe-extended input').length")) >= 1 && (await ev("document.querySelector('.probe-extended input').checked")) === false && (await text()).includes("Extended probe"));
   await ev("document.querySelector('.probe-start').click()"); await sleep(2500);
   check("the record of the probe shows while it runs", ((await ev("document.getElementById('probe-log')?.textContent")) ?? "").includes("serial port probe") && ((await ev("document.getElementById('probe-verdict')?.textContent")) ?? "").includes("Probing, step"));
   await ev("document.querySelector('.probe-stop').click()"); await sleep(2000);

@@ -252,6 +252,35 @@ One battery per port, reading functions only (03 and 04): the driver cannot buil
 
 No such battery has been connected: simulator only.
 
+## Port probe, extended level
+
+The probe of a port has a second, selectable level (*Extended probe* in the panel, `"level":"extended"` in the request): after the standard steps it asks 74 more reading questions of more makers, at the speeds each document gives, in the port's polarities and 8N1. It adds 93 steps on a port emulated at 19200 baud at most (429 in all) and its time limits are longer (20 minutes on the line, 50 in all). The standard probe is exactly as it was and never sends any of them: the lock that checks every frame right before it is sent is the standard one unless the extended level was asked for, and the extended lock is written apart from the table and accepts only the frames below, each whole and with its checksum. Only reading questions: Modbus functions 03 and 04, Victron ping, application version, product id and *get*, Q questions and the PI18 and PI17 reading words, the reading commands of the Pylontech family; never a setting, a restart, a control or a write. Evidence: simulator (every frame is compared in the host tests with the bytes of an independent implementation of its checksum, and the published examples are checked byte for byte); none of it has been tried on equipment.
+
+| Protocol | Questions (speed) | Public source |
+|---|---|---|
+| Voltronic / MPP Solar / Axpert PI30 and PI00 / PI16 | `QMOD`, `QPIRI`, `QPIWS`, `QID`, `QVFW`, `QMN`, `QFLAG`, `QDI`, `QPGS0` with CRC; `QMOD` and `QPIRI` without (2400, 9600) | Voltronic protocol documents and the MIT project mpp-solar; the node's own parsers |
+| Voltronic PI18 | `^P006MOD`, `^P007PIRI`, `^P005ID`, `^P006VFW`, `^P006FWS` (2400) | same, and the node's PI18 module |
+| Voltronic PI17 (Infini-Solar) | `^P004MOD`, `^P003ID`, `^P004VFW` (2400) | the makers' PI17 documents, and the node's PI17 module |
+| Growatt inverter, Modbus (TL-X / MIN, SPA / SPH, device type) | function 04 registers 3000 and 1000, function 03 register 43, slave 1 (9600, 19200) | "Growatt Inverter Modbus RTU Protocol II" 1.39 |
+| Solis | function 04 registers 33000 (model) and 33095 (status), slave 1 (9600, 19200) | the register lists of wills106/homeassistant-solax-modbus |
+| Deye / Sunsynk | function 03 registers 59 (state) and 184 (battery state of charge), slave 1 (9600, 19200) | the register lists of kellerza/sunsynk |
+| Sofar | function 03 registers `0x0404` (system state) and `0x0445` (serial number), slave 1 (9600, 19200) | the register lists of wills106/homeassistant-solax-modbus |
+| GoodWe ET | function 03, slave 247, 33 registers from 35000 (9600, 19200) | the RTU frames of marcelblijleven/goodwe (the device information read) |
+| EPEVER Tracer | function 04 registers `0x3100` and `0x3200`, slave 1, 115200 | the maker's controller protocol (115200 8N1, device 1) |
+| Renogy Rover | function 03 registers `0x000C` (model) and `0x000A`, slave 1 (9600) | the maker's Rover Modbus protocol |
+| SRNE hybrid | function 03 register `0x0210` (machine state), slave 1 (9600) | the SRNE document behind the node's SRNE driver |
+| PACE over Modbus, DALY over Modbus, JK over Modbus, Seplos V3 | the first block each of the node's drivers reads: slave 1 registers 0 to 36 (9600), slave `0xD2` registers 0 to `0x3D` (9600), slave 1 `0x1200` times 32 (115200), slave 0 function 04 `0x1000` times 17 (19200, 9600) | the documents named in the section above |
+| DALY serial | `0x91` to `0x95` (9600) | the maker's UART / RS485 protocol |
+| JBD | `0x04` cell voltages, `0x05` hardware name (9600) | the maker's protocol |
+| Victron VE.Direct HEX | ping `:154`, application version `:352`, product id `:451`, *get* of `0x0100` and `0x0102` (19200) | Victron's VE.Direct HEX protocol documents (BMV, MPPT) |
+| Pylontech, Dyness and Seplos V2 RS485 (version `0x20`) | `0x4F` protocol version (addresses 0, 1, 2), `0x51` manufacturer information (0, 1, 2), `0x47` system parameters (0), Seplos `0x42` and `0x44` of address 0 with INFO `00`, `0x44` alarms, `0x92` management and `0x93` serial number of addresses 1 and 2 (9600) | the Pylontech RS485 protocol, the Seplos "BMS Communication Protocol V2.0" and its public examples (the `~20004642E00200FD37` frame and its neighbours) |
+| Pylontech V3.5 system | `0x61`, `0x62`, `0x63` to host address `0x12` (9600) | the guide behind the node's system driver |
+| PACE RS485 (version `0x25`) | `0x42` and `0x44` of address 1, `0x4F`, `0x51`, `0xC1` hardware version, `0xC2` serial number (9600) | PACE "RS485 Common Protocol" 2.5 (nkinnan/esphome-pace-bms) and the node's PACE driver |
+
+Port speeds above 19200 baud (the EPEVER and JK questions) are asked on a port set for an inverter only when the faster speeds are ticked, as in the standard probe.
+
+**Left out for want of a public frame that could be checked** (nothing was invented; each stays pending until a document or a capture is at hand): SOK, Felicity, EG4 and Luxpower batteries and inverters, Ective and generic LiFePO4 boards, Must / PV1800 and the Axpert VM Modbus family (no public document with a first register, a speed and a frame was verified for any of them in this round), DALY at address `0x80`, Seplos V2 at addresses above 0, and the inverter registers of Growatt, Solis, Deye and Sofar for slaves other than 1. The speeds of Sofar, Solis, Deye, Renogy and GoodWe over RS485 are taken as 9600 and 19200 (the likeliest; the sources do not all state them). A Victron VE.Direct *text* device talks on its own: the listening steps hear it.
+
 ## A battery on CAN
 
 Setting `can` (off by default): `tx`, `rx`, `silent`, `bitrate` (500000 by default; 125000, 250000, 1000000), `listen_only` (on by default), `keepalive` (off), `name`, `poll_s`. Decoded, standard identifiers, little-endian: `0x351` charge and discharge current limits; `0x355` state of charge and health; `0x356` voltage, current, temperature; `0x359` protections and warnings; `0x35E` maker's name. Every other identifier (and `0x35C`) is only listed raw. `GET /api/v1/can` answers the state, the raw list and the decoded battery. The node sends nothing except, if turned on, `0x305` (eight zero bytes, once a second). Source: the publicly circulated Pylontech low-voltage layout as decoded by the OpenDTU-OnBattery project; other revisions exist. Evidence: simulator (made-up frames); no battery has been read. The CAN battery counts in the node's own summary and its alerts (state of charge and temperature limits; the layout gives no cell voltages), and `can.led` (1 to 10, 0 by default) shows it on the LED of a port that is switched off: a pulse for a reading, a fast blink when it falls silent, a slow blink during an alert. Simulator only; not tried on a board.

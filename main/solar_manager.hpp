@@ -107,6 +107,7 @@ std::string forget_absent_modules(std::size_t index);
 struct ProbeStatus {
   int port = 0;                      // 1 to 10; 0: no probe since the node started
   bool fast = false;                 // the faster speeds were asked for
+  bool extended = false;             // the extended level was asked for: the questions of more makers after the standard ones
   solar::probe::Progress progress;
   std::uint64_t elapsed_ms = 0;
   std::size_t log_size = 0;
@@ -114,7 +115,7 @@ struct ProbeStatus {
   std::string previous;              // the summary left by the last probe before the node restarted ("" when none)
 };
 // Returns "" when it started, or why not: no_port, port_off, busy, no_memory.
-std::string start_probe(std::size_t index, bool fast);
+std::string start_probe(std::size_t index, bool fast, bool extended = false);
 // False when none is running.
 bool stop_probe();
 ProbeStatus probe_status();

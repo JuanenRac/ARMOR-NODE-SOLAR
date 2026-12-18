@@ -295,14 +295,14 @@ const server = createServer(async (request, response) => {
       if (body.action !== "start") return json(response, 422, { error: "invalid" });
       if (!config.ports[number - 1]?.enabled) return json(response, 422, { error: "port_off" });
       if (running) return json(response, 409, { error: "busy" });
-      probing = { port: number, at: Date.now() };
+      probing = { port: number, at: Date.now(), extended: body.level === "extended" };
       return json(response, 202, { ok: true });
     }
     const text = !probing ? "" : `A.R.M.O.R. solar node - serial port probe\nport ${probing.port} (sample data)\n\n` + Array.from({ length: Math.min(step, 12) }, (_, i) => `#${i + 1} +${i}.000s  2400 8N1 normal  Voltronic QPI with CRC (PI30)\n    sent 6 bytes:\n      51 50 49 BE AC 0D  |QPI...|\n    received: nothing\n`).join("");
     if (route === "ports/probe/log") { response.writeHead(200, { "Content-Type": "text/plain" }); return response.end(text.slice(Number(url.searchParams.get("from") || 0))); }
     if (!probing) return json(response, 200, { port: 0, state: "idle", previous: "" });
     const state = probing.stopped !== undefined ? "stopped" : running ? "running" : "done", answered = step > 100;
-    return json(response, 200, { port: probing.port, state, previous: "", step, total, combinations: Math.min(5, 1 + Math.floor(step / 37)), sent: Math.max(0, step - 5), rx_bytes: answered ? 7 : 0, framing_errors: 0, answers: answered ? 1 : 0, unknown: 0, echoes: 0, verdict: answered ? "answered" : "silent", baud: 2400, format: "8N1", inverted: false, query: "Voltronic QPIGS with CRC (PI30)", fast: false, elapsed_s: Math.floor((Date.now() - probing.at) / 1000), log_size: text.length, truncated: false, found: answered ? [{ query: "Voltronic QPI with CRC (PI30)", protocol: "Voltronic", baud: 2400, format: "8N1", inverted: false }] : [] });
+    return json(response, 200, { port: probing.port, state, previous: "", step, total, combinations: Math.min(5, 1 + Math.floor(step / 37)), sent: Math.max(0, step - 5), rx_bytes: answered ? 7 : 0, framing_errors: 0, answers: answered ? 1 : 0, unknown: 0, echoes: 0, verdict: answered ? "answered" : "silent", baud: 2400, format: "8N1", inverted: false, query: "Voltronic QPIGS with CRC (PI30)", fast: false, extended: probing.extended === true, elapsed_s: Math.floor((Date.now() - probing.at) / 1000), log_size: text.length, truncated: false, found: answered ? [{ query: "Voltronic QPI with CRC (PI30)", protocol: "Voltronic", baud: 2400, format: "8N1", inverted: false }] : [] });
   }
   if (method === "GET" && route === "ports/raw") return json(response, 200, { port: Number(url.searchParams.get("port")), text: rawText });
   if (method === "GET" && route === "can") return json(response, 200, { state: "off", reading: null, frames_total: 0, not_listed: 0, ids: [] });
