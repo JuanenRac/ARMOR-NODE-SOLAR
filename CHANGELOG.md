@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.8.1.6] - Extended port probe, line test, CAN vector tests and optional keeping of equipment replies
+
 - The generated README files (eight languages) are regenerated from the current sources, so the figures they state (test counts and the like) match the repository again. They also tell the Dyness B4850 / Turbo Energy Growatt-mode driver and the advice to swap A and B first.
 - **A port switch keeps what the equipment says of its model, read only and off by default:** `keep_replies` (in the settings file, off) makes a Pylontech port keep the whole answer to `pwrsys` as it came, understood or not, and an SMG II / ISolar port keep the word of register 184 (or "no answer") and the first whole read of registers 201 to 234, all in the book of replies that the equipment copy exports. Nothing more is asked than without it. Host tests with a simulated stack and a simulated unit (evidence `simulator`); not tried on a real SMG II or battery. The panel has no checkbox for it yet.
 
