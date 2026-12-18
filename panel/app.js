@@ -757,7 +757,7 @@ function boardCard() {
 
 // ---- the probe of a port: a diagnosis that only sends reading questions (core/port_probe.hpp) ----
 // The node runs it and keeps its record, so it goes on when this page is closed; the page asks how it goes and adds the new lines of the record.
-const probeState = () => (S.probe = S.probe || { status: null, log: "", asked: false, timer: null, all: false, extended: false, error: "", port: -1 });
+const probeState = () => (S.probe = S.probe || { status: null, log: "", asked: false, timer: null, all: false, extended: false, line: false, error: "", port: -1 });
 
 async function refreshProbe() {
   const p = probeState();
@@ -778,10 +778,10 @@ async function refreshProbe() {
   if (r.data.state === "running" && isPortsPage()) p.timer = setTimeout(refreshProbe, 1500);
 }
 
-async function startProbe(index) {
+async function startProbe(index, soft) {
   const p = probeState();
   p.log = ""; p.error = ""; p.port = index + 1; p.status = null;
-  const r = await api("POST", "ports/probe?port=" + (index + 1), { action: "start", speeds: p.all ? "all" : "", level: p.extended ? "extended" : "" });
+  const r = await api("POST", "ports/probe?port=" + (index + 1), { action: "start", speeds: p.all ? "all" : "", level: p.line && soft ? "line" : p.extended ? "extended" : "" });
   if (!r.ok) p.error = r.data.error || "error";
   await refreshProbe();
   render();
@@ -798,6 +798,13 @@ const probeWhere = f => f.baud + " " + f.format + (f.inverted ? " " + t("probeIn
 function probeVerdict(s) {
   if (!s || !s.port) return [];
   const lines = [];
+  if (s.line_test) {   // the line test for a multimeter: no questions, so no verdict of answers; what to measure and how to read it
+    if (s.state === "running") lines.push(t("probeRunning", s.step, s.total, "", s.query));
+    if (s.state === "stopped") lines.push(t("probeStopped", s.step, s.total));
+    if (s.state === "time_limit") lines.push(t("probeTimeLimit", s.step, s.total));
+    lines.push(t(s.port === 12 ? "lineTestHowOwn" : "lineTestHowOther"));
+    return lines;
+  }
   if (s.state === "running") lines.push(t("probeRunning", s.step, s.total, probeWhere(s), s.query));
   if (s.state === "stopped") lines.push(t("probeStopped", s.step, s.total));
   if (s.state === "time_limit") lines.push(t("probeTimeLimit", s.step, s.total));
@@ -834,15 +841,18 @@ function downloadProbe(port) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
-function probeView(index) {
+function probeView(index, soft) {
   const p = probeState(), s = p.status, number = index + 1, cfg = S.cfg.ports[index];
   const mine = s && s.port === number, running = s && s.state === "running";
   const faster = (S.cfg.profile === "mux" || index < 3) && ["voltronic", "modbus", "vedirect"].includes(cfg.kind);
   return el("div", { class: "probe" }, el("h3", {}, t("probeTitle")), el("p", { class: "hint" }, t("probeHint")),
     faster ? el("label", { class: "check" }, el("input", { type: "checkbox", checked: p.all, disabled: running, onchange: e => { p.all = e.target.checked; } }), " " + t("probeAllSpeeds")) : null,
-    el("label", { class: "check probe-extended" }, el("input", { type: "checkbox", checked: p.extended, disabled: running, onchange: e => { p.extended = e.target.checked; } }), " " + t("probeExtended")),
+    el("label", { class: "check probe-extended" }, el("input", { type: "checkbox", checked: p.extended, disabled: running || p.line, onchange: e => { p.extended = e.target.checked; } }), " " + t("probeExtended")),
+    // the line test (off unless ticked), only for the emulated ports and the board's own RS-485: the node holds the line at one level and then at the other for a multimeter
+    soft ? el("label", { class: "check probe-line" }, el("input", { type: "checkbox", checked: p.line, disabled: running, onchange: e => { p.line = e.target.checked; render(); } }), " " + t("lineTest")) : null,
+    soft && p.line ? el("p", { class: "hint probe-line-help" }, t(index === RS485_PORT ? "lineTestHowOwn" : "lineTestHowOther")) : null,
     el("div", { class: "actions" },
-      el("button", { class: "b probe-start", disabled: !isAdmin() || running, onclick: () => startProbe(index) }, t("probeStart")),
+      el("button", { class: "b probe-start", disabled: !isAdmin() || running, onclick: () => startProbe(index, soft) }, t("probeStart")),
       mine && running ? el("button", { class: "b danger probe-stop", onclick: stopProbe }, t("probeStop")) : null,
       mine && p.log ? el("button", { class: "b", onclick: e => copyText(probeReport(), e.currentTarget) }, t("probeCopy")) : null,
       mine && p.log ? el("button", { class: "b", onclick: () => downloadProbe(number) }, t("downloadRaw")) : null),
@@ -983,7 +993,7 @@ function portCard(index) {
         cfg.kind === "ant" ? el("button", { class: "b", disabled: !isAdmin() || (S.bms && S.bms.port === index && S.bms.state === "running"), onclick: () => readBmsSettings(index) }, t("antRead")) : null) : null,
       cfg.kind === "ant" ? bmsSettingsView(index) : null,
       cfg.kind === "pylontech" && st.enabled ? consoleView(index) : null,
-      st.enabled && !st.usb && isAdmin() ? probeView(index) : null,
+      st.enabled && !st.usb && isAdmin() ? probeView(index, soft) : null,
       S.rawOpen === index ? el("pre", { class: "log", id: "port-raw" }, S.raw || t("rawEmpty")) : null] : null);
 }
 

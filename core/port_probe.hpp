@@ -27,6 +27,7 @@
 #include "driver_bms_modbus.hpp"
 #include "driver_modbus.hpp"
 #include "driver_vedirect.hpp"
+#include "line_test.hpp"
 #include "pylontech.hpp"
 #include "voltronic.hpp"
 #include "voltronic_pi18.hpp"
@@ -609,6 +610,8 @@ struct Setup {
   bool inverter = false;          // an inverter port: kInverterMaxBaud at most unless `fast`
   bool fast = false;              // the person asked for the faster speeds too (only matters to an inverter port, and never past max_baud)
   bool extended = false;          // the person asked for the extended level: the questions of kExtended after the standard ones, with more time
+  bool line_test = false;         // the person asked for the line test (core/line_test.hpp), off by default: no question at all, the line is held at a level for a multimeter. Only for an emulated port with TX
+  bool own_rs485 = false;         // the port is the board's own RS-485 (port 12): the line test tells the voltage of A-B of its SP3485
   std::string version;            // of the firmware, for the record
 };
 
@@ -678,6 +681,14 @@ class Probe {
 
   // The first lines of the record.
   std::string header() const {
+    if (setup_.line_test) {
+      std::string text = "A.R.M.O.R. solar node - serial port line test\n";
+      text += "port " + std::to_string(setup_.port) + (setup_.emulated ? " (emulated)" : " (UART)") + ", firmware " + setup_.version + ", started " + clock_.stamp() + "\n";
+      text += "evidence: simulator, nothing here has been measured on a board\n";
+      if (linetest::allowed(setup_.emulated, setup_.can_transmit)) text += std::to_string(steps_.size()) + " steps of " + std::to_string(linetest::kTickMs / 1000) + " s\n\n" + linetest::instructions(setup_.port, setup_.own_rs485);
+      else text += "REFUSED: " + linetest::refusal(setup_.emulated, setup_.can_transmit) + "\n";
+      return text;
+    }
     std::string out = "A.R.M.O.R. solar node - serial port probe\n";
     out += "port " + std::to_string(setup_.port) + (setup_.emulated ? " (emulated)" : " (UART)") + ", firmware " + setup_.version + ", started " + clock_.stamp() + "\n";
     out += "the port's own settings: " + std::to_string(setup_.baud) + " 8N1 " + (setup_.invert ? "inverted" : "normal") + "\n";
@@ -705,12 +716,24 @@ class Probe {
   // One step on the line: sets it, sends one question (or none), waits for what comes. Returns the lines for the record. `cancel` cuts the wait short.
   template <class Line>
   std::string step(Line& line, const std::atomic<bool>* cancel = nullptr) {
+    std::string out = step_inner(line, cancel);
+    // the line test lets the line go whenever it ends, by any way (done, stopped, time limit): it is the only thing that has to be undone
+    if (setup_.line_test && finished()) linetest::hold_line(line, linetest::Hold::kNone, 0);
+    return out;
+  }
+
+  // (the step itself; `step` above only adds the release of a held line)
+  template <class Line>
+  std::string step_inner(Line& line, const std::atomic<bool>* cancel) {
     std::string out;
     if (finished()) return out;
     const std::uint64_t begun = clock_.uptime_ms();
     if (cancel != nullptr && cancel->load()) { stop(); return out; }
-    if (active_ms_ >= (setup_.extended ? kExtendedActiveLimitMs : kActiveLimitMs) || begun - started_ms_ >= (setup_.extended ? kExtendedWallLimitMs : kWallLimitMs)) { progress_.state = State::kTimeLimit; return out; }
+    const std::uint64_t active_limit = setup_.line_test ? linetest::kActiveLimitMs : setup_.extended ? kExtendedActiveLimitMs : kActiveLimitMs;
+    const std::uint64_t wall_limit = setup_.line_test ? linetest::kWallLimitMs : setup_.extended ? kExtendedWallLimitMs : kWallLimitMs;
+    if (active_ms_ >= active_limit || begun - started_ms_ >= wall_limit) { progress_.state = State::kTimeLimit; return out; }
     if (at_ >= steps_.size()) { progress_.state = State::kDone; return out; }
+    if (setup_.line_test) return line_step(line, cancel, begun);
     const Step s = steps_[at_++];
     progress_.step = at_;
     progress_.baud = s.baud; progress_.format = s.format; progress_.inverted = s.inverted;
@@ -768,6 +791,17 @@ class Probe {
   std::string summary() const {
     const Progress& p = progress_;
     std::string out = "\nSUMMARY (port " + std::to_string(setup_.port) + ", " + clock_.stamp() + ")\n";
+    if (setup_.line_test) {
+      out += std::string("  line test ") + (p.state == State::kStopped ? "stopped by hand" : p.state == State::kTimeLimit ? "stopped at the time limit" : p.state == State::kDone ? "finished" : "still running") + ": " +
+             std::to_string(p.step) + " of " + std::to_string(p.total) + " steps; nothing was sent to any equipment; the line is let go\n";
+      if (!linetest::allowed(setup_.emulated, setup_.can_transmit)) return out + "  refused: " + linetest::refusal(setup_.emulated, setup_.can_transmit);
+      out += "  bytes heard while the line was held: " + std::to_string(p.rx_bytes) + "\n";
+      out += setup_.own_rs485 ? "  A-B changed sign between mark and break: the signal reaches where you measured, so a silent battery is a protocol fault.\n"
+                                "  A-B did not change: wiring fault between the SP3485 and the RJ45 (measure at the SP3485 pins to find where).\n"
+                                "  A-B changed with the signs reversed: A and B are swapped; swap them.\n"
+                              : "  the voltage followed the two phases: the node drives the line.\n  it did not: fault in the wiring or the pins of the port.\n";
+      return out;
+    }
     out += std::string("  ") + (p.state == State::kStopped ? "stopped by hand" : p.state == State::kTimeLimit ? "stopped at the time limit" : p.state == State::kDone ? "every step done" : "still running") + ": "
            + std::to_string(p.step) + " of " + std::to_string(p.total) + " steps, " + std::to_string(p.combinations) + " combinations of speed, format and polarity, " + std::to_string(p.sent) + " questions sent\n";
     out += "  bytes received: " + std::to_string(p.rx_bytes) + "; framing or parity errors: " + std::to_string(p.framing_errors) + "\n";
@@ -795,10 +829,46 @@ class Probe {
     int query;   // index in kQueries, -1: only listen
   };
 
+  // One tick of the line test: holds the line at the step's level for linetest::kTickMs and listens meanwhile. No byte is ever written.
+  template <class Line>
+  std::string line_step(Line& line, const std::atomic<bool>* cancel, std::uint64_t begun) {
+    std::string out;
+    const int index = static_cast<int>(at_);
+    const linetest::Hold hold = linetest::hold_of_step(index);   // the level of this step: a line test has no other thing in a step
+    ++at_;
+    progress_.step = at_;
+    progress_.baud = setup_.baud;
+    progress_.query = hold == linetest::Hold::kMark ? "line test: mark" : "line test: break";
+    if (index % linetest::kStepsPerPhase == 0) out += "#" + std::to_string(at_) + " " + clock_.stamp() + "  " + linetest::phase_line(index / (2 * linetest::kStepsPerPhase) + 1, hold, setup_.own_rs485);
+    if (!linetest::hold_line(line, hold, 0)) {
+      out += "    the port could not hold the line: stopped, nothing was driven\n";
+      progress_.state = State::kStopped;
+      return out;
+    }
+    std::uint8_t buffer[64];
+    std::size_t heard = 0;
+    for (std::uint64_t now = clock_.uptime_ms(); now < begun + linetest::kTickMs; now = clock_.uptime_ms()) {
+      if (cancel != nullptr && cancel->load()) break;
+      heard += line.read(buffer, sizeof buffer, 20);
+    }
+    progress_.rx_bytes += static_cast<std::uint32_t>(heard);
+    if (index % linetest::kStepsPerPhase == linetest::kStepsPerPhase - 1) out += "    end of the phase: read the multimeter now" + std::string(heard > 0 ? " (bytes heard in the last second: " + std::to_string(heard) + ")" : "") + "\n";
+    active_ms_ += clock_.uptime_ms() - begun;
+    if (cancel != nullptr && cancel->load()) stop();
+    else if (at_ >= steps_.size()) progress_.state = State::kDone;
+    return out;
+  }
+
   // the fastest speed this probe goes to
   int top_baud() const { return setup_.inverter && !setup_.fast ? std::min(setup_.max_baud, kInverterMaxBaud) : setup_.max_baud; }
 
   void plan() {
+    // the line test has no question and no speed: only the level the line is held at, and only where the line can be held (an emulated port with a TX pin); anywhere else it has no step
+    if (setup_.line_test) {
+      if (linetest::allowed(setup_.emulated, setup_.can_transmit))
+        for (int i = 0; i < linetest::kSteps; ++i) steps_.push_back({setup_.baud, Format::k8N1, false, -1});   // only their number counts: line_step takes the level from the index
+      return;
+    }
     std::vector<int> bauds;
     const auto add_baud = [this, &bauds](int baud) {
       // the port's own speed is the person's choice: tried whenever the port can do it

@@ -707,7 +707,7 @@ esp_err_t get_probe(httpd_req_t* r) {
     w.field("step", static_cast<int>(p.step)).field("total", static_cast<int>(p.total)).field("combinations", static_cast<int>(p.combinations)).field("sent", static_cast<int>(p.sent))
         .field("rx_bytes", static_cast<long long>(p.rx_bytes)).field("framing_errors", static_cast<long long>(p.framing_errors)).field("answers", static_cast<int>(p.answers))
         .field("unknown", static_cast<int>(p.unknown)).field("echoes", static_cast<int>(p.echoes)).field("verdict", p.verdict()).field("baud", p.baud)
-        .field("format", solar::probe::format_name(p.format)).field("inverted", p.inverted).field("query", p.query).field("fast", s.fast).field("extended", s.extended)
+        .field("format", solar::probe::format_name(p.format)).field("inverted", p.inverted).field("query", p.query).field("fast", s.fast).field("extended", s.extended).field("line_test", s.line_test)
         .field("elapsed_s", static_cast<long long>(s.elapsed_ms / 1000)).field("log_size", static_cast<long long>(s.log_size)).field("truncated", s.truncated);
     w.key("found").begin_array();
     for (const solar::probe::Found& f : p.found)
@@ -732,7 +732,9 @@ esp_err_t post_probe(httpd_req_t* r) {
   const long number = query_port(r);
   if (number < 1 || number > static_cast<long>(config::kSlotCount)) return send_error(r, 422, "invalid_port");
   // nothing else of the request reaches the line: which port, whether the faster speeds too, and whether the extended level (the fixed table of more makers' reading questions)
-  const std::string why = manager::start_probe(static_cast<std::size_t>(number - 1), in.string_or("speeds", "") == "all", in.string_or("level", "") == "extended");
+  // (the level "line" is the line test for a multimeter, off unless asked: it sends no question and the node refuses it for a port that is not emulated)
+  const std::string level = in.string_or("level", "");
+  const std::string why = manager::start_probe(static_cast<std::size_t>(number - 1), in.string_or("speeds", "") == "all", level == "extended", level == "line");
   if (!why.empty()) return send_error(r, why == "busy" ? 409 : 422, why.c_str());
   ESP_LOGW(kTag, "probe of port %ld started by \"%s\"", number, who.user.c_str());
   return send_json(r, 202, "{\"ok\":true}");

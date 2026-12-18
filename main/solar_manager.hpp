@@ -108,14 +108,15 @@ struct ProbeStatus {
   int port = 0;                      // 1 to 10; 0: no probe since the node started
   bool fast = false;                 // the faster speeds were asked for
   bool extended = false;             // the extended level was asked for: the questions of more makers after the standard ones
+  bool line_test = false;            // the line test was asked for (core/line_test.hpp): no question, the line is held at a level for a multimeter
   solar::probe::Progress progress;
   std::uint64_t elapsed_ms = 0;
   std::size_t log_size = 0;
   bool truncated = false;
   std::string previous;              // the summary left by the last probe before the node restarted ("" when none)
 };
-// Returns "" when it started, or why not: no_port, port_off, busy, no_memory.
-std::string start_probe(std::size_t index, bool fast, bool extended = false);
+// Returns "" when it started, or why not: no_port, port_off, busy, no_memory, and for the line test (off unless asked) line_not_available (not an emulated port) or no_tx.
+std::string start_probe(std::size_t index, bool fast, bool extended = false, bool line_test = false);
 // False when none is running.
 bool stop_probe();
 ProbeStatus probe_status();

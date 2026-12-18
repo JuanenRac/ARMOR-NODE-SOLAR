@@ -263,8 +263,32 @@ def check_probe_extended(table, problems):
             if word not in text:
                 problems.append(f"probeExtended: the text {language} does not name {word}")
     source = (ROOT / "panel" / "app.js").read_text(encoding="utf-8")
-    if '"probeExtended"' not in source or 'level: p.extended ? "extended" : ""' not in source:
+    if '"probeExtended"' not in source or 'p.extended ? "extended" : ""' not in source:
         problems.append("the panel does not offer the extended probe or does not send its level")
+
+
+def check_line_test(table, problems):
+    """The line test for a multimeter (off unless ticked, only for the emulated ports): its texts are in the eight languages, they say what to measure (the voltages, A and B, the SP3485, the RJ45)
+    and that nothing is sent, and the page offers it only for an emulated port and sends the level "line" only then."""
+    for key in ("lineTest", "lineTestHowOwn", "lineTestHowOther", "e_line_not_available"):
+        if key not in table:
+            problems.append(f"{key} is missing")
+    for language, text in enumerate(table.get("lineTestHowOwn", [])):
+        for word in ("SP3485", "RJ45", "+1.5" if language in (0, 5, 6) else "+1,5", "-1.5" if language in (0, 5, 6) else "-1,5", "A", "B"):
+            if word not in text:
+                problems.append(f"lineTestHowOwn: the text {language} does not mention {word}")
+    for language, text in enumerate(table.get("lineTestHowOther", [])):
+        for word in ("TX", "GND", "+3.3" if language in (0, 5, 6) else "+3,3"):
+            if word not in text:
+                problems.append(f"lineTestHowOther: the text {language} does not mention {word}")
+    for language, text in enumerate(table.get("lineTest", [])):
+        if "15" not in text:
+            problems.append(f"lineTest: the text {language} does not say how long each level is held")
+    source = (ROOT / "panel" / "app.js").read_text(encoding="utf-8")
+    if "probe-line" not in source or 'p.line && soft ? "line"' not in source or "line: false" not in source:
+        problems.append("the panel does not offer the line test only for an emulated port, off by default, or does not send its level")
+    if 'soft ? el("label", { class: "check probe-line" }' not in source:
+        problems.append("the line test is not tied to an emulated port in the page")
 
 
 def main():
@@ -298,6 +322,7 @@ def main():
     check_probe_runs(table, problems)
     check_probe_extended(table, problems)
     check_probe_noise(table, problems)
+    check_line_test(table, problems)
     if problems:
         print("PANEL_TEXT=FAIL")
         for problem in problems:
