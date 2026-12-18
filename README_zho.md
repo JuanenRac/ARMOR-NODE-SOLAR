@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 or later">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Language">
   <img src="https://img.shields.io/badge/Devices-Voltronic%20%C2%B7%20Pylontech-ffb020.svg" alt="Devices">
-  <img src="https://img.shields.io/badge/Tests-75%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-77%20host%20programs-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.8.1.5-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturity">
 </p>
 
 ---
 
-**诚实性检查 - 今天真正能运行的部分：** 固件可在 ESP-IDF 5.5.5 容器中构建，其核心（设置、与每种设备的交互、模拟 UART 的运算、蓝牙通道、版本和签名检查：75 个测试程序中的 33,000+ 项检查）在计算机上用替身设备测试，它生成的消息被 ARMOR-COMMON 接受，面板已在浏览器中对照替身节点验证。**在真实开发板上只试过这些：通过端口读取 Pylontech 电池、Wi-Fi、MQTT 和网页面板。**没有连接过任何逆变器，也没有向电池写入过任何内容；其余部分（包括逆变器协议格式）均未在硬件上确认。其测试中的 ANT-BMS 帧由其他人在自己的设备上捕获：本项目自己还没有读取过任何一帧。
+**诚实性检查 - 今天真正能运行的部分：** 固件可在 ESP-IDF 5.5.5 容器中构建，其核心（设置、与每种设备的交互、模拟 UART 的运算、蓝牙通道、版本和签名检查：77 个测试程序中的 33,000+ 项检查）在计算机上用替身设备测试，它生成的消息被 ARMOR-COMMON 接受，面板已在浏览器中对照替身节点验证。**在真实开发板上只试过这些：通过端口读取 Pylontech 电池、Wi-Fi、MQTT 和网页面板。**没有连接过任何逆变器，也没有向电池写入过任何内容；其余部分（包括逆变器协议格式）均未在硬件上确认。其测试中的 ANT-BMS 帧由其他人在自己的设备上捕获：本项目自己还没有读取过任何一帧。
 
 ---
 
@@ -40,7 +40,7 @@
 | 成熟度 | 可用 |
 | 角色 | ESP32-S3 太阳能现场节点：逆变器和电池（家族：Field Nodes，上级：ARMOR-COMMON） |
 | 技术栈 | C++17, ESP-IDF 5.5.5, ESP32-S3 |
-| 测试 | 75 个主机程序和 15 项 Python 检查（`ctest`） |
+| 测试 | 77 个主机程序和 16 项 Python 检查（`ctest`） |
 | 设备 | Voltronic / MPP Solar 逆变器、Pylontech 电池、ANT-BMS；10 个串口 |
 | 运行位置 | ESP32-S3-WROOM-1 N16R8 或 Waveshare ESP32-S3-ETH；主机测试可在任何计算机上运行 |
 | 真实硬件 | 通过端口读取 Pylontech 电池、Wi-Fi、MQTT 和网页面板。逆变器和电池写入：未试过 |
@@ -57,7 +57,7 @@
 | 领域 | 状态 | 在这里的含义 |
 |---|---|---|
 | 软件 | 🟢 | 固件可在 ESP-IDF 5.5.5 容器中为两块板（Wi-Fi 和以太网）构建。 |
-| 测试 | 🟢 | 75 个主机程序中的 33,000+ 项检查通过（`ctest`）：设置、与各类设备的交换、模拟 UART、蓝牙通道和版本检查。 |
+| 测试 | 🟢 | 77 个主机程序中的 33,000+ 项检查通过（`ctest`）：设置、与各类设备的交换、模拟 UART、蓝牙通道和版本检查。 |
 | 协议与数据 | 🟡 | Voltronic、Pylontech 和 ANT-BMS 的帧、校验和与读数已对照文档中的帧和录制的样本检查；已在开发板上读取过 Pylontech 电池，尚未与真实逆变器通信过。 |
 | 界面 | 🟡 | 网页面板已在开发板上使用过，也在浏览器中对节点的模拟进行测试。 |
 | 硬件 | 🟡 | 已在开发板上试过：通过端口读取 Pylontech 电池、Wi-Fi、MQTT 和网页面板。逆变器和电池写入尚未试过。 |
@@ -77,6 +77,8 @@
 * **更多协议，统一目录：**Modbus 逆变器与充电器（EASun SMG II、SRNE）、DALY、JBD 和 JK 电池保护板、Victron VE.Direct，以及 Voltronic 系列的 PI41 和 PI34，各有自己的端口类型（[协议](docs/PROTOCOLS.md)）。依据公开文档编写，仅在计算机上试过。从不应答模式或告警的逆变器也能读取，端口的原始数据视图会显示发送内容和最后的错误。Modbus 端口还可按寄存器表读取充电控制器（“SRNE MPPT (register table)”，默认关闭；未在控制器上试验）。
 * **Modbus RTU 电池、Seplos 与 Growatt：**PACE、DALY、JK、Seplos V3 电池（仅功能码 03 和 04，寄存器取自公开文档）、Seplos 2.0 遥测和 Growatt 逆变器（输入寄存器）。节点只读取；这些设备均未实际连接过（仅模拟器）。
 * **探测无应答端口：**从面板启动的诊断，仅用读取查询遍历速率、格式和极性（绝不发送写入命令），记录发送和接收的每个字节，并区分回显、应答和无响应。尚未在板上试验。
+* **Growatt 模式的 Dyness B4850 / Turbo Energy（只读）：** DIP 开关设为“Growatt SPF over RS485”模式的电池会忽略所有 Pylontech 询问，因此节点有专门的驱动 `growatt-bms`（Pylontech 端口的变体：9600 波特 8N1，地址 1 到 16，只用 Modbus RTU 功能码 `0x03`；绝不构造功能码 `0x10`）。它读取寄存器 `0x0010` 到 `0x001F`，电池应答时再读 `0x0020` 到 `0x002F`：荷电状态、电压、电流、温度、充放电限值、容量、循环次数、健康状态、状态、按名称列出的错误、警告和扩展错误字，以及电芯的最大最小值，并通过与其他 Pylontech 电池相同的电池消息送到服务器、Studio 和屏幕。面板在品牌列表和 RS-485 配置中提供“Dyness B4850 / Turbo Energy（RS485，Growatt 模式）”（地址 1，9600 波特），端口探测也会发出 Growatt BMS 的询问（从站 0 到 16，9600 和 19200 波特）。最大充电电流的单位、电流的正负号和健康状态的位，是对公开文档的解读，文档本身并未明确。仅用模拟器试验过，未在电池上试验：真实电池上的试验仍待台架。
+* **完全无应答时，首先提示对调 A 和 B：** 任何组合下都收不到一个字节（也没有帧错误）时，探测无法区分 A、B 接反的 RS-485 线路和断开的线路，因此它的结论（“这是接线问题，不是协议问题”）按以下顺序列出检查项：对调 A 和 B（最常见的原因）、电池的 RJ45 引脚（Pylontech 和 Dyness：1 脚 = 485A，2 脚 = GND，3 脚 = 485B，与厂家手册一致）、地址拨码开关、电缆是否接在电池的 RS-485 口上（而不是 CAN 或级联口）、起初只接一块电池，以及每次改动后重启电池。固件的探测记录、面板（八种语言）和 [docs/NODE_FIRMWARE.md](docs/NODE_FIRMWARE.md) 中是同一段文字；不改变任何协议。已在电脑上测试，未在电路板上试过。
 * **无法读取的端口会说明原因：** *端口*页面会指出是只收到零、节点自己的询问原样返回、字节无法辨认（速率、电平或极性）、其他设备发出可读文字，还是始终收不到完整帧，并给出速率、引脚、极性、字节数和最后几个字节；若接的是 Pylontech 从机电池的控制台会明确说明，不应答资料卡的模块在*读数*页面上标出。已在电脑上测试，未在电路板上试过。
 * **指出没有结束的网页请求:** 同一请求持续 20 秒后,日志会记下它以及当时的内部内存,即使面板没有响应,健康报告也会把它送到服务器;耗时 5 秒以上的请求记为警告。已在电脑上测试,未在电路板上试过。
 * **电池阈值与系统电量：**单体电压、单体压差和温度的阈值是节点设置（默认 2.80 / 3.00 / 3.55 / 3.65 V、50 / 100 mV、0 / 50 °C）；整个系统的荷电状态按容量加权，若有电池组未给出容量则不给数值。
@@ -179,7 +181,7 @@ ARMOR-NODE-SOLAR 是住宅太阳能设备与家族之间的网关。它通过最
 |---|---|
 | 本项目已在真实设备上读取 | `pylontech-console` |
 | 能解析他人公开的真实设备抓包；本项目尚未连接过该设备 | `pylontech-rs485`, `ant-bms`, `seplos-rs485` |
-| 依据公开文档编写，仅用测试帧验证过 | `pi30`, `pi00`, `pi17`, `pi30-revo`, `pi18`, `pi41`, `pi34`, `modbus-smg2`, `modbus-srne-hybrid`, `modbus-srne-mppt`, `modbus-srne-mppt-table`, `vedirect-mppt`, `vedirect-inverter`, `vedirect-monitor`, `vedirect-monitor-hex`, `pylontech-rs485-system`, `daly-uart`, `jbd`, `jk-rs485`, `modbus-growatt`, `pace-rs485` , `pace-modbus`, `daly-modbus`, `jk-modbus`, `seplos-v3` |
+| 依据公开文档编写，仅用测试帧验证过 | `pi30`, `pi00`, `pi17`, `pi30-revo`, `pi18`, `pi41`, `pi34`, `modbus-smg2`, `modbus-srne-hybrid`, `modbus-srne-mppt`, `modbus-srne-mppt-table`, `vedirect-mppt`, `vedirect-inverter`, `vedirect-monitor`, `vedirect-monitor-hex`, `pylontech-rs485-system`, `daly-uart`, `jbd`, `jk-rs485`, `modbus-growatt`, `growatt-bms`, `pace-rs485` , `pace-modbus`, `daly-modbus`, `jk-modbus`, `seplos-v3` |
 
 ## ⚙️ 配置
 
@@ -215,7 +217,7 @@ cmake -S tests -B build/host && cmake --build build/host && ctest --test-dir bui
 python -I tools/armor_ci_validate.py
 ```
 
-`ctest` 运行 75 个主机测试程序和 15 个 Python 检查；主机程序使用 `-Werror` 构建。
+`ctest` 运行 77 个主机测试程序和 16 个 Python 检查；主机程序使用 `-Werror` 构建。
 
 Python 检查：八种语言的面板文字、任务、保存路径、受锁保护的蓝牙会话以及面板调用的路由（部分节点还包括 HTTP 状态码或字体字形）
 

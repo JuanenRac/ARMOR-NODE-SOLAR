@@ -21,7 +21,7 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 o successiva">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Linguaggio">
   <img src="https://img.shields.io/badge/Devices-Voltronic%20%C2%B7%20Pylontech-ffb020.svg" alt="Devices">
-  <img src="https://img.shields.io/badge/Tests-75%20host%20programs-2ea44f.svg" alt="Test">
+  <img src="https://img.shields.io/badge/Tests-77%20host%20programs-2ea44f.svg" alt="Test">
   <img src="https://img.shields.io/badge/Version-0.8.1.5-0f6cbd.svg" alt="Versione">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturità">
 </p>
@@ -40,7 +40,7 @@
 | Maturità | Funzionale |
 | Ruolo | Nodo di campo solare per ESP32-S3: inverter e batterie (famiglia: Field Nodes, padre: ARMOR-COMMON) |
 | Tecnologia | C++17, ESP-IDF 5.5.5, ESP32-S3 |
-| Test | 75 programmi host e 15 verifiche Python (`ctest`) |
+| Test | 77 programmi host e 16 verifiche Python (`ctest`) |
 | Apparecchiature | Inverter Voltronic / MPP Solar, batterie Pylontech, ANT-BMS; 10 porte seriali |
 | Gira su | ESP32-S3-WROOM-1 N16R8 o Waveshare ESP32-S3-ETH; test su host su qualsiasi computer |
 | Su hardware reale | Lettura di batterie Pylontech dalle sue porte, Wi-Fi, MQTT e pannello web. Inverter e scritture sulle batterie: non provati |
@@ -57,7 +57,7 @@ Ogni riga è una parte di questo repository e il semaforo dice a che punto è og
 | Area | Stato | Cosa significa qui |
 |---|---|---|
 | Software | 🟢 | Il firmware compila nel contenitore ESP-IDF 5.5.5 per entrambe le schede (Wi-Fi ed Ethernet). |
-| Test | 🟢 | Superano 33.000+ controlli in 75 programmi host (`ctest`): le impostazioni, lo scambio con ogni tipo di apparecchiatura, la UART emulata, il canale Bluetooth e i controlli di versione. |
+| Test | 🟢 | Superano 33.000+ controlli in 77 programmi host (`ctest`): le impostazioni, lo scambio con ogni tipo di apparecchiatura, la UART emulata, il canale Bluetooth e i controlli di versione. |
 | Protocolli e dati | 🟡 | I frame, i checksum e le letture di Voltronic, Pylontech e ANT-BMS sono verificati contro i frame documentati e campioni registrati; batterie Pylontech sono state lette su una scheda, un inverter reale non ancora. |
 | Interfaccia | 🟡 | Il pannello web è stato usato su una scheda ed è anche esercitato in un browser contro una simulazione del nodo. |
 | Hardware | 🟡 | Provato su una scheda: la lettura di batterie Pylontech dalle sue porte, il Wi-Fi, MQTT e il pannello web. Inverter e scritture sulle batterie non sono stati provati. |
@@ -77,6 +77,8 @@ Ogni riga è una parte di questo repository e il semaforo dice a che punto è og
 * **Altri protocolli, un solo catalogo:** inverter e regolatori Modbus (EASun SMG II, SRNE), schede batteria DALY, JBD e JK, Victron VE.Direct e le varianti PI41 e PI34 della famiglia Voltronic, ognuno con il proprio tipo di porta ([protocolli](docs/PROTOCOLS.md)). Scritti dai documenti pubblici e provati solo su un computer. Un inverter che non risponde mai al modo o agli avvisi viene comunque letto, e la vista grezza di una porta mostra ciò che è stato inviato e l'ultimo errore. Una porta Modbus può anche leggere un regolatore di carica da una tabella di registri («SRNE MPPT (register table)», spenta per difetto; non provata su un regolatore).
 * **Batterie su Modbus RTU, Seplos e Growatt:** batterie PACE, DALY, JK e Seplos V3 (solo funzioni 03 e 04, registri da documenti pubblici), telemetria Seplos 2.0 e inverter Growatt (registri di ingresso). Il nodo li legge soltanto; nessuno di questi apparecchi è stato collegato (solo simulatore).
 * **Sondare una porta muta:** una diagnosi avviata dal pannello che prova velocità, formati e polarità con sole domande di lettura (mai un ordine di scrittura), conserva ogni byte inviato e ricevuto e distingue un'eco da una risposta e dal silenzio. Non provato su una scheda.
+* **Dyness B4850 / Turbo Energy nella sua modalità Growatt (sola lettura):** una batteria con gli interruttori DIP sulla modalità "Growatt SPF over RS485" ignora ogni domanda Pylontech, quindi il nodo ha un driver proprio, `growatt-bms` (una variante della porta Pylontech: 9600 baud 8N1, indirizzi da 1 a 16, solo la funzione `0x03` di Modbus RTU; la funzione `0x10` non viene mai costruita). Legge i registri da `0x0010` a `0x001F` e, se la batteria risponde, da `0x0020` a `0x002F`: stato di carica, tensione, corrente, temperatura, limiti di carica e scarica, capacità, cicli, stato di salute, stato, parole di errore, avviso ed errore esteso per nome e gli estremi delle celle, inviati al server, a Studio e allo schermo nello stesso messaggio di batteria delle altre batterie Pylontech. Il pannello la offre come "Dyness B4850 / Turbo Energy (RS485, modalità Growatt)" nell'elenco delle marche e nel profilo RS-485 (indirizzo 1, 9600 baud), e la sonda della porta pone anche le domande del BMS Growatt (slave da 0 a 16, a 9600 e 19200 baud). L'unità della corrente massima di carica, il segno della corrente e i bit dello stato di salute sono letture del documento pubblico, che non le chiarisce. Provato solo con il simulatore, non su una batteria: la prova su una batteria vera resta da fare al banco.
+* **Il silenzio totale dice prima di scambiare A e B:** quando non torna nemmeno un byte in nessuna combinazione (e senza errore di trama), la sonda non distingue una linea RS-485 con A e B scambiati da una morta, quindi il suo verdetto ("Questo è cablaggio, non un protocollo") elenca le verifiche in quest'ordine: scambiare A e B (la causa più frequente), i pin RJ45 della batteria (Pylontech e Dyness: pin 1 = 485A, pin 2 = GND, pin 3 = 485B, come nel manuale del costruttore), gli interruttori DIP dell'indirizzo, che il cavo sia sulla porta RS-485 della batteria (non su CAN né sulla porta di collegamento), una sola batteria all'inizio e un riavvio della batteria dopo ogni modifica. Lo stesso testo è nel registro della sonda del firmware, nel pannello (otto lingue) e in [docs/NODE_FIRMWARE.md](docs/NODE_FIRMWARE.md); nessun protocollo cambia. Provato su computer, non su una scheda.
 * **Una porta illeggibile dice perché:** la pagina *Porte* indica se arrivano solo zeri, se torna la domanda del nodo, se i byte sono illeggibili (velocità, livello o polarità), se un altro apparecchio scrive testo leggibile o se non arriva mai una trama intera, con velocità, pin, polarità, numero di byte e gli ultimi; la console di una batteria Pylontech slave è indicata come tale, e un modulo che non risponde alla sua scheda è segnato nella pagina *Letture*. Provato su computer; non su una scheda.
 * **Una richiesta web che non finisce viene segnalata:** dopo 20 secondi sulla stessa richiesta il registro la nomina, con la memoria interna in quel momento, e il rapporto di salute la porta al server anche se il pannello non risponde; una richiesta di 5 secondi o più è un avviso. Provato su computer, non su una scheda.
 * **Soglie della batteria e carica del sistema:** le soglie di cella, di differenza tra celle e di temperatura sono impostazioni del nodo (predefiniti 2,80 / 3,00 / 3,55 / 3,65 V, 50 / 100 mV, 0 / 50 °C), e lo stato di carica dell'intero sistema è pesato per capacità, senza valore quando un pacco non dice la propria.
@@ -179,7 +181,7 @@ Nessun frame è stato letto da un vero inverter (batterie Pylontech sono state l
 |---|---|
 | Letto su un apparecchio reale da questo progetto | `pylontech-console` |
 | Decodifica una cattura di un apparecchio reale pubblicata da altri; questo progetto non lo ha collegato | `pylontech-rs485`, `ant-bms`, `seplos-rs485` |
-| Scritto da documenti pubblici, provato solo con trame di prova | `pi30`, `pi00`, `pi17`, `pi30-revo`, `pi18`, `pi41`, `pi34`, `modbus-smg2`, `modbus-srne-hybrid`, `modbus-srne-mppt`, `modbus-srne-mppt-table`, `vedirect-mppt`, `vedirect-inverter`, `vedirect-monitor`, `vedirect-monitor-hex`, `pylontech-rs485-system`, `daly-uart`, `jbd`, `jk-rs485`, `modbus-growatt`, `pace-rs485` , `pace-modbus`, `daly-modbus`, `jk-modbus`, `seplos-v3` |
+| Scritto da documenti pubblici, provato solo con trame di prova | `pi30`, `pi00`, `pi17`, `pi30-revo`, `pi18`, `pi41`, `pi34`, `modbus-smg2`, `modbus-srne-hybrid`, `modbus-srne-mppt`, `modbus-srne-mppt-table`, `vedirect-mppt`, `vedirect-inverter`, `vedirect-monitor`, `vedirect-monitor-hex`, `pylontech-rs485-system`, `daly-uart`, `jbd`, `jk-rs485`, `modbus-growatt`, `growatt-bms`, `pace-rs485` , `pace-modbus`, `daly-modbus`, `jk-modbus`, `seplos-v3` |
 
 ## ⚙️ Configurazione
 
@@ -215,7 +217,7 @@ cmake -S tests -B build/host && cmake --build build/host && ctest --test-dir bui
 python -I tools/armor_ci_validate.py
 ```
 
-75 programmi di test su host e 15 verifiche Python girano con `ctest`, compilati con `-Werror`.
+77 programmi di test su host e 16 verifiche Python girano con `ctest`, compilati con `-Werror`.
 
 Verifiche Python: i testi del pannello in otto lingue, i task, i percorsi di salvataggio, la sessione Bluetooth sotto il suo lock e i percorsi chiamati dal pannello (e, in alcuni nodi, i codici HTTP o i glifi dei caratteri)
 
