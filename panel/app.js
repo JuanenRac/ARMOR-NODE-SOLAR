@@ -802,7 +802,7 @@ function probeVerdict(s) {
   if (s.state === "stopped") lines.push(t("probeStopped", s.step, s.total));
   if (s.state === "time_limit") lines.push(t("probeTimeLimit", s.step, s.total));
   (s.found || []).forEach(f => lines.push(t("probeAnswered", f.query, probeWhere(f), f.protocol)));
-  if (s.state !== "running" && !(s.found || []).length) lines.push(t(s.verdict === "bytes" ? "probeBytes" : s.verdict === "echo" ? "probeEcho" : "probeSilent", s.combinations));
+  if (s.state !== "running" && !(s.found || []).length) lines.push(t(s.verdict === "runs" ? "probeRuns" : s.verdict === "bytes" ? "probeBytes" : s.verdict === "echo" ? "probeEcho" : "probeSilent", s.combinations));
   lines.push(t("probeCounts", s.sent, s.rx_bytes, s.framing_errors, s.elapsed_s));
   if (s.truncated) lines.push(t("probeTruncated"));
   return lines;

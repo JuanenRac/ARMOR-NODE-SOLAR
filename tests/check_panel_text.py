@@ -222,6 +222,20 @@ def check_probe_silence(table, problems):
                 problems.append(f"probeSilent: the text {language} does not mention {word}")
 
 
+def check_probe_runs(table, problems):
+    """Bytes that are runs of ones and zeros say it is another speed (4800 or 2400) or line noise, in the eight languages."""
+    texts = table.get("probeRuns", [])
+    if not texts:
+        problems.append("probeRuns is missing")
+    for language, text in enumerate(texts):
+        for word in ("4800", "2400", "{0}", "A"):
+            if word not in text:
+                problems.append(f"probeRuns: the text {language} does not mention {word}")
+    source = (ROOT / "panel" / "app.js").read_text(encoding="utf-8")
+    if '"probeRuns"' not in source:
+        problems.append("the panel never shows probeRuns")
+
+
 def main():
     text =(ROOT / "panel" / "text.js").read_text(encoding="utf-8")
     table = rows(text)
@@ -250,6 +264,7 @@ def main():
     check_address_card(table, problems)
     check_backup_switch(table, problems)
     check_probe_silence(table, problems)
+    check_probe_runs(table, problems)
     if problems:
         print("PANEL_TEXT=FAIL")
         for problem in problems:

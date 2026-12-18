@@ -60,7 +60,7 @@ static Bytes growatt_answer(int slave) {
 
 // A line that records every write and answers as told; time passes only in it.
 struct FakeLine {
-  enum class Mode { kSilent, kEcho, kAnswerPlainQpi, kEchoThenAnswer, kNoise, kStream, kAnswerGrowatt };
+  enum class Mode { kSilent, kEcho, kAnswerPlainQpi, kEchoThenAnswer, kNoise, kStream, kAnswerGrowatt, kRuns, kAnswerGrowatt4800 };
   Mode mode = Mode::kSilent;
   int baud = 0;
   bool inverted = false;
@@ -92,6 +92,9 @@ struct FakeLine {
     if (mode == Mode::kAnswerPlainQpi && right) pending = answer;
     if (mode == Mode::kEchoThenAnswer && right) { pending = sent; pending.insert(pending.end(), answer.begin(), answer.end()); }
     if (mode == Mode::kNoise && baud == 9600) pending = {0x00, 0xF8, 0x80};
+    // the bytes the owner heard after a Growatt BMS question: runs of ones and zeros
+    if (mode == Mode::kRuns && baud == 9600) pending = {0xFC, 0xF0, 0xE0, 0xFF, 0xF8, 0xF0, 0x00, 0xFF, 0xF8, 0xFE, 0xF8, 0xFF, 0xFF, 0xF0, 0xE0, 0xFF, 0x80, 0x00, 0xFF, 0xFF, 0x00};
+    if (mode == Mode::kAnswerGrowatt4800 && baud == 4800 && !inverted && format == Format::k8N1 && sent == drivers::modbus_read(5, 0x0010, 16)) pending = growatt_answer(5);
     return true;
   }
   std::size_t read(std::uint8_t* out, std::size_t capacity, unsigned wait_ms) {
@@ -206,13 +209,13 @@ static void test_growatt_bms_questions() {
   Bytes bad_crc = exact[1].soc;
   bad_crc.back() ^= 0x01;
   CHECK(!read_only(bad_crc));
-  // only at 9600 and 19200, in normal polarity
+  // only at 2400, 4800, 9600 and 19200, in normal polarity
   const Query& block = kQueries[37];
   CHECK(growatt_family(block.family));
-  CHECK(asked_at(block, 9600, false) && asked_at(block, 19200, false));
-  CHECK(!asked_at(block, 2400, false) && !asked_at(block, 4800, false) && !asked_at(block, 38400, false) && !asked_at(block, 115200, false) && !asked_at(block, 9600, true) && !asked_at(block, 19200, true));
+  CHECK(asked_at(block, 9600, false) && asked_at(block, 19200, false) && asked_at(block, 2400, false) && asked_at(block, 4800, false));
+  CHECK(!asked_at(block, 1200, false) && !asked_at(block, 38400, false) && !asked_at(block, 115200, false) && !asked_at(block, 9600, true) && !asked_at(block, 19200, true));
   CHECK(asked_at(kQueries[0], 2400, true) && asked_at(kQueries[8], 115200, false));
-  // an emulated port at 19200 at most: 190 steps before, and now 5 listening, 37 questions at each of five speeds and the 34 Growatt ones at two
+  // an emulated port at 19200 at most: 5 listening, 37 questions at each of five speeds and the 34 Growatt ones at four (326 steps; 258 when they were asked at two speeds)
   {
     g_now = 0;
     Setup setup;
@@ -221,17 +224,29 @@ static void test_growatt_bms_questions() {
     Probe p(setup, fake_clock());
     FakeLine line;
     run(p, line);
-    CHECK(p.progress().total == 5 + 5 * 37 + 2 * 34 && p.progress().state == State::kDone);
+    CHECK(p.progress().total == 5 + 5 * 37 + 4 * 34 && p.progress().total == 326 && p.progress().state == State::kDone);
     int growatt_writes = 0;
     for (std::size_t i = 0; i < line.writes.size(); ++i) {
       const Bytes& w = line.writes[i];
       if (w.size() == 8 && w[1] == 0x03 && w[3] == 0x10 && w[5] == 0x10 && w[2] == 0x00 && w[4] == 0x00) {
         ++growatt_writes;
-        CHECK(line.write_bauds[i] == 9600 || line.write_bauds[i] == 19200);
+        CHECK(line.write_bauds[i] == 2400 || line.write_bauds[i] == 4800 || line.write_bauds[i] == 9600 || line.write_bauds[i] == 19200);
         CHECK(!line.write_inverted[i]);
       }
     }
-    CHECK(growatt_writes == 17 * 2);
+    CHECK(growatt_writes == 17 * 4);
+  }
+  // a Growatt BMS that answers at 4800 is found there
+  {
+    g_now = 0;
+    Setup setup;
+    setup.emulated = true;
+    setup.max_baud = 19200;
+    Probe p(setup, fake_clock());
+    FakeLine line;
+    line.mode = FakeLine::Mode::kAnswerGrowatt4800;
+    run(p, line);
+    CHECK(std::string(p.progress().verdict()) == "answered" && !p.progress().found.empty() && p.progress().found.front().baud == 4800);
   }
   // on a UART port: normal polarity only, at 9600 and 19200, whatever the port's own polarity
   {
@@ -358,6 +373,31 @@ static void test_echo_answer_and_noise_are_told_apart() {
     CHECK(p.progress().rx_bytes > 0 && !p.progress().noise.empty() && p.progress().noise.front().baud == 9600);
     CHECK(has(record, "00 F8 80"));
   }
+}
+
+// The "garbage" heuristic: bytes that are mostly runs of ones and zeros
+static void test_runs_of_ones_and_zeros_are_told() {
+  const Bytes owner{0xFC, 0xF0, 0xE0, 0xFF, 0xF8, 0xF0, 0x00, 0xFF, 0xF8, 0xFE, 0xF8, 0xFF, 0xFF, 0xF0, 0xE0, 0xFF, 0x80, 0x00, 0xFF, 0xFF, 0x00};
+  CHECK(bit_runs(owner));
+  CHECK(bit_runs(Bytes{0x00, 0x00, 0x00, 0x00}) && bit_runs(Bytes{0xFF, 0xFE, 0x80, 0xF8, 0xFC, 0x34}));
+  CHECK(!bit_runs(Bytes{}) && !bit_runs(Bytes{0xFF, 0xFF, 0xFF}));                                  // too few bytes to say
+  CHECK(!bit_runs(Bytes{0x01, 0x03, 0x20, 0x00, 0x10, 0x00, 0xFF}));                                  // a frame
+  CHECK(!bit_runs(Bytes{'(', 'P', 'I', '3', '0', '\r'}) && !bit_runs(Bytes{0xFF, 0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC}));
+  CHECK(bit_runs(Bytes{0xFF, 0xFF, 0xFF, 0x12, 0x00, 0x00, 0xF0, 0xFC, 0x80, 0x33}));                // 7 of 10 are runs
+  CHECK(!bit_runs(Bytes{0xFF, 0xFF, 0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC, 0x00, 0xF0}));               // 4 of 10 are not enough
+  // the verdict of the step and of the probe
+  const Verdict v = judge(drivers::modbus_read(1, 0x0010, 16), owner);
+  CHECK(v.result == Result::kUnknown && v.runs && !v.echo);
+  CHECK(!judge(bytes("QPI\r"), Bytes{0x12, 0x34, 0x56, 0x78}).runs);
+  g_now = 0;
+  Probe p(Setup{}, fake_clock());
+  FakeLine line;
+  line.mode = FakeLine::Mode::kRuns;
+  const std::string record = run(p, line);
+  CHECK(std::string(p.progress().verdict()) == "runs" && p.progress().runs > 0 && p.progress().runs == p.progress().unknown);
+  CHECK(has(record, "bytes with runs of ones and zeros: looks like a different speed (try 4800/2400) or line noise (bias/termination of the bus, A/B, one battery only)"));
+  CHECK(has(record, "FC F0 E0 FF F8 F0 00 FF F8 FE F8 FF FF F0 E0 FF"));
+  CHECK(!has(record, "NOT ONE BYTE"));
 }
 
 static void test_what_came_is_recognised() {
@@ -516,6 +556,7 @@ int main() {
   test_growatt_bms_questions();
   test_a_silent_port_is_swept_whole_and_in_time();
   test_echo_answer_and_noise_are_told_apart();
+  test_runs_of_ones_and_zeros_are_told();
   test_what_came_is_recognised();
   test_the_speeds_of_each_port();
   test_stop_and_time_limit();

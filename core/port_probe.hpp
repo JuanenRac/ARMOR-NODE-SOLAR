@@ -156,10 +156,10 @@ inline Bytes build(const Query& q) {
   return out;
 }
 
-// The Growatt BMS questions (Modbus 03, 9600 8N1, slave 0 to 16 as the DIP switches of the battery set it) are asked at the two speeds an inverter's RS485 does and in normal polarity
-// only, so that they add a few dozen steps and not hundreds.
+// The Growatt BMS questions (Modbus 03, 9600 8N1, slave 0 to 16 as the DIP switches of the battery set it) are asked at the four speeds an RS485 line of this kind does (2400, 4800,
+// 9600 and 19200: a line that brings only garbage at 9600 may be at another speed) and in normal polarity only, so that they add a few dozen steps and not hundreds.
 inline bool growatt_family(Family f) { return f == Family::kGrowattBlock || f == Family::kGrowattSoc; }
-inline bool asked_at(const Query& q, int baud, bool inverted) { return !growatt_family(q.family) || (!inverted && (baud == 9600 || baud == 19200)); }
+inline bool asked_at(const Query& q, int baud, bool inverted) { return !growatt_family(q.family) || (!inverted && (baud == 2400 || baud == 4800 || baud == 9600 || baud == 19200)); }
 
 // The second lock, which knows nothing of the table: true only for a frame that is one of the reading requests described here. Anything else is never written to the line.
 inline bool read_only(const Bytes& f) {
@@ -261,11 +261,26 @@ inline const char* recognise(const std::uint8_t* d, std::size_t n) {
   return "";
 }
 
+// Bytes that are runs of ones and zeros, such as FC F0 E0 FF F8 00 80: no frame has them. They are what a line brings at the wrong speed (a byte read at half its speed or twice it comes out
+// as a run of equal bits) or when nothing biases or ends the bus (noise on a floating pair). True when most of the bytes (7 in 10, at least 4 bytes) are one of the run bytes. Pure.
+inline bool bit_runs(const std::uint8_t* d, std::size_t n) {
+  if (n < 4) return false;
+  std::size_t runs = 0;
+  for (std::size_t i = 0; i < n; ++i)
+    if (d[i] == 0x00 || d[i] == 0xFF || d[i] == 0xE0 || d[i] == 0xF0 || d[i] == 0xF8 || d[i] == 0xFC || d[i] == 0xFE || d[i] == 0x80) ++runs;
+  return runs * 10 >= n * 7;
+}
+inline bool bit_runs(const Bytes& b) { return bit_runs(b.data(), b.size()); }
+
+// What the probe says about bytes that are runs of ones and zeros, in place of a bare "unreadable".
+constexpr const char* kRunsHint = "bytes with runs of ones and zeros: looks like a different speed (try 4800/2400) or line noise (bias/termination of the bus, A/B, one battery only)";
+
 enum class Result : std::uint8_t { kNothing, kEcho, kUnknown, kAnswer };
 
 struct Verdict {
   Result result = Result::kNothing;
   bool echo = false;             // our own bytes came back (a bridge between TX and RX, or a line that echoes)
+  bool runs = false;             // for kUnknown: the bytes are mostly runs of ones and zeros (bit_runs)
   const char* protocol = "";     // for kAnswer
 };
 
@@ -282,6 +297,7 @@ inline Verdict judge(const Bytes& sent, const Bytes& got) {
   if (skip >= got.size()) { v.result = Result::kEcho; return v; }
   v.protocol = recognise(got.data() + skip, got.size() - skip);
   v.result = v.protocol[0] != '\0' ? Result::kAnswer : Result::kUnknown;
+  v.runs = v.result == Result::kUnknown && bit_runs(got.data() + skip, got.size() - skip);
   return v;
 }
 
@@ -378,14 +394,15 @@ struct Progress {
   std::size_t sent = 0;                // questions sent
   std::uint32_t rx_bytes = 0, framing_errors = 0;
   std::size_t answers = 0, unknown = 0, echoes = 0;   // steps with each
+  std::size_t runs = 0;                // steps with unexplained bytes that are runs of ones and zeros (a part of `unknown`)
   std::vector<Found> found;            // the answers, the first of each protocol and settings
   std::vector<Found> noise;            // where bytes came that no protocol explains
   int baud = 0;                        // being tried now
   Format format = Format::k8N1;
   bool inverted = false;
   const char* query = "";
-  // "answered", "bytes" (something came that nothing explains), "echo" (only our own bytes) or "silent"
-  const char* verdict() const { return answers > 0 ? "answered" : unknown > 0 ? "bytes" : echoes > 0 ? "echo" : "silent"; }
+  // "answered", "runs" (what came is mostly runs of ones and zeros), "bytes" (something came that nothing explains), "echo" (only our own bytes) or "silent"
+  const char* verdict() const { return answers > 0 ? "answered" : unknown > 0 ? (runs * 2 > unknown ? "runs" : "bytes") : echoes > 0 ? "echo" : "silent"; }
 };
 
 class Probe {
@@ -481,6 +498,7 @@ class Probe {
         out += "    received " + std::to_string(count) + " bytes";
         if (v.result == Result::kEcho) out += " - ECHO of what was sent (a bridge between TX and RX, or a line that echoes)";
         else if (v.result == Result::kAnswer) out += std::string(v.echo ? " - after an echo," : " -") + " ANSWER (" + v.protocol + ")";
+        else if (v.runs) out += std::string(v.echo ? " - an echo and then " : " - ") + kRunsHint;
         else out += std::string(v.echo ? " - an echo and then bytes" : " - bytes") + " that no protocol explains";
         out += ":\n";
         hex_lines(got.data(), got.size(), out);
@@ -513,6 +531,7 @@ class Probe {
                                                                     "  (5) connect one battery only, first\n"
                                                                     "  (6) restart the battery after each change\n";
     else if (p.answers == 0 && p.unknown == 0) out += "  only an ECHO: the node hears itself (a bridge between TX and RX) and nothing else\n";
+    else if (p.answers == 0 && std::string_view(p.verdict()) == "runs") out += std::string("  ") + kRunsHint + "\n";
     return out;
   }
 
@@ -586,6 +605,7 @@ class Probe {
       if (progress_.found.size() < kMaxFound && std::none_of(progress_.found.begin(), progress_.found.end(), same)) progress_.found.push_back(f);
     } else if (v.result == Result::kUnknown) {
       ++progress_.unknown;
+      if (v.runs) ++progress_.runs;
       if (progress_.noise.size() < kMaxFound && std::none_of(progress_.noise.begin(), progress_.noise.end(), same)) progress_.noise.push_back(f);
     }
   }
