@@ -23,13 +23,6 @@ constexpr int kSteps = kRounds * 2 * kStepsPerPhase;
 constexpr std::uint64_t kActiveLimitMs = 2 * 60'000;   // time spent holding the line: the whole test takes kSteps ticks (a minute) and never more than this
 constexpr std::uint64_t kWallLimitMs = 150'000;        // and from start to end
 
-// Holds (or, with kNone, lets go) the line of a line that can do it (a `Line` with `bool hold(Hold)`); a line that cannot (a hardware UART, the line of a multiplexed group, every
-// stand-in of the other tests) answers false, so that nothing is ever driven there.
-template <class Line>
-auto hold_line(Line& line, Hold h, int) -> decltype(static_cast<bool>(line.hold(h))) { return line.hold(h); }
-template <class Line>
-bool hold_line(Line&, Hold, long) { return false; }
-
 // Only an emulated port with a TX pin: the only ones whose line the firmware can hold at a level.
 inline bool allowed(bool emulated, bool can_transmit) { return emulated && can_transmit; }
 

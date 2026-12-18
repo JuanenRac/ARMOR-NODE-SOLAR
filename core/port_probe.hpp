@@ -713,27 +713,34 @@ class Probe {
   // Stops between two steps: nothing else is sent.
   void stop() { if (!finished()) progress_.state = State::kStopped; }
 
+  // What a line has to do for the line test, and nothing else: hold a level (or, with kNone, let the line go) and listen. A line that cannot hold answers false.
+  using HoldFn = std::function<bool(linetest::Hold)>;
+  using ReadFn = std::function<std::size_t(std::uint8_t*, std::size_t, unsigned)>;
+
+  // One tick (a second) of the line test, with its own limits; the line is let go whenever the test ends, by any way (done, stopped, time limit). Returns the lines for the record.
+  std::string line_tick(const HoldFn& hold_fn, const ReadFn& read_fn, const std::atomic<bool>* cancel = nullptr) {
+    std::string out;
+    if (!finished()) {
+      const std::uint64_t begun = clock_.uptime_ms();
+      if (cancel != nullptr && cancel->load()) stop();
+      else if (active_ms_ >= linetest::kActiveLimitMs || begun - started_ms_ >= linetest::kWallLimitMs) progress_.state = State::kTimeLimit;
+      else if (at_ >= steps_.size()) progress_.state = State::kDone;
+      else out = line_step(hold_fn, read_fn, cancel, begun);
+    }
+    if (finished()) hold_fn(linetest::Hold::kNone);
+    return out;
+  }
+  bool line_test() const { return setup_.line_test; }
+
   // One step on the line: sets it, sends one question (or none), waits for what comes. Returns the lines for the record. `cancel` cuts the wait short.
   template <class Line>
   std::string step(Line& line, const std::atomic<bool>* cancel = nullptr) {
-    std::string out = step_inner(line, cancel);
-    // the line test lets the line go whenever it ends, by any way (done, stopped, time limit): it is the only thing that has to be undone
-    if (setup_.line_test && finished()) linetest::hold_line(line, linetest::Hold::kNone, 0);
-    return out;
-  }
-
-  // (the step itself; `step` above only adds the release of a held line)
-  template <class Line>
-  std::string step_inner(Line& line, const std::atomic<bool>* cancel) {
     std::string out;
     if (finished()) return out;
     const std::uint64_t begun = clock_.uptime_ms();
     if (cancel != nullptr && cancel->load()) { stop(); return out; }
-    const std::uint64_t active_limit = setup_.line_test ? linetest::kActiveLimitMs : setup_.extended ? kExtendedActiveLimitMs : kActiveLimitMs;
-    const std::uint64_t wall_limit = setup_.line_test ? linetest::kWallLimitMs : setup_.extended ? kExtendedWallLimitMs : kWallLimitMs;
-    if (active_ms_ >= active_limit || begun - started_ms_ >= wall_limit) { progress_.state = State::kTimeLimit; return out; }
+    if (active_ms_ >= (setup_.extended ? kExtendedActiveLimitMs : kActiveLimitMs) || begun - started_ms_ >= (setup_.extended ? kExtendedWallLimitMs : kWallLimitMs)) { progress_.state = State::kTimeLimit; return out; }
     if (at_ >= steps_.size()) { progress_.state = State::kDone; return out; }
-    if (setup_.line_test) return line_step(line, cancel, begun);
     const Step s = steps_[at_++];
     progress_.step = at_;
     progress_.baud = s.baud; progress_.format = s.format; progress_.inverted = s.inverted;
@@ -829,9 +836,8 @@ class Probe {
     int query;   // index in kQueries, -1: only listen
   };
 
-  // One tick of the line test: holds the line at the step's level for linetest::kTickMs and listens meanwhile. No byte is ever written.
-  template <class Line>
-  std::string line_step(Line& line, const std::atomic<bool>* cancel, std::uint64_t begun) {
+  // One tick of the line test: holds the line at the step's level for linetest::kTickMs and listens meanwhile. No byte is ever written: the only things done to the line are `hold` and `read`.
+  std::string line_step(const HoldFn& hold_fn, const ReadFn& read_fn, const std::atomic<bool>* cancel, std::uint64_t begun) {
     std::string out;
     const int index = static_cast<int>(at_);
     const linetest::Hold hold = linetest::hold_of_step(index);   // the level of this step: a line test has no other thing in a step
@@ -840,7 +846,7 @@ class Probe {
     progress_.baud = setup_.baud;
     progress_.query = hold == linetest::Hold::kMark ? "line test: mark" : "line test: break";
     if (index % linetest::kStepsPerPhase == 0) out += "#" + std::to_string(at_) + " " + clock_.stamp() + "  " + linetest::phase_line(index / (2 * linetest::kStepsPerPhase) + 1, hold, setup_.own_rs485);
-    if (!linetest::hold_line(line, hold, 0)) {
+    if (!hold_fn(hold)) {
       out += "    the port could not hold the line: stopped, nothing was driven\n";
       progress_.state = State::kStopped;
       return out;
@@ -849,7 +855,7 @@ class Probe {
     std::size_t heard = 0;
     for (std::uint64_t now = clock_.uptime_ms(); now < begun + linetest::kTickMs; now = clock_.uptime_ms()) {
       if (cancel != nullptr && cancel->load()) break;
-      heard += line.read(buffer, sizeof buffer, 20);
+      heard += read_fn(buffer, sizeof buffer, 20);
     }
     progress_.rx_bytes += static_cast<std::uint32_t>(heard);
     if (index % linetest::kStepsPerPhase == linetest::kStepsPerPhase - 1) out += "    end of the phase: read the multimeter now" + std::string(heard > 0 ? " (bytes heard in the last second: " + std::to_string(heard) + ")" : "") + "\n";

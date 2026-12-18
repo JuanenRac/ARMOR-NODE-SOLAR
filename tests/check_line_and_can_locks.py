@@ -46,12 +46,13 @@ def main() -> int:
         problems.append("line_step was not found in core/port_probe.hpp")
     elif re.search(r"\.write\s*\(", step) or "build(" in step or "read_only" in step:
         problems.append("line_step writes or builds a frame: the line test must send nothing")
-    if "hold_line(line, hold, 0)" not in step:
-        problems.append("line_step does not hold the line through linetest::hold_line")
+    if "hold_fn(hold)" not in step:
+        problems.append("line_step does not hold the line through its hold hook")
+    tick = function_body(probe, "std::string line_tick(")
+    if "if (finished()) hold_fn(linetest::Hold::kNone);" not in tick or "write" in tick:
+        problems.append("the line test does not let the line go whenever it ends, or line_tick writes")
     if "linetest::allowed(setup_.emulated, setup_.can_transmit)" not in probe:
         problems.append("the plan of the line test does not check that the port is emulated and has a TX pin")
-    if "if (setup_.line_test && finished()) linetest::hold_line(line, linetest::Hold::kNone, 0);" not in probe:
-        problems.append("the probe does not let the line go whenever a line test ends")
     if "return emulated && can_transmit;" not in line_test:
         problems.append("linetest::allowed is not 'an emulated port with a TX pin'")
     # --- only the emulated port can hold a level

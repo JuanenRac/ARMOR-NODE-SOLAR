@@ -280,6 +280,7 @@ struct MuxProbeLine {
   std::size_t read(std::uint8_t* out, std::size_t capacity, unsigned wait_ms) { return line.read(out, capacity, wait_ms); }
   bool write(const std::uint8_t* data, std::size_t length) { return line.write(data, length); }
   std::uint32_t framing_errors() { return line.framing_errors(); }
+  bool hold(solar::linetest::Hold) { return false; }   // the line of a multiplexed group cannot hold a level: the line test is refused there
 };
 
 // The port's task takes the probe that was asked: from here on the port says "probing".
@@ -321,7 +322,10 @@ std::unique_ptr<probe::Probe> probe_begin(Slot& slot, bool emulated, bool has_tx
 template <class Line>
 bool probe_step(Slot& slot, probe::Probe& prober, Line line) {
   if (g_probe_cancel.load()) prober.stop();
-  const std::string entry = prober.step(line, &g_probe_cancel);
+  // the line test only holds a level and listens (Probe::line_tick); every other probe asks its questions (Probe::step)
+  const std::string entry = prober.line_test()
+      ? prober.line_tick([&line](solar::linetest::Hold level) { return line.hold(level); }, [&line](std::uint8_t* out, std::size_t capacity, unsigned wait_ms) { return line.read(out, capacity, wait_ms); }, &g_probe_cancel)
+      : prober.step(line, &g_probe_cancel);
   const bool over = prober.finished();
   const std::string summary = over ? prober.summary() : std::string();
   {
