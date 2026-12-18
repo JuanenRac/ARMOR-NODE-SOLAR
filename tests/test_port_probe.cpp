@@ -65,8 +65,10 @@ static Bytes pylontech_frame(unsigned address, unsigned cid2, const std::string&
 
 // A line that records every write and answers as told; time passes only in it.
 struct FakeLine {
-  enum class Mode { kSilent, kEcho, kAnswerPlainQpi, kEchoThenAnswer, kNoise, kStream, kAnswerGrowatt, kRuns, kAnswerGrowatt4800, kListenNoise, kLoneAfterQuestion, kAnswerPylontech };
+  enum class Mode { kSilent, kEcho, kAnswerPlainQpi, kEchoThenAnswer, kNoise, kStream, kAnswerGrowatt, kRuns, kAnswerGrowatt4800, kListenNoise, kLoneAfterQuestion, kAnswerPylontech, kAnswerExtended };
   Mode mode = Mode::kSilent;
+  Bytes extended_question, extended_answer;   // kAnswerExtended: the one question that is answered, at extended_baud, and what comes back
+  int extended_baud = 0;
   int baud = 0;
   bool inverted = false;
   Format format = Format::k8N1;
@@ -104,6 +106,7 @@ struct FakeLine {
     if (mode == Mode::kRuns && baud == 9600) pending = {0xFC, 0xF0, 0xE0, 0xFF, 0xF8, 0xF0, 0x00, 0xFF, 0xF8, 0xFE, 0xF8, 0xFF, 0xFF, 0xF0, 0xE0, 0xFF, 0x80, 0x00, 0xFF, 0xFF, 0x00};
     if (mode == Mode::kLoneAfterQuestion && baud == 9600) pending = {0xF0};
     if (mode == Mode::kAnswerPylontech && baud == 19200 && !inverted && format == Format::k8N1 && sent == pylontech_frame(2, 0x42, "02")) pending = pylontech_frame(2, 0x00, "");
+    if (mode == Mode::kAnswerExtended && baud == extended_baud && !inverted && format == Format::k8N1 && sent == extended_question) pending = extended_answer;
     if (mode == Mode::kAnswerGrowatt4800 && baud == 4800 && !inverted && format == Format::k8N1 && sent == drivers::modbus_read(5, 0x0010, 16)) pending = growatt_answer(5);
     return true;
   }
@@ -645,7 +648,353 @@ static void test_a_paused_member_leaves_the_others_reading() {
   CHECK(std::find(line.selected.begin(), line.selected.end(), 0u) != line.selected.end());
 }
 
+// ---- the extended level ---------------------------------------------------------------------------------------------------------------------------------------
+
+struct Vector {
+  const char* name;
+  const char* hex;
+};
+// What every question of kExtended is on the wire, worked out apart from the builders (a separate implementation of each frame: CRC-16/MODBUS, CRC-16/XMODEM with the delimiter rule of
+// Voltronic, the length and check sum of the ASCII frames of the Pylontech family, the sums of DALY and JBD, the 0x55 rule of VE.Direct HEX).
+static const Vector kExtendedVectors[] = {
+    {"Voltronic QMOD with CRC (PI30)", "514D4F4449C10D"},
+    {"Voltronic QPIRI with CRC (PI30)", "5150495249F8540D"},
+    {"Voltronic QPIWS with CRC (PI30)", "5150495753B4DA0D"},
+    {"Voltronic QID with CRC (PI30)", "514944D6EA0D"},
+    {"Voltronic QVFW with CRC (PI30)", "5156465762990D"},
+    {"Voltronic QMN with CRC (PI30)", "514D4EBB640D"},
+    {"Voltronic QFLAG with CRC (PI30)", "51464C414798740D"},
+    {"Voltronic QDI with CRC (PI30)", "514449711B0D"},
+    {"Voltronic QPGS0 with CRC (PI30)", "51504753303FDA0D"},
+    {"Voltronic QMOD without CRC (PI00/PI16)", "514D4F440D"},
+    {"Voltronic QPIRI without CRC (PI00/PI16)", "51504952490D"},
+    {"Voltronic ^P006MOD (PI18)", "5E503030364D4F44DDBE0D"},
+    {"Voltronic ^P007PIRI (PI18)", "5E5030303750495249EE380D"},
+    {"Voltronic ^P005ID (PI18)", "5E50303035494419CD0D"},
+    {"Voltronic ^P006VFW (PI18)", "5E50303036564657F6E60D"},
+    {"Voltronic ^P006FWS (PI18)", "5E50303036465753C5430D"},
+    {"Voltronic ^P004MOD (PI17)", "5E503030344D4F440D"},
+    {"Voltronic ^P003ID (PI17)", "5E5030303349440D"},
+    {"Voltronic ^P004VFW (PI17)", "5E503030345646570D"},
+    {"Modbus 04 slave 1 register 3000 (Growatt TL-X / MIN inverter status)", "01040BB80001B3CB"},
+    {"Modbus 04 slave 1 register 1000 (Growatt SPA / SPH system work mode)", "010403E80001B1BA"},
+    {"Modbus 03 slave 1 register 43 (Growatt device type code)", "0103002B0001F402"},
+    {"Modbus 04 slave 1 register 33000 (Solis model number)", "010480E80001983E"},
+    {"Modbus 04 slave 1 register 33095 (Solis inverter status)", "010481470001A9E3"},
+    {"Modbus 03 slave 1 register 59 (Deye / Sunsynk overall state)", "0103003B0001F5C7"},
+    {"Modbus 03 slave 1 register 184 (Deye / Sunsynk battery state of charge)", "010300B80001042F"},
+    {"Modbus 03 slave 1 register 0x0404 (Sofar system state)", "010304040001C4FB"},
+    {"Modbus 03 slave 1 register 0x0445 (Sofar serial number)", "01030445000194EF"},
+    {"Modbus 03 slave 247 registers 35000 x33 (GoodWe ET device information)", "F70388B800213AC1"},
+    {"Modbus 04 slave 1 register 0x3100 (EPEVER PV array voltage)", "0104310000013F36"},
+    {"Modbus 04 slave 1 register 0x3200 (EPEVER battery status)", "0104320000013F72"},
+    {"Modbus 03 slave 1 register 0x000C (Renogy controller model)", "0103000C00014409"},
+    {"Modbus 03 slave 1 register 0x000A (Renogy maximum voltage and current)", "0103000A0001A408"},
+    {"Modbus 03 slave 1 register 0x0210 (SRNE hybrid machine state)", "0103021000018477"},
+    {"Modbus 03 slave 1 registers 0..36 (PACE BMS Modbus)", "0103000000258411"},
+    {"Modbus 03 slave 0xD2 registers 0x00..0x3D (DALY BMS Modbus)", "D2030000003ED7B9"},
+    {"Modbus 03 slave 1 registers 0x1200 x32 (JK BMS Modbus)", "010312000020416A"},
+    {"Modbus 04 slave 0 registers 0x1000 x17 (Seplos V3 BMS)", "0004100000113517"},
+    {"DALY 0x91 minimum and maximum cell voltage", "A540910800000000000000007E"},
+    {"DALY 0x92 minimum and maximum temperature", "A540920800000000000000007F"},
+    {"DALY 0x93 charge and discharge MOSFET state", "A5409308000000000000000080"},
+    {"DALY 0x94 status information", "A5409408000000000000000081"},
+    {"DALY 0x95 cell voltages", "A5409508000000000000000082"},
+    {"JBD 0x04 cell voltages", "DDA50400FFFC77"},
+    {"JBD 0x05 hardware name", "DDA50500FFFB77"},
+    {"VE.Direct HEX ping (:154)", "3A3135340A"},
+    {"VE.Direct HEX application version (:352)", "3A3335320A"},
+    {"VE.Direct HEX product id (:451)", "3A3435310A"},
+    {"VE.Direct HEX get 0x0100 (product id register)", "3A3730303031303034440A"},
+    {"VE.Direct HEX get 0x0102 (application version register)", "3A3730323031303034420A"},
+    {"Pylontech RS485 protocol version (0x4F) address 0", "7E323030303436344630303030464439410D"},
+    {"Pylontech RS485 protocol version (0x4F) address 1", "7E323030313436344630303030464439390D"},
+    {"Pylontech RS485 protocol version (0x4F) address 2", "7E323030323436344630303030464439380D"},
+    {"Pylontech RS485 manufacturer information (0x51) address 0", "7E323030303436353130303030464441450D"},
+    {"Pylontech RS485 manufacturer information (0x51) address 1", "7E323030313436353130303030464441440D"},
+    {"Pylontech RS485 manufacturer information (0x51) address 2", "7E323030323436353130303030464441430D"},
+    {"Pylontech RS485 system parameters (0x47) address 0", "7E323030303436343730303030464441390D"},
+    {"Seplos V2 telemetry (0x42) address 0 info 00", "7E3230303034363432453030323030464433370D"},
+    {"Seplos V2 alarms (0x44) address 0 info 00", "7E3230303034363434453030323030464433350D"},
+    {"Pylontech RS485 alarms (0x44) address 1 info 01", "7E3230303134363434453030323031464433330D"},
+    {"Pylontech RS485 alarms (0x44) address 2 info 02", "7E3230303234363434453030323032464433310D"},
+    {"Pylontech RS485 charge and discharge management (0x92) address 1 info 01", "7E3230303134363932453030323031464433300D"},
+    {"Pylontech RS485 charge and discharge management (0x92) address 2 info 02", "7E3230303234363932453030323032464432450D"},
+    {"Pylontech RS485 serial number (0x93) address 1 info 01", "7E3230303134363933453030323031464432460D"},
+    {"Pylontech RS485 serial number (0x93) address 2 info 02", "7E3230303234363933453030323032464432440D"},
+    {"Pylontech V3.5 system analogue values (0x61) host address 0x12", "7E323031323436363130303030464441410D"},
+    {"Pylontech V3.5 system alarms (0x62) host address 0x12", "7E323031323436363230303030464441390D"},
+    {"Pylontech V3.5 system management (0x63) host address 0x12", "7E323031323436363330303030464441380D"},
+    {"PACE RS485 analogue values (0x42) address 1 info 01", "7E3235303134363432453030323031464433300D"},
+    {"PACE RS485 status and alarms (0x44) address 1 info 01", "7E3235303134363434453030323031464432450D"},
+    {"PACE RS485 protocol version (0x4F) address 1", "7E323530313436344630303030464439340D"},
+    {"PACE RS485 manufacturer information (0x51) address 1", "7E323530313436353130303030464441380D"},
+    {"PACE RS485 hardware version (0xC1) address 1", "7E323530313436433130303030464439410D"},
+    {"PACE RS485 serial number (0xC2) address 1", "7E323530313436433230303030464439390D"},
+};
+
+static constexpr std::size_t kExtendedTotal = 74;           // the questions of the extended level
+static constexpr std::size_t kExtendedSteps19200 = 93;      // its steps on a port that reaches 19200 baud at most (a question at two speeds is two steps)
+
+static std::string hex_of(const Bytes& b) {
+  std::string out;
+  for (const std::uint8_t v : b) {
+    out += hex_digit(v >> 4);
+    out += hex_digit(v & 15);
+  }
+  return out;
+}
+
+static Bytes family_frame(unsigned version, unsigned address, unsigned cid1, unsigned cid2, const std::string& info) { return bytes(pylontech::build_frame(version, address, cid1, cid2, info)); }
+
+static Bytes question_named(const char* name) {
+  for (const Extra& e : kExtended) if (std::string(e.query.name) == name) return build(e.query);
+  return Bytes();
+}
+
+static void test_extended_questions_are_the_documented_frames() {
+  constexpr std::size_t kVectors = sizeof kExtendedVectors / sizeof kExtendedVectors[0];
+  CHECK(kExtendedCount == kVectors && kExtendedCount == kExtendedTotal);
+  std::vector<std::string> names;
+  for (const Query& q : kQueries) names.push_back(q.name);
+  for (std::size_t i = 0; i < kExtendedCount && i < kVectors; ++i) {
+    const Query& q = kExtended[i].query;
+    const Bytes frame = build(q);
+    CHECK(std::string(q.name) == kExtendedVectors[i].name);
+    CHECK(hex_of(frame) == kExtendedVectors[i].hex);
+    CHECK(read_only(frame, true) && frame.size() <= 64 && !q.core);
+    CHECK(std::find(names.begin(), names.end(), q.name) == names.end());   // no name twice, none of the standard table's
+    names.push_back(q.name);
+    CHECK(&query_at(kQueries.size() + i) == &q);
+    CHECK(kExtended[i].baud >= 1200 && (kExtended[i].baud2 == 0 || kExtended[i].baud2 >= 1200));
+  }
+  // frames published by the makers or by the public projects, byte for byte (the Seplos ones are the examples of syssi/esphome-seplos-bms, the VE.Direct one is Victron's own example)
+  CHECK(family_frame(0x20, 0, 0x46, 0x42, "00") == bytes("~20004642E00200FD37\r"));
+  CHECK(family_frame(0x20, 0, 0x46, 0x47, "") == bytes("~200046470000FDA9\r"));
+  CHECK(family_frame(0x20, 0, 0x46, 0x4F, "") == bytes("~2000464F0000FD9A\r"));
+  CHECK(family_frame(0x20, 0, 0x46, 0x51, "") == bytes("~200046510000FDAE\r"));
+  CHECK(question_named("Seplos V2 telemetry (0x42) address 0 info 00") == bytes("~20004642E00200FD37\r"));
+  CHECK(question_named("Pylontech RS485 protocol version (0x4F) address 0") == bytes("~2000464F0000FD9A\r"));
+  CHECK(question_named("Pylontech RS485 manufacturer information (0x51) address 0") == bytes("~200046510000FDAE\r"));
+  CHECK(question_named("Pylontech RS485 system parameters (0x47) address 0") == bytes("~200046470000FDA9\r"));
+  CHECK(drivers::VedirectHexDriver::request(0x0FFF) == bytes(":7FF0F0040\n"));
+  CHECK(question_named("VE.Direct HEX ping (:154)") == bytes(":154\n") && question_named("VE.Direct HEX application version (:352)") == bytes(":352\n") && question_named("VE.Direct HEX product id (:451)") == bytes(":451\n"));
+  CHECK(question_named("VE.Direct HEX get 0x0100 (product id register)") == bytes(":70001004D\n") && question_named("VE.Direct HEX get 0x0102 (application version register)") == bytes(":70201004B\n"));
+  CHECK(question_named("Modbus 03 slave 1 registers 0..36 (PACE BMS Modbus)") == modbus({1, 3, 0, 0, 0, 37}));
+  CHECK(question_named("Modbus 04 slave 0 registers 0x1000 x17 (Seplos V3 BMS)") == modbus({0, 4, 0x10, 0, 0, 17}));
+  CHECK(question_named("Modbus 03 slave 247 registers 35000 x33 (GoodWe ET device information)") == modbus({0xF7, 3, 0x88, 0xB8, 0, 33}));
+  CHECK(question_named("DALY 0x91 minimum and maximum cell voltage") == drivers::DalyDriver::request(0x91));
+  CHECK(question_named("JBD 0x04 cell voltages") == (Bytes{0xDD, 0xA5, 0x04, 0x00, 0xFF, 0xFC, 0x77}));
+  CHECK(question_named("JBD 0x05 hardware name") == (Bytes{0xDD, 0xA5, 0x05, 0x00, 0xFF, 0xFB, 0x77}));
+  CHECK(question_named("Voltronic QMOD without CRC (PI00/PI16)") == bytes("QMOD\r"));
+  CHECK(question_named("Voltronic ^P004MOD (PI17)") == bytes("^P004MOD\r") && question_named("Voltronic ^P003ID (PI17)") == bytes("^P003ID\r"));
+  CHECK(question_named("not a question").empty());
+}
+
+static void test_the_extended_lock_takes_only_those_readings() {
+  const auto ext = [](const Bytes& f) { return read_only(f, true); };
+  // what only the extended lock lets through: the standard probe never sends any of it
+  for (const char* name : {"Pylontech RS485 protocol version (0x4F) address 0", "PACE RS485 analogue values (0x42) address 1 info 01", "VE.Direct HEX ping (:154)", "Voltronic QMOD with CRC (PI30)",
+                           "Modbus 04 slave 0 registers 0x1000 x17 (Seplos V3 BMS)", "Voltronic ^P006MOD (PI18)", "Voltronic ^P004MOD (PI17)", "Pylontech V3.5 system alarms (0x62) host address 0x12"}) {
+    const Bytes f = question_named(name);
+    CHECK(!f.empty() && ext(f) && !read_only(f));
+  }
+  // the Pylontech family: version 0x20 or 0x25, a battery, one of the readings with its INFO size
+  CHECK(ext(family_frame(0x20, 0, 0x46, 0x4F, "")) && ext(family_frame(0x25, 1, 0x46, 0xC1, "")) && ext(family_frame(0x25, 1, 0x46, 0xC2, "")) && ext(family_frame(0x20, 0x12, 0x46, 0x61, "")));
+  CHECK(ext(family_frame(0x20, 254, 0x46, 0x93, "FE")) && ext(family_frame(0x20, 3, 0x46, 0x92, "03")) && ext(family_frame(0x20, 0, 0x46, 0x47, "")));
+  for (const unsigned version : {0x20u, 0x25u}) {
+    for (const unsigned cid2 : {0x00u, 0x43u, 0x45u, 0x46u, 0x49u, 0x4Au, 0x4Eu, 0x80u, 0x90u, 0x91u, 0x94u, 0x95u, 0x96u, 0xA0u, 0xA1u, 0xA2u, 0xB0u, 0xC0u, 0xC3u, 0xE0u, 0xFFu}) {
+      for (const char* info : {"", "02", "0200", "0102030405"}) CHECK(!ext(family_frame(version, 2, 0x46, cid2, info)));   // anything that is not one of the readings (the settings and the controls)
+    }
+  }
+  CHECK(!ext(family_frame(0x20, 2, 0x46, 0x42, "")) && !ext(family_frame(0x20, 2, 0x46, 0x42, "0200")) && !ext(family_frame(0x20, 2, 0x46, 0x4F, "00")) && !ext(family_frame(0x20, 2, 0x46, 0x51, "02")));
+  CHECK(!ext(family_frame(0x20, 2, 0x46, 0x47, "02")) && !ext(family_frame(0x20, 2, 0x46, 0x92, "")) && !ext(family_frame(0x20, 2, 0x46, 0x93, "0200")) && !ext(family_frame(0x20, 2, 0x46, 0x44, "")));
+  CHECK(!ext(family_frame(0x21, 2, 0x46, 0x4F, "")) && !ext(family_frame(0x22, 2, 0x46, 0x4F, "")) && !ext(family_frame(0x26, 2, 0x46, 0x4F, "")) && !ext(family_frame(0x20, 2, 0x4A, 0x4F, "")));
+  CHECK(!ext(family_frame(0x20, 255, 0x46, 0x4F, "")) && !ext(family_frame(0x20, 2, 0x46, 0xC1, "")) && !ext(family_frame(0x20, 2, 0x46, 0xC2, "")));   // PACE's own commands, only at its version
+  CHECK(!ext(family_frame(0x20, 2, 0x46, 0x61, "")) && !ext(family_frame(0x25, 0x12, 0x46, 0x61, "")) && !ext(family_frame(0x20, 0x12, 0x46, 0x64, "")) && !ext(family_frame(0x20, 0x12, 0x46, 0x61, "00")));
+  {
+    Bytes damaged = family_frame(0x20, 0, 0x46, 0x4F, "");
+    damaged[damaged.size() - 3] = damaged[damaged.size() - 3] == '0' ? '1' : '0';
+    CHECK(!ext(damaged));
+    Bytes no_cr = family_frame(0x20, 0, 0x46, 0x4F, "");
+    no_cr.pop_back();
+    CHECK(!ext(no_cr));
+    Bytes too_long = family_frame(0x20, 0, 0x46, 0x42, "00");
+    too_long.insert(too_long.end() - 1, 4, '0');
+    CHECK(!ext(too_long));
+  }
+  // Modbus: only the blocks of the drivers and GoodWe's, exactly, and function 03 or 04 as each says
+  CHECK(ext(modbus({0, 4, 0x10, 0, 0, 17})) && ext(modbus({1, 3, 0, 0, 0, 37})) && ext(modbus({0xD2, 3, 0, 0, 0, 62})) && ext(modbus({1, 3, 0x12, 0, 0, 32})) && ext(modbus({0xF7, 3, 0x88, 0xB8, 0, 33})));
+  for (const int function : {0x01, 0x02, 0x05, 0x06, 0x0F, 0x10, 0x16, 0x17, 0x2B}) CHECK(!ext(modbus({0xF7, function, 0x88, 0xB8, 0, 33})) && !ext(modbus({0, function, 0x10, 0, 0, 17})) && !ext(modbus({0xD2, function, 0, 0, 0, 62})));
+  CHECK(!ext(modbus({0, 3, 0x10, 0, 0, 17})) && !ext(modbus({0, 4, 0x10, 0, 0, 18})) && !ext(modbus({0, 4, 0x10, 1, 0, 17})) && !ext(modbus({0xD3, 3, 0, 0, 0, 62})) && !ext(modbus({0xD2, 4, 0, 0, 0, 62})));
+  CHECK(!ext(modbus({0xF7, 3, 0x88, 0xB8, 0, 1})) && !ext(modbus({0xF7, 3, 0x88, 0xB9, 0, 33})) && !ext(modbus({0xF8, 3, 0x88, 0xB8, 0, 33})) && !ext(modbus({1, 3, 0x12, 0, 0, 33})));
+  {
+    Bytes bad_crc = modbus({0xF7, 3, 0x88, 0xB8, 0, 33});
+    bad_crc.back() ^= 0x01;
+    CHECK(!ext(bad_crc));
+  }
+  // VE.Direct HEX: ping, application version, product id and get of two registers; never boot (0), restart (6), set (8), a wrong checksum or another register
+  CHECK(ext(bytes(":154\n")) && ext(bytes(":352\n")) && ext(bytes(":451\n")) && ext(bytes(":70001004D\n")) && ext(bytes(":70201004B\n")));
+  for (const char* text : {":0A5\n", ":6AF\n", ":8EDED0000\n", ":155\n", ":154", ":154\r\n", ":153\n", ":7FF0F0040\n", ":70001004E\n", ":A0000\n", ":451", ":8000100\n"}) CHECK(!ext(bytes(text)));
+  CHECK(!read_only(bytes(":154\n")) && !read_only(bytes(":352\n")) && !read_only(bytes(":451\n")) && !read_only(bytes(":70001004D\n")));
+  // Voltronic: Q questions with the CRC and two of them without it; the ^P words of PI18 with the CRC and of PI17 without it; never a setting
+  for (const char* name : {"QMOD", "QPIRI", "QPIWS", "QID", "QVFW", "QMN", "QFLAG", "QDI", "QPGS0"}) CHECK(ext(with_crc_cr(name)) && !read_only(with_crc_cr(name)));
+  CHECK(ext(bytes("QMOD\r")) && ext(bytes("QPIRI\r")) && !ext(bytes("QID\r")) && !ext(bytes("QFLAG\r")) && !ext(bytes("QPGS0\r")));
+  for (const char* name : {"POP02", "PCP02", "PBT01", "PSDV56.4", "MCHGV56.4,54.0", "QMODX", "QPIRIX", "QMO", "Q", "QPGS", "QPGS1", "PE", "PF", "^S006POP", "^P006POP", "^P006MOP"}) CHECK(!ext(with_crc_cr(name)));
+  {
+    Bytes bad = with_crc_cr("QMOD");
+    bad[bad.size() - 2] ^= 0x01;
+    CHECK(!ext(bad));
+  }
+  for (const char* name : {"^P006MOD", "^P007PIRI", "^P005ID", "^P006VFW", "^P006FWS"}) CHECK(ext(with_crc_cr(name)) && !read_only(with_crc_cr(name)));
+  CHECK(!ext(bytes("^P006MOD\r")) && !ext(with_crc_cr("^P005MOD")) && !ext(with_crc_cr("^P006MOE")) && !ext(with_crc_cr("^P009PIRIX")) && !ext(with_crc_cr("^S006MOD")) && !ext(with_crc_cr("^P006POP")));
+  CHECK(ext(bytes("^P004MOD\r")) && ext(bytes("^P003ID\r")) && ext(bytes("^P004VFW\r")) && !read_only(bytes("^P004MOD\r")));
+  CHECK(!ext(bytes("^P004MOD")) && !ext(bytes("^P004MODX\r")) && !ext(bytes("^S004MOD\r")) && !ext(bytes("^P003MOD\r")) && !ext(bytes("^P004POP\r")) && !ext(bytes("^P004MOD\n")));
+  CHECK(!ext(Bytes{}) && !ext(bytes("\r")) && !ext(Bytes{':'}) && !ext(Bytes{0x00, 0x00, 0x00, 0x00, 0x00}));
+}
+
+static void test_the_extended_probe_asks_more_and_the_standard_one_does_not() {
+  size_t expected = 0;   // the steps of the extended level on a port that reaches 19200 baud at most
+  for (const Extra& e : kExtended)
+    for (const int baud : {e.baud, e.baud2}) if (baud >= 1200 && baud <= 19200) ++expected;
+  CHECK(expected == kExtendedSteps19200);
+  CHECK(Probe::kExtendedActiveLimitMs > Probe::kActiveLimitMs && Probe::kExtendedWallLimitMs > Probe::kWallLimitMs);
+  std::vector<Bytes> standard, only_extended;
+  for (const Query& q : kQueries) standard.push_back(build(q));
+  for (const Extra& e : kExtended) {
+    const Bytes f = build(e.query);
+    if (std::find(standard.begin(), standard.end(), f) == standard.end()) only_extended.push_back(f);
+  }
+  CHECK(only_extended.size() + 3 >= kExtendedCount);   // nearly every question is new
+  {   // the standard probe: the same 336 steps as before and not one of the extended questions
+    g_now = 0;
+    Setup setup;
+    setup.emulated = true;
+    setup.max_baud = 19200;
+    Probe p(setup, fake_clock());
+    FakeLine line;
+    const std::string record = run(p, line);
+    CHECK(p.progress().total == 336 && !has(record, "extended level"));
+    for (const Bytes& w : line.writes) CHECK(std::find(only_extended.begin(), only_extended.end(), w) == only_extended.end());
+  }
+  {   // the extended probe on a port emulated at 19200 baud at most: the 336 steps and then the extended ones, in time
+    g_now = 0;
+    Setup setup;
+    setup.emulated = true;
+    setup.max_baud = 19200;
+    setup.extended = true;
+    Probe p(setup, fake_clock());
+    FakeLine line;
+    const std::string record = run(p, line);
+    CHECK(p.progress().total == 336 + expected && p.progress().state == State::kDone && g_now < Probe::kExtendedActiveLimitMs);
+    CHECK(has(record, "extended level: " + std::to_string(expected) + " of those steps, after the standard ones") && has(record, "evidence: simulator"));
+    CHECK(has(record, "only reading questions are sent; " + std::to_string(336 + expected) + " steps"));
+    CHECK(!line.any_inverted && !line.any_other_format);
+    std::vector<Bytes> catalogue = standard;
+    for (const Extra& e : kExtended) catalogue.push_back(build(e.query));
+    for (const Bytes& w : line.writes) {
+      CHECK(read_only(w, true));
+      CHECK(std::find(catalogue.begin(), catalogue.end(), w) != catalogue.end());
+    }
+    // each question that is new went out once per speed it gives (up to 19200), and at no other
+    for (const Extra& e : kExtended) {
+      const Bytes f = build(e.query);
+      if (std::find(standard.begin(), standard.end(), f) != standard.end()) continue;
+      std::size_t wanted = 0, sent = 0;
+      for (const int baud : {e.baud, e.baud2}) if (baud >= 1200 && baud <= 19200) ++wanted;
+      for (std::size_t i = 0; i < line.writes.size(); ++i) {
+        if (line.writes[i] != f) continue;
+        ++sent;
+        CHECK(line.write_bauds[i] == e.baud || line.write_bauds[i] == e.baud2);
+      }
+      CHECK(sent == wanted);
+    }
+  }
+  {   // on a UART port, the extended level is asked in both polarities, and the whole probe still ends in time
+    g_now = 0;
+    Setup setup;
+    setup.extended = true;
+    Probe p(setup, fake_clock());
+    FakeLine line;
+    run(p, line);
+    CHECK(p.progress().state == State::kDone && g_now < Probe::kExtendedActiveLimitMs);
+    const Bytes ping = question_named("VE.Direct HEX ping (:154)");
+    int normal = 0, inverted = 0;
+    for (std::size_t i = 0; i < line.writes.size(); ++i) if (line.writes[i] == ping) (line.write_inverted[i] ? inverted : normal)++;
+    CHECK(normal == 1 && inverted == 1);
+  }
+  {   // an inverter port stays at 19200 unless the faster speeds were asked for: the EPEVER and JK questions (115200) wait for them
+    g_now = 0;
+    Setup setup;
+    setup.extended = true;
+    setup.inverter = true;
+    Probe slow(setup, fake_clock());
+    FakeLine first;
+    run(slow, first);
+    const Bytes epever = question_named("Modbus 04 slave 1 register 0x3100 (EPEVER PV array voltage)");
+    CHECK(std::find(first.writes.begin(), first.writes.end(), epever) == first.writes.end());
+    g_now = 0;
+    setup.fast = true;
+    Probe fast(setup, fake_clock());
+    FakeLine second;
+    run(fast, second);
+    CHECK(std::find(second.writes.begin(), second.writes.end(), epever) != second.writes.end());
+  }
+  {   // a line that never stops talking ends the extended probe at its own, longer limit
+    g_now = 0;
+    Setup setup;
+    setup.extended = true;
+    Probe p(setup, fake_clock());
+    FakeLine line;
+    line.mode = FakeLine::Mode::kStream;
+    Log log;
+    for (int guard = 0; !p.finished() && guard < 5000; ++guard) log.append(p.step(line));
+    CHECK(p.progress().state == State::kTimeLimit && g_now > Probe::kActiveLimitMs && g_now <= Probe::kExtendedActiveLimitMs + 2 * Probe::kStepLimitMs);
+  }
+}
+
+// An answer of an extended question is found at the speed it was asked at, and named for the protocol it speaks.
+static void test_extended_answers_are_found() {
+  const auto answered = [](const char* question, const Bytes& answer, int baud, const char* protocol) {
+    g_now = 0;
+    Setup setup;
+    setup.emulated = true;
+    setup.max_baud = 19200;
+    setup.extended = true;
+    Probe p(setup, fake_clock());
+    FakeLine line;
+    line.mode = FakeLine::Mode::kAnswerExtended;
+    line.extended_baud = baud;
+    line.extended_question = question_named(question);
+    line.extended_answer = answer;
+    CHECK(!line.extended_question.empty());
+    run(p, line);
+    CHECK(std::string(p.progress().verdict()) == "answered" && p.progress().found.size() == 1);
+    if (!p.progress().found.empty()) {
+      const Found& f = p.progress().found.front();
+      CHECK(std::string(f.query) == question && f.baud == baud && std::string(f.protocol) == protocol && f.format == Format::k8N1 && !f.inverted);
+    }
+  };
+  answered("VE.Direct HEX ping (:154)", bytes(":5044408\n"), 19200, "VE.Direct HEX");                                                        // a SmartShunt's reply to the ping, as users report it
+  answered("VE.Direct HEX application version (:352)", bytes(":104440C\n"), 19200, "VE.Direct HEX");
+  answered("Pylontech RS485 protocol version (0x4F) address 0", family_frame(0x20, 0, 0x46, 0x00, "20"), 9600, "Pylontech RS485");
+  answered("PACE RS485 hardware version (0xC1) address 1", family_frame(0x25, 1, 0x46, 0x00, "3130"), 9600, "Pylontech RS485");
+  answered("Modbus 04 slave 1 register 33000 (Solis model number)", modbus({1, 4, 2, 0x01, 0x2C}), 19200, "Modbus");
+  answered("Modbus 03 slave 247 registers 35000 x33 (GoodWe ET device information)", modbus({0xF7, 0x83, 2}), 9600, "Modbus");                // a refusal is an answer too: somebody is there
+  answered("Voltronic QMOD with CRC (PI30)", with_crc_cr("(B"), 9600, "Voltronic");
+  answered("Voltronic ^P006MOD (PI18)", with_crc_cr("^D004B"), 2400, "Voltronic PI17/PI18");   // ^D<length>: the payload "B" is 1 and the length counts 3 more
+  // what is not a frame is not an answer
+  const auto name = [](const Bytes& b) { return std::string(recognise(b.data(), b.size())); };
+  CHECK(name(bytes(":5044408\n")) == "VE.Direct HEX" && name(bytes(":104440C\n")) == "VE.Direct HEX" && name(bytes(":5044409\n")).empty() && name(bytes(":5044408")).empty() && name(bytes(":5\n")).empty());
+  CHECK(name(family_frame(0x25, 1, 0x46, 0x00, "")) == "Pylontech RS485" && name(modbus({0xF7, 0x83, 2})) == "Modbus");
+  CHECK(judge(bytes(":154\n"), bytes(":154\n:5044408\n")).result == Result::kAnswer && judge(bytes(":154\n"), bytes(":154\n")).result == Result::kEcho);
+}
+
 int main() {
+  test_extended_questions_are_the_documented_frames();
+  test_the_extended_lock_takes_only_those_readings();
+  test_the_extended_probe_asks_more_and_the_standard_one_does_not();
+  test_extended_answers_are_found();
   test_only_reading_questions();
   test_growatt_bms_questions();
   test_a_silent_port_is_swept_whole_and_in_time();

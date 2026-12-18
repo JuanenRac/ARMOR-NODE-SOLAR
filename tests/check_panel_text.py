@@ -253,6 +253,20 @@ def check_probe_noise(table, problems):
         problems.append("the panel never shows probeNoise")
 
 
+def check_probe_extended(table, problems):
+    """The extended level of the probe is offered with the makers it adds, in the eight languages, and the page sends the level to the node."""
+    texts = table.get("probeExtended", [])
+    if not texts:
+        problems.append("probeExtended is missing")
+    for language, text in enumerate(texts):
+        for word in ("Growatt", "Solis", "Deye", "Sofar", "GoodWe", "EPEVER", "Renogy", "Victron", "PACE", "Seplos", "Daly", "JBD"):
+            if word not in text:
+                problems.append(f"probeExtended: the text {language} does not name {word}")
+    source = (ROOT / "panel" / "app.js").read_text(encoding="utf-8")
+    if '"probeExtended"' not in source or 'level: p.extended ? "extended" : ""' not in source:
+        problems.append("the panel does not offer the extended probe or does not send its level")
+
+
 def main():
     text =(ROOT / "panel" / "text.js").read_text(encoding="utf-8")
     table = rows(text)
@@ -282,6 +296,7 @@ def main():
     check_backup_switch(table, problems)
     check_probe_silence(table, problems)
     check_probe_runs(table, problems)
+    check_probe_extended(table, problems)
     check_probe_noise(table, problems)
     if problems:
         print("PANEL_TEXT=FAIL")

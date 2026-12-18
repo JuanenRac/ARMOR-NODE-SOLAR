@@ -209,6 +209,7 @@ struct ProbeShared {
   std::mutex lock;
   int port = -1;
   bool fast = false;
+  bool extended = false;
   probe::Progress progress;
   std::unique_ptr<probe::Log> log;   // made by the port's task, so in the external memory
   std::uint64_t started_ms = 0, ended_ms = 0;
@@ -290,7 +291,7 @@ std::unique_ptr<probe::Probe> probe_begin(Slot& slot, bool emulated, bool has_tx
   setup.max_baud = emulated ? static_cast<int>(softuart::kMaxBaud) : 115200;
   setup.inverter = slot.config.kind == "voltronic" || slot.config.kind == "modbus" || slot.config.kind == "vedirect";
   setup.version = esp_app_get_description()->version;
-  { std::lock_guard<std::mutex> guard(g_probe.lock); setup.fast = g_probe.fast; }
+  { std::lock_guard<std::mutex> guard(g_probe.lock); setup.fast = g_probe.fast; setup.extended = g_probe.extended; }
   probe::Clock clock;
   clock.uptime_ms = uptime_ms;
   clock.stamp = probe_stamp;
@@ -942,7 +943,7 @@ std::string start_bms_settings(std::size_t index) {
   return "";
 }
 
-std::string start_probe(std::size_t index, bool fast) {
+std::string start_probe(std::size_t index, bool fast, bool extended) {
   if (index >= config::kSlotCount) return "no_port";
   const memory::ExternalScope in_psram;
   // the record of a probe is a few hundred kilobytes: only with external memory to spare
@@ -957,6 +958,7 @@ std::string start_probe(std::size_t index, bool fast) {
     std::lock_guard<std::mutex> shared(g_probe.lock);
     g_probe.port = static_cast<int>(index);
     g_probe.fast = fast;
+    g_probe.extended = extended;
     g_probe.progress = probe::Progress();
     g_probe.log.reset();
     g_probe.started_ms = uptime_ms();
@@ -980,6 +982,7 @@ ProbeStatus probe_status() {
   if (g_probe.port < 0) return out;
   out.port = g_probe.port + 1;
   out.fast = g_probe.fast;
+  out.extended = g_probe.extended;
   out.progress = g_probe.progress;
   out.elapsed_ms = (g_probe.ended_ms != 0 ? g_probe.ended_ms : uptime_ms()) - g_probe.started_ms;
   if (g_probe.log) { out.log_size = g_probe.log->size(); out.truncated = g_probe.log->truncated(); }

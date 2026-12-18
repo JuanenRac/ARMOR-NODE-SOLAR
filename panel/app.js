@@ -757,7 +757,7 @@ function boardCard() {
 
 // ---- the probe of a port: a diagnosis that only sends reading questions (core/port_probe.hpp) ----
 // The node runs it and keeps its record, so it goes on when this page is closed; the page asks how it goes and adds the new lines of the record.
-const probeState = () => (S.probe = S.probe || { status: null, log: "", asked: false, timer: null, all: false, error: "", port: -1 });
+const probeState = () => (S.probe = S.probe || { status: null, log: "", asked: false, timer: null, all: false, extended: false, error: "", port: -1 });
 
 async function refreshProbe() {
   const p = probeState();
@@ -781,7 +781,7 @@ async function refreshProbe() {
 async function startProbe(index) {
   const p = probeState();
   p.log = ""; p.error = ""; p.port = index + 1; p.status = null;
-  const r = await api("POST", "ports/probe?port=" + (index + 1), { action: "start", speeds: p.all ? "all" : "" });
+  const r = await api("POST", "ports/probe?port=" + (index + 1), { action: "start", speeds: p.all ? "all" : "", level: p.extended ? "extended" : "" });
   if (!r.ok) p.error = r.data.error || "error";
   await refreshProbe();
   render();
@@ -840,6 +840,7 @@ function probeView(index) {
   const faster = (S.cfg.profile === "mux" || index < 3) && ["voltronic", "modbus", "vedirect"].includes(cfg.kind);
   return el("div", { class: "probe" }, el("h3", {}, t("probeTitle")), el("p", { class: "hint" }, t("probeHint")),
     faster ? el("label", { class: "check" }, el("input", { type: "checkbox", checked: p.all, disabled: running, onchange: e => { p.all = e.target.checked; } }), " " + t("probeAllSpeeds")) : null,
+    el("label", { class: "check probe-extended" }, el("input", { type: "checkbox", checked: p.extended, disabled: running, onchange: e => { p.extended = e.target.checked; } }), " " + t("probeExtended")),
     el("div", { class: "actions" },
       el("button", { class: "b probe-start", disabled: !isAdmin() || running, onclick: () => startProbe(index) }, t("probeStart")),
       mine && running ? el("button", { class: "b danger probe-stop", onclick: stopProbe }, t("probeStop")) : null,
