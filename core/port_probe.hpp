@@ -26,6 +26,7 @@
 #include "driver_bms.hpp"
 #include "driver_modbus.hpp"
 #include "driver_vedirect.hpp"
+#include "pylontech.hpp"
 #include "voltronic.hpp"
 #include "voltronic_pi18.hpp"
 
@@ -42,7 +43,7 @@ constexpr int kInverterMaxBaud = 19200;   // inverters talk slowly: faster speed
 
 // ---- the questions ------------------------------------------------------------------------------------------------------------------------------------------
 
-enum class Family : std::uint8_t { kVoltronicCrc, kVoltronicPlain, kPi18, kPi17, kModbusHolding, kModbusInput, kDaly, kJbd, kJk, kAntOld, kAntNew, kVedirectHex, kPylontech, kGrowattBlock, kGrowattSoc };
+enum class Family : std::uint8_t { kVoltronicCrc, kVoltronicPlain, kPi18, kPi17, kModbusHolding, kModbusInput, kDaly, kJbd, kJk, kAntOld, kAntNew, kVedirectHex, kPylontech, kGrowattBlock, kGrowattSoc, kPylontechRs485 };
 
 struct Query {
   const char* name;
@@ -53,7 +54,7 @@ struct Query {
   bool core;              // also asked in the formats other than 8N1
 };
 
-constexpr std::array<Query, 71> kQueries{{
+constexpr std::array<Query, 76> kQueries{{
     {"Voltronic QPI with CRC (PI30)", Family::kVoltronicCrc, "QPI", 0, 0, true},
     {"Voltronic QPIGS with CRC (PI30)", Family::kVoltronicCrc, "QPIGS", 0, 0, false},
     {"Voltronic QPI without CRC (PI00/PI16)", Family::kVoltronicPlain, "QPI", 0, 0, true},
@@ -125,6 +126,12 @@ constexpr std::array<Query, 71> kQueries{{
     {"Growatt BMS read slave 15 SOC 0x0015 x1", Family::kGrowattSoc, "", 15, 0x0015, false},
     {"Growatt BMS read slave 16 registers 0x0010 x16", Family::kGrowattBlock, "", 16, 0x0010, false},
     {"Growatt BMS read slave 16 SOC 0x0015 x1", Family::kGrowattSoc, "", 16, 0x0015, false},
+    // the RS485 protocol of a Pylontech battery (and of a Dyness / Turbo Energy), the frames the node reads it with: "~" VER ADR CID1 CID2 LENGTH INFO CHKSUM CR; text is the INFO, slave the address, number the command
+    {"Pylontech RS485 analogue values (0x42) address 2 info FF", Family::kPylontechRs485, "FF", 2, 0x42, false},
+    {"Pylontech RS485 analogue values (0x42) address 2 info 02", Family::kPylontechRs485, "02", 2, 0x42, false},
+    {"Pylontech RS485 analogue values (0x42) address 1 info 01", Family::kPylontechRs485, "01", 1, 0x42, false},
+    {"Pylontech RS485 system parameters (0x47) address 2", Family::kPylontechRs485, "", 2, 0x47, false},
+    {"Pylontech RS485 system parameters (0x47) address 1", Family::kPylontechRs485, "", 1, 0x47, false},
 }};
 
 // The bytes of a question. Only the table above goes in.
@@ -152,14 +159,22 @@ inline Bytes build(const Query& q) {
     case Family::kPylontech: out = {'p', 'w', 'r', '\r'}; break;
     case Family::kGrowattBlock: out = drivers::modbus_read(q.slave, 0x0010, 16); break;
     case Family::kGrowattSoc: out = drivers::modbus_read(q.slave, 0x0015, 1); break;
+    case Family::kPylontechRs485: {
+      const std::string frame = pylontech::build_frame(0x20, q.slave, 0x46, q.number, q.text);   // the builder of the driver: version 0x20, battery 0x46
+      out.assign(frame.begin(), frame.end());
+      break;
+    }
   }
   return out;
 }
 
-// The Growatt BMS questions (Modbus 03, 9600 8N1, slave 0 to 16 as the DIP switches of the battery set it) are asked at the two speeds an inverter's RS485 does and in normal polarity
-// only, so that they add a few dozen steps and not hundreds.
+// The Growatt BMS questions (Modbus 03, 9600 8N1, slave 0 to 16 as the DIP switches of the battery set it) are asked at the four speeds an RS485 line of this kind does (2400, 4800,
+// 9600 and 19200: a line that brings only garbage at 9600 may be at another speed) and in normal polarity only, so that they add a few dozen steps and not hundreds.
 inline bool growatt_family(Family f) { return f == Family::kGrowattBlock || f == Family::kGrowattSoc; }
-inline bool asked_at(const Query& q, int baud, bool inverted) { return !growatt_family(q.family) || (!inverted && (baud == 9600 || baud == 19200)); }
+inline bool asked_at(const Query& q, int baud, bool inverted) {
+  if (q.family == Family::kPylontechRs485) return !inverted && (baud == 9600 || baud == 19200);   // the RS485 protocol of a Pylontech battery: its two usual speeds, normal polarity
+  return !growatt_family(q.family) || (!inverted && (baud == 2400 || baud == 4800 || baud == 9600 || baud == 19200));
+}
 
 // The second lock, which knows nothing of the table: true only for a frame that is one of the reading requests described here. Anything else is never written to the line.
 inline bool read_only(const Bytes& f) {
@@ -195,6 +210,13 @@ inline bool read_only(const Bytes& f) {
       const std::uint16_t crc = drivers::crc16_modbus(f.data(), 6);
       return f[6] == static_cast<std::uint8_t>(crc) && f[7] == static_cast<std::uint8_t>(crc >> 8);
     }
+  }
+  // Pylontech RS485: a whole, valid frame (checksums) of version 0x20 for a battery (0x46) that asks the analogue values (0x42, INFO of one byte) or the system parameters (0x47, no INFO)
+  if (f[0] == '~' && f[1] == '2' && f[n - 1] == '\r') {   // '~' then the version 20 in ASCII, ending in CR; the ANT-BMS request 7E A1 ... is another thing
+    pylontech::Frame frame;
+    if (n > 24 || !pylontech::parse_frame(std::string_view(reinterpret_cast<const char*>(f.data()), n), frame)) return false;
+    if (frame.version != 0x20 || frame.cid1 != 0x46 || frame.address < 1 || frame.address > 254) return false;
+    return (frame.cid2 == 0x42 && frame.info.size() == 2) || (frame.cid2 == 0x47 && frame.info.empty());
   }
   // Modbus RTU: functions 03 and 04 (read registers), slaves 1 to 10, one register
   if (n == 8 && f[0] >= 1 && f[0] <= 10 && (f[1] == 0x03 || f[1] == 0x04)) {
@@ -241,6 +263,12 @@ inline const char* recognise(const std::uint8_t* d, std::size_t n) {
         if (p[whole - 2] == static_cast<std::uint8_t>(crc) && p[whole - 1] == static_cast<std::uint8_t>(crc >> 8)) return "Modbus";
       }
     }
+    if (p[0] == '~' && left >= 18 && p[1] == '2') {   // (the ANT-BMS 7E A1 is not one) a frame of the RS485 protocol of a Pylontech battery: valid checksums and length
+      for (std::size_t end = 17; end < left && end < 4200; ++end) {
+        pylontech::Frame frame;
+        if (p[end] == '\r' && pylontech::parse_frame(std::string_view(reinterpret_cast<const char*>(p), end + 1), frame)) return "Pylontech RS485";
+      }
+    }
     if (left >= 13 && p[0] == 0xA5 && p[1] == 0x01 && p[3] == 0x08) {
       unsigned sum = 0;
       for (std::size_t k = 0; k < 12; ++k) sum += p[k];
@@ -261,11 +289,43 @@ inline const char* recognise(const std::uint8_t* d, std::size_t n) {
   return "";
 }
 
+// Bytes that are runs of ones and zeros, such as FC F0 E0 FF F8 00 80: no frame has them. They are what a line brings at the wrong speed (a byte read at half its speed or twice it comes out
+// as a run of equal bits) or when nothing biases or ends the bus (noise on a floating pair). True when most of the bytes (7 in 10, at least 4 bytes) are one of the run bytes. Pure.
+inline bool run_byte(std::uint8_t b) { return b == 0x00 || b == 0x80 || b == 0xC0 || b == 0xE0 || b == 0xF0 || b == 0xF8 || b == 0xFC || b == 0xFE || b == 0xFF; }
+inline bool bit_runs(const std::uint8_t* d, std::size_t n) {
+  if (n < 4) return false;
+  std::size_t runs = 0;
+  for (std::size_t i = 0; i < n; ++i) if (run_byte(d[i])) ++runs;
+  return runs * 10 >= n * 7;
+}
+// One or two bytes, all of them runs: what a line nobody drives lets through now and then.
+inline bool lone_runs(const std::uint8_t* d, std::size_t n) {
+  if (n == 0 || n > 2) return false;
+  for (std::size_t i = 0; i < n; ++i) if (!run_byte(d[i])) return false;
+  return true;
+}
+inline bool bit_runs(const Bytes& b) { return bit_runs(b.data(), b.size()); }
+
+// What the probe says about bytes that are runs of ones and zeros, in place of a bare "unreadable".
+constexpr const char* kRunsHint = "bytes with runs of ones and zeros: looks like a different speed (try 4800/2400) or line noise (bias/termination of the bus, A/B, one battery only)";
+
+constexpr const char* kNoiseHint = "line noise: bytes come while the node only listens (or only isolated bytes of ones and zeros) and nobody answers, so nobody is transmitting on this line";
+constexpr const char* kNoiseChecks =
+    "  Check, in this order:\n"
+    "  (1) a common ground (GND) between the node and the battery (pin 2 of the RJ45 in Pylontech and Dyness)\n"
+    "  (2) A/B and the pins\n"
+    "  (3) that the cable is on the battery's RS-485 port, not CAN or the link port\n"
+    "  (4) the address DIP switches\n"
+    "  (5) bias and termination of the bus\n"
+    "  (6) measure the voltage between A and B at rest with a multimeter: a line nobody drives and nothing biases floats near 0 V\n";
+
 enum class Result : std::uint8_t { kNothing, kEcho, kUnknown, kAnswer };
 
 struct Verdict {
   Result result = Result::kNothing;
   bool echo = false;             // our own bytes came back (a bridge between TX and RX, or a line that echoes)
+  bool runs = false;             // for kUnknown: the bytes are mostly runs of ones and zeros (bit_runs)
+  bool lone = false;             // for kUnknown: one or two bytes, all of them runs (lone_runs)
   const char* protocol = "";     // for kAnswer
 };
 
@@ -282,6 +342,8 @@ inline Verdict judge(const Bytes& sent, const Bytes& got) {
   if (skip >= got.size()) { v.result = Result::kEcho; return v; }
   v.protocol = recognise(got.data() + skip, got.size() - skip);
   v.result = v.protocol[0] != '\0' ? Result::kAnswer : Result::kUnknown;
+  v.runs = v.result == Result::kUnknown && bit_runs(got.data() + skip, got.size() - skip);
+  v.lone = v.result == Result::kUnknown && lone_runs(got.data() + skip, got.size() - skip);
   return v;
 }
 
@@ -378,14 +440,22 @@ struct Progress {
   std::size_t sent = 0;                // questions sent
   std::uint32_t rx_bytes = 0, framing_errors = 0;
   std::size_t answers = 0, unknown = 0, echoes = 0;   // steps with each
+  std::size_t runs = 0;                // steps with unexplained bytes that are runs of ones and zeros (a part of `unknown`)
+  std::size_t lone = 0;                // steps with one or two unexplained bytes, all runs (a part of `unknown`)
+  std::size_t listen_hits = 0;         // steps that only listen and still heard bytes: nobody was asked and something came
   std::vector<Found> found;            // the answers, the first of each protocol and settings
   std::vector<Found> noise;            // where bytes came that no protocol explains
   int baud = 0;                        // being tried now
   Format format = Format::k8N1;
   bool inverted = false;
   const char* query = "";
-  // "answered", "bytes" (something came that nothing explains), "echo" (only our own bytes) or "silent"
-  const char* verdict() const { return answers > 0 ? "answered" : unknown > 0 ? "bytes" : echoes > 0 ? "echo" : "silent"; }
+  // "answered", "noise" (bytes came while only listening, or only isolated run bytes: nobody transmits), "runs" (what came is mostly runs of ones and zeros), "bytes" (something came
+  // that nothing explains), "echo" (only our own bytes) or "silent"
+  const char* verdict() const {
+    if (answers > 0) return "answered";
+    if (unknown > 0) return (listen_hits > 0 || lone == unknown) ? "noise" : runs * 2 > unknown ? "runs" : "bytes";
+    return echoes > 0 ? "echo" : "silent";
+  }
 };
 
 class Probe {
@@ -481,6 +551,7 @@ class Probe {
         out += "    received " + std::to_string(count) + " bytes";
         if (v.result == Result::kEcho) out += " - ECHO of what was sent (a bridge between TX and RX, or a line that echoes)";
         else if (v.result == Result::kAnswer) out += std::string(v.echo ? " - after an echo," : " -") + " ANSWER (" + v.protocol + ")";
+        else if (v.runs) out += std::string(v.echo ? " - an echo and then " : " - ") + kRunsHint;
         else out += std::string(v.echo ? " - an echo and then bytes" : " - bytes") + " that no protocol explains";
         out += ":\n";
         hex_lines(got.data(), got.size(), out);
@@ -513,6 +584,8 @@ class Probe {
                                                                     "  (5) connect one battery only, first\n"
                                                                     "  (6) restart the battery after each change\n";
     else if (p.answers == 0 && p.unknown == 0) out += "  only an ECHO: the node hears itself (a bridge between TX and RX) and nothing else\n";
+    else if (p.answers == 0 && std::string_view(p.verdict()) == "noise") out += std::string("  ") + kNoiseHint + "\n" + kNoiseChecks;
+    else if (p.answers == 0 && std::string_view(p.verdict()) == "runs") out += std::string("  ") + kRunsHint + "\n";
     return out;
   }
 
@@ -586,6 +659,9 @@ class Probe {
       if (progress_.found.size() < kMaxFound && std::none_of(progress_.found.begin(), progress_.found.end(), same)) progress_.found.push_back(f);
     } else if (v.result == Result::kUnknown) {
       ++progress_.unknown;
+      if (v.runs) ++progress_.runs;
+      if (v.lone) ++progress_.lone;
+      if (query == nullptr) ++progress_.listen_hits;
       if (progress_.noise.size() < kMaxFound && std::none_of(progress_.noise.begin(), progress_.noise.end(), same)) progress_.noise.push_back(f);
     }
   }
