@@ -207,6 +207,9 @@ class Poller {
   // The further readings, all of them questions that only read, off until the firmware turns them on: `pwrsys` of a Pylontech stack, the energy counters, flags, defaults,
   // current lists and battery of a Voltronic inverter (one of those questions per cycle), and register 184 of an SMG II (which says whether its other registers mean what we read).
   void set_extended(bool wanted) { extended_wanted_ = wanted; if (driver_) { driver_->set_layout_guard(wanted); driver_->set_extended(wanted); } }
+  // Keeps what the equipment answers about its model as it came, for the copy the owner can export (the port's switch `keep_replies`, off unless the owner turns it on): the answer to
+  // `pwrsys` of a Pylontech stack, and the register map and the main block of an SMG II. Nothing more is asked than without it: only what is answered anyway is written down.
+  void set_keep_replies(bool wanted) { keep_replies_ = wanted; if (driver_) driver_->set_keep_replies(wanted); }
   // A battery on an RS485 bus: the port's addresses and profile (config::PortConfig addresses and rs485_profile). No list, or one that does not read, leaves each protocol its
   // usual address (the master at 2 of a Pylontech stack, the pack at 0 of a Seplos, at 1 of a PACE).
   void set_bus(const std::string& addresses, const std::string& profile) {
@@ -1050,6 +1053,7 @@ class Poller {
       if (pylontech::parse_soh(buffer_, modules_[module_at_]) > 0) ++stats_.replies_ok;
       end_extras(now_ms);
     } else if (step_ == Step::kSystem) {
+      if (keep_replies_ && !buffer_.empty()) book_.put("pwrsys", buffer_, kPwrsysKept);   // as it came, parsed or not: an answer nobody has described yet is what is worth keeping
       if (pylontech::parse_pwrsys(buffer_, system_)) { ++stats_.replies_ok; system_misses_ = 0; }
       else system_missed();
       finish(now_ms);
@@ -1306,6 +1310,8 @@ class Poller {
   std::size_t more_at_ = 0;
   pylontech::SystemSheet system_;                       // `pwrsys` of this cycle (valid = false: not read)
   int system_misses_ = 0;
+  bool keep_replies_ = false;                           // the port's switch `keep_replies`: what the equipment says of its model is kept as it came (read only)
+  static constexpr std::size_t kPwrsysKept = 1400;      // how much of the answer to `pwrsys` is kept (more than an ordinary answer, which stops at 700)
   std::uint64_t system_tried_ms_ = 0;
   int qid_tries_ = 0, qvfw_tries_ = 0, qpiri_tries_ = 0, qet_tries_ = 0;
   char mode_ = 0;

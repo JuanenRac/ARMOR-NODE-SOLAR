@@ -268,6 +268,9 @@ struct PortConfig {
   std::string model = "";
   // Pylontech console: an older console (US2000B, US2000 Plus) that starts at 1200 baud and has to be woken to 115200 first. Off: no unit of the owner has been seen to need it.
   bool wake_1200 = false;
+  // Keep, as it came and for the copy the owner can export, what the equipment answers about its model: the answer to `pwrsys` of a Pylontech stack, and the register map and the main
+  // block of an SMG II. Read only (nothing more is asked than without it). Off: the answers are read as before and not kept.
+  bool keep_replies = false;
 };
 
 // A battery that talks only CAN, read through the chip's CAN controller and an external transceiver (core/can_battery.hpp). OFF unless the owner turns it on. The pins are the suggested
@@ -581,7 +584,7 @@ inline bool rs485_port_untouched(const PortConfig& p) {
   return !p.enabled && p.kind == d.kind && p.name == d.name && p.baud == d.baud && p.rx == d.rx && p.tx == d.tx && p.de == d.de && p.poll_s == d.poll_s && p.modules == d.modules &&
          p.dialect == d.dialect && p.invert == d.invert && p.cells_per_cycle == d.cells_per_cycle && p.pv2 == d.pv2 && p.parallel == d.parallel && p.current_factor == d.current_factor &&
          p.power_factor == d.power_factor && p.grid_idle_w == d.grid_idle_w && p.absent_after_min == d.absent_after_min && p.chemistry == d.chemistry && p.nominal_v == d.nominal_v &&
-         p.cells == d.cells && p.limits == d.limits && p.addresses == d.addresses && p.rs485_profile == d.rs485_profile && p.maker == d.maker && p.model == d.model && p.wake_1200 == d.wake_1200;
+         p.cells == d.cells && p.limits == d.limits && p.addresses == d.addresses && p.rs485_profile == d.rs485_profile && p.maker == d.maker && p.model == d.model && p.wake_1200 == d.wake_1200 && p.keep_replies == d.keep_replies;
 }
 
 inline int effective_channel(const AccessPoint& ap, unsigned mac_sum) {
@@ -835,6 +838,7 @@ inline void read_settings(const json::Value& document, Settings& s, Problems& pr
       read_text(item, "maker", port.maker, 32, base + "maker", problems);
       read_text(item, "model", port.model, 24, base + "model", problems);
       read_bool(item, "wake_1200", port.wake_1200, base + "wake_1200", problems);
+      read_bool(item, "keep_replies", port.keep_replies, base + "keep_replies", problems);
     }
   }
   read_text(document, "profile", s.profile, 8, "profile", problems);
@@ -1328,7 +1332,7 @@ inline std::string to_json(const Settings& s, bool secrets, bool battery_secrets
     w.key("current_factor").number(port.current_factor).key("power_factor").number(port.power_factor).field("grid_idle_w", port.grid_idle_w);
     w.field("chemistry", port.chemistry).field("nominal_v", port.nominal_v).field("cells", port.cells).key("cell_limits");
     detail::write_limits(w, port.limits);
-    w.field("addresses", port.addresses).field("rs485_profile", port.rs485_profile).field("wake_1200", port.wake_1200).field("maker", port.maker).field("model", port.model).end_object();
+    w.field("addresses", port.addresses).field("rs485_profile", port.rs485_profile).field("wake_1200", port.wake_1200).field("keep_replies", port.keep_replies).field("maker", port.maker).field("model", port.model).end_object();
   }
   w.end_array();
   w.field("profile", s.profile);

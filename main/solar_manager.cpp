@@ -590,6 +590,7 @@ void port_task(void* argument) {
   poller.set_calibration(cfg.current_factor, cfg.power_factor);
   poller.set_identity(true);
   poller.set_extended(true);
+  poller.set_keep_replies(cfg.keep_replies);
   poller.set_absent_after(cfg.absent_after_min);
   poller.set_grid_idle_w(cfg.grid_idle_w);
   poller.set_bus(cfg.addresses, cfg.rs485_profile);
@@ -727,6 +728,7 @@ void group_task(void* argument) {
     member.poller->set_calibration(cfg.current_factor, cfg.power_factor);
     member.poller->set_identity(true);
     member.poller->set_extended(true);
+    member.poller->set_keep_replies(cfg.keep_replies);
     member.poller->set_absent_after(cfg.absent_after_min);
     member.poller->set_grid_idle_w(cfg.grid_idle_w);
     member.poller->set_bus(cfg.addresses, cfg.rs485_profile);
