@@ -971,6 +971,9 @@ function portCard(index) {
         cfg.kind === "voltronic" && (cfg.dialect === "auto" || cfg.dialect === "pi30") ? field("parallelLabel", base + "parallel", { type: "number", min: 0, max: 10, hint: t("parallelHint") }) : null),
       cfg.kind === "voltronic" && (cfg.dialect === "auto" || cfg.dialect === "pi30") ? [field("pv2Label", base + "pv2", { type: "checkbox" }), el("p", { class: "hint" }, t("pv2Hint"))] : null,
       cfg.kind === "pylontech" && !String(cfg.dialect).startsWith("rs485") && cfg.dialect !== "growatt-bms" && !isUsb ? [field("wake1200Label", base + "wake_1200", { type: "checkbox" }), el("p", { class: "hint" }, t("wake1200Hint"))] : null,
+      // what the equipment answers about its model is kept only where something answers: a Pylontech console (pwrsys) and an SMG II (its register map and main block)
+      (cfg.kind === "pylontech" && !String(cfg.dialect).startsWith("rs485") && cfg.dialect !== "growatt-bms") || (cfg.kind === "modbus" && (cfg.dialect === "auto" || cfg.dialect === "smg2"))
+        ? [field("keepRepliesLabel", base + "keep_replies", { type: "checkbox" }), el("p", { class: "hint" }, t("keepRepliesHint"))] : null,
       batteryPort(cfg) ? chemistryBlock(index) : null,
       batteryPort(cfg) ? [el("div", { class: "row" }, field("makerLabel", base + "maker", { max: 32 }), field("modelLabel", base + "model", { max: 24 })), el("p", { class: "hint" }, t("makerHint"))] : null,
       cfg.kind === "voltronic" || cfg.kind === "modbus" || (cfg.kind === "vedirect" && cfg.dialect !== "monitor" && cfg.dialect !== "monitor-hex") ? [el("div", { class: "row" },
