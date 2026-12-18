@@ -267,15 +267,23 @@ static void test_growatt_bms_questions() {
     FakeLine line;
     run(p, line);
     CHECK(p.progress().state == State::kDone && g_now < Probe::kActiveLimitMs);
-    int growatt_writes = 0;
+    // by kind of question: the Growatt BMS ones go out at 2400, 4800, 9600 and 19200 only, the RS485 ones of a Pylontech battery at 9600 and 19200 only, both in normal polarity
+    int growatt_writes = 0, pylontech_writes = 0;
     for (std::size_t i = 0; i < line.writes.size(); ++i) {
       const Bytes& w = line.writes[i];
+      const int baud = line.write_bauds[i];
+      if (!w.empty() && w[0] == '~') {
+        ++pylontech_writes;
+        CHECK(!line.write_inverted[i] && (baud == 9600 || baud == 19200));
+        continue;
+      }
       if (w.size() != 8 || w[1] != 0x03 || w[2] != 0x00 || w[4] != 0x00) continue;
       if (!((w[3] == 0x10 && w[5] == 0x10) || (w[3] == 0x15 && w[5] == 0x01))) continue;
       ++growatt_writes;
-      CHECK(!line.write_inverted[i] && (line.write_bauds[i] == 9600 || line.write_bauds[i] == 19200));
+      CHECK(!line.write_inverted[i] && (baud == 2400 || baud == 4800 || baud == 9600 || baud == 19200));
     }
-    CHECK(growatt_writes == 34 * 2);
+    CHECK(growatt_writes == 34 * 4);
+    CHECK(pylontech_writes == 5 * 2);
   }
   // an answer: a Modbus 03 reply of 32 bytes from slave 5 is found, and a reply from slave 0 (all switches off) is recognised too
   const Bytes answer = growatt_answer(5);
