@@ -1071,7 +1071,7 @@ function canCard() {
         field("canLed", "can.led", { type: "select", number: true, options: [[0, t("none")]].concat([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => [n, t("portN", n)])) })), el("p", { class: "hint" }, t("canLedHint")),
       field("canListenOnly", "can.listen_only", { type: "checkbox" }), el("p", { class: "hint" }, t("canListenHint")),
       field("canKeepalive", "can.keepalive", { type: "checkbox" }), el("p", { class: "hint" }, t("canKeepaliveHint")),
-      field("canTransmit", "can.transmit", { type: "checkbox" }), el("p", { class: "hint" }, t("canTransmitHint")),
+      field("canTransmit", "can.transmit", { type: "checkbox" }), note(t("canTransmitHint")),
       field("canTransmitMin", "can.transmit_min_ms", { type: "number", min: 1000, max: 60000 }), el("p", { class: "hint" }, t("canTransmitMinHint")), canAudit(), heard] : null);
 }
 
