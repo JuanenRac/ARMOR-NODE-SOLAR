@@ -28,3 +28,22 @@ Connect the board by USB, open the console at 115200 baud and note the result of
 | Wrong fixed address | a set-up node with its own Wi-Fi network off | give it a fixed address whose gateway does not exist and restart; wait 7 minutes, join `ARMOR-SETUP-xxxxxx` with the set-up code, correct the address and restart | the network appears only after the wait, the panel opens on `192.168.4.1`, users and settings are all still there, and after the restart no rescue network appears; unplugging the router for one minute opens nothing |
 | Session MAC | a wired board | open `/api/v1/session` | the MAC is the one printed with the set-up code on the console |
 | Sealed secrets | a node with the option | turn `security.seal_secrets` on and restart | the secrets keep working; without eFuses the key stays in the same flash, which the panel says plainly |
+
+## Sending on the CAN bus of a battery
+
+`can.transmit` is **off** and stays off until this test has passed on a spare battery. With it on, the only frame the node can send is the keepalive `0x305` (eight zero bytes, at most once a second): the closed list of `core/can_transmit.hpp`. Nothing here has been run on a board.
+
+You need: a node with a CAN transceiver wired as [NODE_HARDWARE.md](NODE_HARDWARE.md) says (with its S pin), a spare Pylontech-compatible battery with no load and no inverter on its CAN socket, a multimeter, and a second CAN interface or an analyser to watch the bus.
+
+| Step | What to do | What you must see | Stop if |
+|---|---|---|---|
+| 1 | Everything off. Check the wiring: CAN-H to CAN-H, CAN-L to CAN-L, common ground, and about 60 ohm between CAN-H and CAN-L (two 120 ohm ends) | The resistance and no voltage between the grounds | the resistance or the grounds are wrong |
+| 2 | In the node's panel, CAN page: enable the bus, set the pins and 500 kbit/s, leave **Listen only** on and **Allow the node to send** off | The analyser shows no frame from the node; its record of sent frames is empty | any frame leaves the node |
+| 3 | Watch for five minutes | Raw identifiers `0x351`, `0x355`, `0x356`, `0x359` and the decoded reading match the battery's own console | the readings disagree |
+| 4 | If nothing is received, turn **Listen only** off, still without **Allow the node to send** | Frames arrive; the node acknowledges and sends no data frame | a data frame from the node |
+| 5 | Turn **Send the keepalive** on, still without **Allow the node to send** | No `0x305` on the bus; the record says the switch is off | a `0x305` appears |
+| 6 | Turn **Allow the node to send** on (it needs Listen only off) | `0x305`, eight zero bytes, no more than once a second, and the record says sent; no other identifier from the node | another frame, a faster pace, errors or bus off |
+| 7 | Leave it for 24 hours, then read the battery's console (`log`, `stat`) | No new protection or error; limits and state as before | the battery stops talking, opens its outputs or logs an event |
+| 8 | Unplug the CAN cable and plug it back; restart the node | The node recovers from bus off and keeps the settings; with the switch off again nothing is sent | it keeps sending after being turned off |
+
+Keep the capture of the analyser and the battery's console output with the model and firmware of the battery. Only that battery model and that firmware count as tried. To go back at any moment, turn **Allow the node to send** off and save: nothing else leaves the node.
