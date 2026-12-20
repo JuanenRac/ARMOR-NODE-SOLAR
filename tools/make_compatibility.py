@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+# GPL-3.0-or-later - see LICENSE
 """Writes docs/COMPATIBILITY.md from docs/compatibility.json (the table of the inverters and batteries this node reads, and how far each has been verified).
 
 Usage:  python tools/make_compatibility.py            # write the page

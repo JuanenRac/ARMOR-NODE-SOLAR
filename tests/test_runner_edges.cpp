@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR - host tests of the edges of the runner that plays a plan on a battery's console (core/battery_runner.hpp): what is refused before anything is sent, every way a step
 // can end, what is kept of the answers, and the firmware transfer when the battery says it is not ready or reports an error. The battery is a handful of strings; nothing has been tried on a real one.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdint>
 #include <cstdio>
 #include <string>

@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the status LED of the board (a WS2812 on one GPIO), shown from core/status_led.hpp.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
 

@@ -8,7 +8,7 @@
 // (0.1 C). 32-bit values are high word first. Further: 42-45 and 46-49 voltage, current and VA of phases 2 and 3; 59-60 and 63-64 the energy of PV1 and PV2 today (0.1 kWh); 105 the
 // fault main code and 107 its sub-code (0: none). Only the first block is essential: a type that refuses another one is read without it. No Growatt inverter has been connected:
 // verified with the simulator only.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <array>
 

@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - host tests of the board mark of a firmware image: the mark, the scanner that finds it in an upload that arrives in pieces, and what an upload does about the verdict.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 // Nothing here touches hardware: an "image" is a block of bytes built by the test.
 #include <algorithm>
 #include <array>

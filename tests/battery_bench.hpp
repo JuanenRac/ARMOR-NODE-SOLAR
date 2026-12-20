@@ -2,7 +2,7 @@
 // successfully", "$$", the prompt), including the two modes (`pylon>` and, after `login`, `pylon_debug>`), "Invalid command or fail to excute.", "Unknown command" and the bootloader's
 // banner (it has no transfer receiver: no firmware is ever sent). NOTHING in the tests has been tried on a real battery: this is the bench the operations are checked against until the owner tries them on a spare one.
 // The service password used here is a dummy value made up for the tests.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstdint>
 #include <cstdio>

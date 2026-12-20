@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR - a change of the settings of a battery port ordered by the server (solar_port_settings_command): the chemistry of its cells, the nominal voltage of the pack and the cell
 // limits. It changes the node's OWN settings, what its panel edits; nothing is ever sent to a battery. Off unless security.remote_port_settings is on.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <string>
 #include <string_view>

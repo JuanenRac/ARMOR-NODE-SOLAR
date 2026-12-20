@@ -4,7 +4,7 @@
 #   2. a function a task can reach (the call graph is followed by name, so it may over-reach) keeps a whole config::Settings, or a buffer of more than 1 KB, on its stack;
 #   3. the HTTP client that fetches the release from GitHub has a header buffer below what GitHub's redirects need (about 5.2 KB), or sets a size that is not header_buffer().
 # A copy that is needed and safe is allowed with a comment `// task-stack-ok: <reason>` on its line or the line before.
-# Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 from __future__ import annotations
 
 import re

@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - a fixed address that is wrong: the rules by which the node opens its rescue Wi-Fi network so that the address can be corrected, and closes it again. No hardware.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // With a fixed address the node counts as having one whether or not it is any good, so the set-up access point of a node with no address never opens for a wrong one: the only way back was the
 // BOOT button, which erases everything. With system.gateway_rescue (on by default) and a fixed address, the node looks every few seconds whether anything on its network answers it: a ping to the

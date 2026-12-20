@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the key that seals the secrets the node keeps in flash (core/secret_seal.hpp), and the choice of what is sealed.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // Off by default. When the option is on (the node's own setting security.seal_secrets, or the server's request) the passwords, tokens, keys, PINs and password hashes the node stores are written sealed; everything
 // else stays readable. The key is a record in the partition "nvs_keys" of the same flash chip: no eFuse is burned and the flash is not encrypted, so it does not protect against someone who reads the whole chip.

@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR - a stress test of the emulated (software) UART: a stream of bytes on the line, the edge ring the interrupt fills, and a task that drains the ring in turns while
 // writes to the flash stop it for tens of milliseconds. It plays the pieces of main/uart_ports.cpp that are not the chip (the ring, the draining, the arithmetic of core/soft_uart.hpp)
 // against a clock made up for the test; the interrupt keeps running during a stall, as the one in the firmware does (it runs from the chip's own memory).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>

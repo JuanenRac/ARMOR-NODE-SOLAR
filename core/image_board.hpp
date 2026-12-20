@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - which board a firmware image was built for, read from the image itself. Pure: tested on a computer.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // Both boards (s3-wifi and s3-eth) run the same project, so the name inside an image is the same for both and the name alone cannot tell them apart. An image for the wrong board is
 // not a harmless mistake: a Wi-Fi image on the Ethernet board comes up with no cable driver, opens the rescue access point and, because that counts as reachable, is confirmed, so the

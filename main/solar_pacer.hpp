@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the way the readings of the ports go to the broker link: one at a time, the newest of each device (the rules are core/publish_pacer.hpp's).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <string>
 

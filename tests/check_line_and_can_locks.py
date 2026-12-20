@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+# GPL-3.0-or-later - see LICENSE
 """Check, in the text of the sources, the two locks of the listening diagnostics: the line test for a multimeter and the CAN input of a battery.
 
 Usage:  python tests/check_line_and_can_locks.py

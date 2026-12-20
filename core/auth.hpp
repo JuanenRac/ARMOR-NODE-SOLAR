@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - who may use the panel: users, roles, sessions and the throttle on wrong passwords.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // Passwords are stored only as a salted hash. The hash function itself (PBKDF2 with HMAC-SHA256 on the board, a stand-in in the tests)
 // is passed in, so all the rules around it - who exists, who is admin, when a login is refused, when a session ends - are tested on a

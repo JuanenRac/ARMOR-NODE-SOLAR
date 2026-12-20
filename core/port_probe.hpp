@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR - the probe of a serial port, a diagnosis for equipment that says nothing: every speed, format and polarity the port can do, with every READING question the node
 // knows, and a record of everything that was sent and everything that came back.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // It can only read, by construction: the questions are a fixed table in this file, built by the same builders the readings use (which only know reading commands); nothing from outside
 // becomes bytes on the wire (the panel gives a port number, start and stop, nothing else); and `read_only()` checks every frame again, independently, right before it is sent.

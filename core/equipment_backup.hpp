@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR - the copy of what the equipment said (its last readings and its answers about itself) that an administrator downloads from the node, port by port.
 // It is built from the few fields named here and from nothing else: the settings of the node, with its passwords, keys and PINs, are not an input of any function of this file.
 // The answers may hold serial numbers of the equipment. Nothing is restored from this copy: it is a record, for example before somebody updates an inverter or a battery.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <string>
 #include <string_view>

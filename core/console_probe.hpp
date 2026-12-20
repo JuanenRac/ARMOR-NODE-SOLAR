@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - asking a Pylontech battery's console one question from the panel, and only a question that reads.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // The console of a Pylontech battery has commands that read (the table of the modules, the cells, the identity, the history) and commands that change things. The panel may
 // send only the first kind, from a short list written here, and each with its argument checked: the text that goes on the wire is rebuilt from the list, never copied from the

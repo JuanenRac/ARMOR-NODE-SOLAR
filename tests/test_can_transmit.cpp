@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR host tests - what the node may send on the CAN bus of a battery, with a recording bus in place of the controller (evidence: simulator): the switch, the closed list,
 // the pace, the cap per minute, the audit trail and the settings. NOT VERIFIED ON A BOARD OR ON A BATTERY.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdint>
 #include <cstdio>
 #include <string>

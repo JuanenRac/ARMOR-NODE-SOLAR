@@ -1,3 +1,5 @@
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
 // ARMOR-NODE-SOLAR - host test of core/restart_hold.hpp. No hardware.
 #include <cstdio>
 

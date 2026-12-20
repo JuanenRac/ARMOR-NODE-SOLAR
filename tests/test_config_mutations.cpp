@@ -1,7 +1,7 @@
 // A.R.M.O.R. host test - the settings document with every member of it replaced, one at a time, by a value of the wrong kind, out of range or too long, and every object or list replaced
 // by something else. Whatever the outcome, the loader must answer without crashing and say so honestly: it accepts exactly when it has no problem to report, and what it accepts
 // writes out again. Deterministic: the list of replacements is fixed. No hardware.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdio>
 #include <string>
 #include <utility>

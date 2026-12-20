@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR - host tests with a fixed seed: the readers of what the equipment answers (the ANT-BMS frames of both protocols, the Pylontech console text and its RS-485 frames,
 // the Voltronic replies and their fields) must never crash and never accept a damaged frame, whatever arrives on the serial line.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <array>
 #include <cstdint>
 #include <cstdio>

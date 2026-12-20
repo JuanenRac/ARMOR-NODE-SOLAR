@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - watches the requests of the panel's servers (core/slow_req.hpp) and says the one that does not end.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include "esp_http_server.h"
 

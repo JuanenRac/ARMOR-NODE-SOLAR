@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR - host tests of the lateness of the interrupt that times the edges of an emulated serial line: the record of it, the limits (docs/UART_JITTER_LIMITS.json) and, on a
 // simulated interrupt, that a line the verdict calls fine is read byte for byte while one that is far past the limit is not.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 // Usage: test_isr_jitter [path of docs/UART_JITTER_LIMITS.json]
 #include <algorithm>
 #include <cstdint>

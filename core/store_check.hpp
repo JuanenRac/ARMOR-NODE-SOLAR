@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - asking the server's store of firmware packages whether a newer version exists for this node's type and board. Pure: tested on a computer.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // Off by default (setting `firmware_store_check`). The node asks ONLY when somebody presses "look for an update" on its panel (or Studio asks for it): never on a timer, never on its own.
 // It only TELLS ("version X available"): it downloads and installs nothing from this answer, and the notice lives in RAM only (it is gone after a restart). The installation stays on the

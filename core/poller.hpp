@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - what a serial port does with the equipment on it: when to ask, what to ask, how to read the answers and when a reading is whole.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // One Poller per port. It touches no hardware: the firmware feeds it the bytes that arrive and the time, and sends the bytes it returns, so the whole
 // exchange (the order of the requests, the timeouts, a reply that is refused or garbled, a battery with several modules) is tested on a computer with a

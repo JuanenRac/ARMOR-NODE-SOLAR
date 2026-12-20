@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - what the panel does over HTTP and over HTTPS: which servers run, where plain HTTP sends the browser, how the cookie is marked.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // The node makes its own certificate (self-signed, so a browser warns the first time): what HTTPS gives is that the password and the session
 // cookie no longer travel in clear on the network. Everything decided here is host-tested; web_server.cpp only applies it.

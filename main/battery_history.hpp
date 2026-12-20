@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the server asks for the history a Pylontech battery keeps itself (core/battery_history.hpp): the request is taken from the broker here and read by the port's task.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include "core/solar_config.hpp"
 

@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the health report every node says about itself, in the same words for every family. No hardware.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // A node publishes, now and then, one message to armor/health/<node> (contract node_health.schema.json in ARMOR-COMMON): how long it has been up and why it last restarted, the memory it has
 // (now and at its worst, the internal memory on its own and the external RAM), the link it reaches the network by, how often it has connected to the broker, how many of its tasks are short of stack and the last error it logged. The server keeps

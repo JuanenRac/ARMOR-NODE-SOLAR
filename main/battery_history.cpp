@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the request of the server for the history a Pylontech battery keeps itself (see battery_history.hpp and core/battery_history.hpp).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // Only on demand: nothing here runs on a schedule. The broker's task checks the request (signature, contract, node) and hands it to the port's task, which reads the battery between two
 // readings and publishes the pieces. A request that cannot be taken is answered at once with an error piece, so that the server does not wait for nothing. It only reads.

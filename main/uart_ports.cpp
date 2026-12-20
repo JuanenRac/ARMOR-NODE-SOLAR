@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the node's serial ports.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // Hardware ports use the chip's UART drivers with the pins of the settings (any GPIO, through the chip's matrix); a port with a driver-enable pin runs in the
 // driver's RS485 half-duplex mode, which raises that pin while sending. Emulated ports time the line in software (core/soft_uart.hpp for the arithmetic):

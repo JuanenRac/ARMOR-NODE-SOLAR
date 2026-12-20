@@ -1,5 +1,5 @@
 // ARMOR-NODE-HMI - the rule of the broker watchdog when the connection is DOWN: when to start a client that could not be made and when to move to the next saved broker. No hardware.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // Every round (about ten seconds apart) the node's watchdog tells this class whether a client exists and how many brokers are saved. A client that does not exist is made again after a
 // few rounds; a client that stays down moves the node to the next saved broker (wrapping to the first) after the same number of rounds, and only when there is another one to move to.

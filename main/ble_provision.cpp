@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - configuration over Bluetooth Low Energy (NimBLE), for an app on a phone.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // One GATT service with two characteristics: RX (the app writes framed JSON requests) and TX (the node notifies framed JSON answers); see
 // core/ble_frame.hpp for the framing and core/ble_dispatch.hpp for who may ask what. Writing needs an encrypted link: LE Secure Connections with a passkey (the phone types the PIN that

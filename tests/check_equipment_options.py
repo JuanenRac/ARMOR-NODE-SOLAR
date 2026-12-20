@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+# GPL-3.0-or-later - see LICENSE
 """The equipment and protocol lists of the panel offer every value the firmware knows, once, under a titled group.
 
 Usage:  python tests/check_equipment_options.py

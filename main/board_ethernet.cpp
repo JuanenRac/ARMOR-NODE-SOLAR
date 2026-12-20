@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the Ethernet hardware of the Waveshare ESP32-S3-ETH (W5500 over SPI).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // The board wires the W5500 to SPI as MOSI 11, MISO 12, SCLK 13, CS 14, INT 10 and RST 9 (the manufacturer's pin table); the
 // pins are menuconfig values so another board can reuse this file. The W5500 has no MAC address of its own: the one the chip

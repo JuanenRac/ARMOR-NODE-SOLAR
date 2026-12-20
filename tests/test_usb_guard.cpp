@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - host tests of core/usb_guard.hpp: which lines of the USB host count as a failed enumeration, when the node hides them and spaces its retries, and the settings of it.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 // The lines are written as ESP-IDF 5.5 writes them (components/usb/enum.c and hub.c); no device was plugged into anything.
 #include <cstdio>
 #include <string>

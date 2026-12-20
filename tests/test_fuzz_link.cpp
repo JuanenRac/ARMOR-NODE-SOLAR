@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR - host tests with a fixed seed: the readers of what arrives from outside (Bluetooth frames, JSON, Improv packets, broker addresses) must never crash nor accept noise,
 // and the rules of a lost link (the gateway watch, the retry wait, the way back to the first broker) must behave in any run of lost and answered rounds.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdint>
 #include <cstdio>
 #include <optional>

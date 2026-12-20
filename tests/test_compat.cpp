@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR - host test of the compatibility table (docs/compatibility.json): the shape of every row, the three levels, that a row only says "bench" when the bench numbers are
 // written in it, and that the tests a row points at exist. The table is what the bench fills in: a row stays "pending" until a real unit has been read.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 // Usage: test_compat [path of docs/compatibility.json]
 #include <cstdio>
 #include <fstream>

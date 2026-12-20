@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - host tests: the summary of the whole system, the alerts the node raises on its own, their LEDs, their settings, and the poller against a simulated RS-485 stack.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 // Nothing here has run on a board or on a real battery: the stack is tests/pylontech_rs485_sim.hpp.
 #include <cstdio>
 #include <string>

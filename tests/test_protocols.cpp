@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - host tests of the protocol catalogue and drivers, and of what keeps an inverter port reading when part of its answers fails.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // The JBD frames and the Modbus requests are the examples printed in the makers' documents; the DALY, JK, SMG II, SRNE and VE.Direct frames are built here from the layout those
 // documents describe. No equipment has been connected.

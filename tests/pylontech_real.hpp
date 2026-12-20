@@ -1,3 +1,5 @@
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
 // The answers of a real Pylontech battery's console (module 1), copied unchanged from the maker's console documentation: the fixtures the parsers are tested with.
 #pragma once
 

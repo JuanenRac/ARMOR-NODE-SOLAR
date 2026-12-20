@@ -3,7 +3,7 @@
 #   1. the server (main/web_server.cpp, main/api_shared.cpp) answers with a code that is not in the table, which would go out as a 500 with the right body;
 #   2. the stand-in node the panel is tried against (tools/panel_mock.mjs) answers with a code that is not in the table, so a page could be tried against an answer the node never gives;
 #   3. a code in the table has no status line (the table and the switch must say the same).
-# Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 from __future__ import annotations
 
 import re

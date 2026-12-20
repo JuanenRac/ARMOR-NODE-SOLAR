@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR - host tests: the chemistry, nominal voltage and limits of each battery port, the move from the node-wide limits, the alerts that follow them, and the
 // addresses and the profile of a Pylontech RS485 port.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdio>
 #include <string>
 #include <vector>

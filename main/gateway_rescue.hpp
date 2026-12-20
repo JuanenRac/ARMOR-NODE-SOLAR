@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - opens the rescue Wi-Fi network of a node whose fixed address leaves it with no gateway, and closes it when the gateway answers again. Nothing here has run on a board.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstdint>
 #include <string>

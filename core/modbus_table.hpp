@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR - reading a Modbus unit from a table of its registers: which register holds what, its type and its scale. It plans the reads and turns the answers into named values.
 // Read only: the only request it can build is function 0x03 (driver_modbus.hpp). A Modbus port uses it when its dialect is "srne-mppt-table" (off by default); a new make is a table,
 // checked on a computer, before it is wired in.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <algorithm>
 #include <array>

@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - host tests of the node: its settings, its network plan, the emulated UART and what a port does with the equipment on it.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 // The equipment is a stand-in written from the public documents of the protocols; no real inverter or battery has been read.
 #include <cstdio>
 #include <functional>

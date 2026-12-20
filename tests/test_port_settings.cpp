@@ -1,3 +1,5 @@
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
 // The server's change of the settings of a battery port: off by default, only a battery port, values checked, nothing else touched.
 #include <cassert>
 #include <cstdio>

@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR - the colour of the status LED (the RGB LED of the ESP32-S3 board, a WS2812 on GPIO 48): what state the node is in, what colour and blink that is,
 // and the bits a WS2812 wants. Pure code: the driver that sends the bits is main/status_led_hw.cpp. Never run on a board.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <array>
 #include <cstdint>

@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR host tests - what the further readings of the batteries and inverters tell (evidence: simulator). Every frame is built here from the layout the public documents
 // describe; no equipment has been connected, except where a real console capture is named.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cmath>
 #include <cstdio>
 #include <initializer_list>

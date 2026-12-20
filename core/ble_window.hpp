@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - how long Bluetooth set-up stays open: it closes itself after some minutes with nobody connected, and stays closed until the node is restarted by its owner. No hardware.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // In mode "setup" the node listens at every start, because until it has an address it cannot be reached any other way. Left open for ever the radio keeps a large share of the internal memory and
 // a door that nobody uses, so the window shuts: `minutes` after the start (or after the last phone left) when nobody connected, and two minutes after the node has an address when it already has

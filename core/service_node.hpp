@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR - the battery service mode towards the server: takes solar_service_command, answers solar_service_result and tells solar_service_state (ARMOR-COMMON), over the machine
 // of core/service_session.hpp. Off unless security.remote_service is on. Nothing is ever sent to a battery. Pure: tested on a computer (tests/test_service_node.cpp).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <algorithm>
 #include <cstdint>

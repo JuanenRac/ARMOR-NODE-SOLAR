@@ -2,7 +2,7 @@
 // (0x42), the status and alarms (0x44), the hardware version (0xC1) and the serial number (0xC2). The frame is the one of the Pylontech protocol (pylontech.hpp) with version 0x25.
 // The layouts are those the public projects that speak this protocol describe (nkinnan/esphome-pace-bms); written again here and tested with frames made for the tests. A pack is
 // asked at its own address (the DIP switches): the port's "addresses" setting, or the pack at address 1 when it is empty. No PACE board has been read.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <string>
 #include <vector>

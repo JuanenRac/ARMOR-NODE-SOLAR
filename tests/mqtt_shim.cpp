@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - tests/mqtt_shim.cpp: the real decoding and message code of the node as a program for a computer, for the MQTT shim of ARMOR-SIMULATOR.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 //   mqtt_shim <node-id>      standard input, one reading per line, fields separated by a TAB:
 //                              timestamp_ms <TAB> inverter <TAB> device <TAB> QPIGS text <TAB> QMOD letter <TAB> QPIWS flags

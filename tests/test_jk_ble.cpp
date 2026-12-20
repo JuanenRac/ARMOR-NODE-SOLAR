@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - host tests of the decoder of the JK BMS Bluetooth frames (core/jk_ble.hpp). The transport is not wired, so these are the only proof it has.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 // The frames are built here from the layout of the public protocol note (the places of each number); no battery was read.
 #include <cmath>
 #include <cstdio>

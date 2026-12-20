@@ -5,7 +5,7 @@
 // HMAC-SHA256, in hex, of the text armor-command-v2| followed by the payload without that ending (a closing brace in its place), with the key of this node. The key of a node is made by the
 // server from its master key and the id of the node and given to this node only; the master key never reaches a node. The check is done on the bytes as they arrived, so there is no JSON to
 // rebuild. A node that holds a key refuses a command that does not verify, that repeats a nonce it has seen among the last ones, or, when its clock is valid, whose timestamp is not near its time.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <array>
 #include <cstddef>

@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR host tests of the queue of the battery task: a flood of orders must not push out the end of a job.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <array>
 #include <cstddef>
 #include <cstdio>

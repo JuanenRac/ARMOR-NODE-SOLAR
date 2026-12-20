@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR - host tests of the rules every node shares that the other test programs only brush: the words of a health report and its optional parts, the report of a dirty start,
 // the reading of the settings kept in flash, and the operations of the Bluetooth channel with a stand-in for the radio and the storage.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 // Nothing here touches hardware or a network.
 #include <cstdint>
 #include <cstdio>

@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - how much memory the readings of the battery stacks take, measured on a computer, and the limits it may not grow past.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // Four ports, each with a stack of eight modules of 15 or 16 cells, are read by the real Poller from a stand-in console; every byte allocated is counted. The computer's pointers are
 // 64 bits wide, so the figures are above those of the ESP32-S3: they are limits against growth, not the board's figures.

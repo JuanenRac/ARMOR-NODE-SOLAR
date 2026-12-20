@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the summary of the whole system, and the alerts the node raises on its own (contract: schema solar_system of ARMOR-COMMON, see docs/SOLAR_MESSAGES.md).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 //   armor/solar/<node>/system     one short JSON message, QoS 0, not retained: the power of the panels, the load, the mean state of charge, their balance and the alerts.
 //

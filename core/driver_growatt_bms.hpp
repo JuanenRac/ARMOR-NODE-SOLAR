@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - a battery that answers the Growatt BMS protocol over RS485 (a Dyness B4850 or a Turbo Energy with its DIP switches set to "Growatt SPF"), read only.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // The public Growatt BMS RS485 protocol (Rev 2.01) is plain Modbus RTU: 9600 baud 8N1, the inverter is the master and the battery the slave, the slave address comes from the
 // battery's DIP switches (0x00 to 0x0F), a request is function 0x03 (read holding registers) and a reply is [address, 03, byte count, registers (big endian), CRC (low byte first)].

@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the status LED of the board: the task that sends the colour of core/status_led.hpp to a WS2812 through the RMT peripheral.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 // Nothing here has run on a board.
 #include "status_led_hw.hpp"
 #include "github_update.hpp"

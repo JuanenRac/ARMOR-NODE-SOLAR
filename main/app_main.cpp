@@ -1,7 +1,7 @@
 /*
  * ARMOR-NODE-SOLAR - ESP32-S3 solar gateway node (ESP32-S3-WROOM-1 N16R8 on Wi-Fi, or the Waveshare ESP32-S3-ETH on its cable): reads solar inverters and batteries through up to ten serial ports and
  * publishes their readings to the A.R.M.O.R. server.
- * Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+ * Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
  *
  * The hardware-independent core under core/ (the protocols, the settings, the poller, the emulated UART's arithmetic) is built and tested on a computer
  * (tests/); the files beside this one are built with ESP-IDF 5.5.5 (tools/build_node.sh does it in a container). None of it has run on a board yet, and no

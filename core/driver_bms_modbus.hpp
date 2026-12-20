@@ -10,7 +10,7 @@
 //   Seplos V3: function 04, 19200 8N1, address 0 (all switches off), pack block 0x1000 and cell block 0x1100, as in the Apache-2.0 project syssi/esphome-seplos-bms and the
 //     MIT project rolandfiege69-svg/seplos-v3-ha-modbus (positive current: charging). The maker's own Modbus document was not available.
 // No battery of any of these four has been connected: tried with the simulator only.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <array>
 #include <cstdint>

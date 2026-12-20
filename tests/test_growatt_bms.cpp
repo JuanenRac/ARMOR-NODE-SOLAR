@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR - host tests of the battery read in the Growatt BMS protocol over RS485 (core/driver_growatt_bms.hpp): the frames with their CRC, the figures of every register the
 // driver takes, the refusals, the short and damaged answers, a battery that is silent, and a fuzz run of a fixed seed. Read only: nothing but function 0x03 ever comes out of it.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 // The answers are made by hand from the public Growatt BMS RS485 protocol; nothing here has run on a real battery or a real line.
 #include <cmath>
 #include <cstdint>

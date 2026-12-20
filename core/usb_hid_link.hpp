@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the byte line of an inverter's USB port: a HID device that carries the same serial protocol in reports of 8 bytes.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // The inverters of the Voltronic family with a USB socket usually hold a USB-HID to serial adapter (the Cypress one answers as 0665:5161, the pair the Network UPS Tools project documents). A question goes
 // out as output reports of 8 bytes, the last one filled with zeros; the answer comes back in input reports of 8 bytes, with zeros after its CR. This file only cuts and joins those reports: it knows

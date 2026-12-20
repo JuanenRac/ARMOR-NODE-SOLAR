@@ -5,7 +5,7 @@
 #   3. the switch to the other slot does not look at the mark of that slot before esp_ota_set_boot_partition(other);
 #   4. a failed or interrupted write does not abort the update handle.
 # The decision itself (what is accepted, what is refused) is tested in test_image_board.cpp; this keeps the server from skipping it. A damaged copy of the source is also tried, so the guard is shown to fail.
-# Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 from __future__ import annotations
 
 import sys

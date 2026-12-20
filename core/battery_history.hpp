@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - reading the history a Pylontech battery keeps itself (its console's `datalist history`), once, when the server asks for it.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // A Pylontech battery keeps one point every 1800 s (voltage, current, temperatures, lowest and highest cell, charge, states) and its console prints them as a table, a page at a time:
 // after each page it waits with "Press [Enter] to be continued,other key to exit". This reads that table on demand, never on a schedule (the table has thousands of rows), between

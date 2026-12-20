@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR - host tests of the s3-eth board profile (the Waveshare ESP32-S3-ETH): its pin table, the ports' default pins, the Ethernet settings and the layouts
 // of its network. It is built with ARMOR_BOARD_S3_ETH defined (tests/CMakeLists.txt); test_node.cpp covers the s3-wifi profile.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdio>
 #include <string>
 

@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - decides how the node's Wi-Fi is built from its settings: a station, an access point, both, or the setup access point.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // The layouts:
 //   kSetupAp           a node that has no user yet opens the access point "ARMOR-SETUP-xxxxxx", protected with the setup code, and nothing else

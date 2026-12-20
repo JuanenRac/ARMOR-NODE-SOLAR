@@ -7,7 +7,7 @@
 // address, as its DIP switches set it, one 0x42 per address (a battery that does not answer is left out of that reading, the others go). The profile "dyness" is for a Dyness B4850
 // or a Turbo Energy, which know only 0x42 and 0x47: nothing else is asked of them.
 // The frame and the layouts are in pylontech.hpp. No battery of this project has been read this way, and nothing has run on a board.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstdlib>
 #include <string>

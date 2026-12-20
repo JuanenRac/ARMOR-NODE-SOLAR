@@ -7,7 +7,7 @@
 // battery, and a frame that is not on it is refused, never guessed: adding an entry is a change of this file, reviewed and tested, never of a setting.
 // The gate sends nothing by itself: the caller hands it a function that puts the frame on the bus (the CAN controller on the board, a recording double in the host tests), and the
 // gate calls it only for a frame it lets through. Evidence: simulator (host tests with a recording bus). NOT VERIFIED ON A BOARD OR ON A BATTERY.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <array>
 #include <cstddef>

@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - host tests of the USB-HID line of an inverter (core/usb_hid_link.hpp) and of its setting.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // The adapter here is a double: it joins the output reports into the question and cuts its answer into reports of 8 bytes. No USB device was used.
 #include <cstdio>

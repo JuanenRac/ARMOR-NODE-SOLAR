@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the CAN link to a battery (see can_link.hpp). The only frame the node can send is the keepalive, and only through the gate of core/can_transmit.hpp (closed list, pace, audit) when the owner turned on both the switch and the keepalive. NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "can_link.hpp"
 
 #include <mutex>

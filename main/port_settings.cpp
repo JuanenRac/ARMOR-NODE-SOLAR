@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - takes the server's change of the settings of a battery port (core/port_settings.hpp). Nothing here has run on a board.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "port_settings.hpp"
 
 #include <atomic>

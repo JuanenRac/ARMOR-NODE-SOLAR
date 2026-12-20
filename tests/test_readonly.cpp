@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the further reading questions (Pylontech RS485, Voltronic), the Seplos and Growatt readers, the copy of the equipment and the guard that none of them can write.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // The Seplos answer is the one published by syssi/esphome-seplos-bms (a capture of somebody else's battery); every other frame is built here from the layout the public documents
 // describe. No equipment has been connected.

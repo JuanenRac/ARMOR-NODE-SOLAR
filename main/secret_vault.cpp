@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the key that seals the secrets the node keeps in flash. What is sealed and how is core/secret_seal.hpp (tested on a computer); this file holds the key in its partition.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "secret_vault.hpp"
 
 #include <cstring>

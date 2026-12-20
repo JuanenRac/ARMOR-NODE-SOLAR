@@ -2,7 +2,7 @@
 // one the battery reports. In both fields ':' '%', the space and every byte outside printable ASCII are written as %XX (upper-case hex, the bytes of the UTF-8 text), so that the code
 // is plain ASCII and splits on its two colons. decode() takes back what encode() wrote and refuses anything else; panel/labels.js writes the same text (tests/battery_code_vectors.json).
 // Pure: tested on a computer.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
 #include <optional>

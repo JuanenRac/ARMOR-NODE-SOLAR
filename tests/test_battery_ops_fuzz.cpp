@@ -2,7 +2,7 @@
 // that are blank, odd or right, parameters that are missing, of the wrong kind or out of range, and the answers a battery could give back to the check of each plan. The sequence never
 // changes. A plan is either refused with a word of the contract or made with steps; the refusal of the preconditions is always a word of the contract; the checks of a plan never crash on
 // any answer. No battery was used.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdint>
 #include <cstdio>
 #include <string>

@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - sealing of the secrets a node keeps in flash: the cipher, the text it makes, the record that holds the key and the choice of what to do with a stored value. No hardware.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // An option of the node (security.seal_secrets, or the server's nodes.nvs_encryption) keeps ONLY the secrets that the node stores - the passwords of its Wi-Fi networks and of its broker, the token, the keys,
 // the PIN, the users' password hashes, the private key of its certificate - as sealed text, and leaves everything else in the flash readable. The cipher is ChaCha20-Poly1305 (RFC 8439): small, with no table

@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - three battery management systems with a binary serial protocol: DALY (UART/RS485), JBD / Jiabaida and JK (RS485/UART). Read only.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // Written from the makers' public protocol documents; none of these boards has been connected.
 //   DALY, 9600 8N1: thirteen-byte frames A5, address (0x40 from the host, 0x01 from the board), data id, length 8, eight bytes, sum of the twelve before. Asked: 0x90 (voltage,

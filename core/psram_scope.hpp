@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - which tasks keep their data in the external memory (PSRAM): a small, lock-free list of tasks. No hardware.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // main/psram_new.cpp asks it on every C++ allocation, also during the start-up before any task exists, so it must work zero-initialised, take no lock and allocate nothing.
 #pragma once

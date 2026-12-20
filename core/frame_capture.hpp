@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR - the capture of the exchanges with the inverters and batteries: the last requests a port sent and the answers it heard, kept in a small ring in memory and handed to the installer as a
 // text file. Pure: tested on a computer.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // Off by default (capture.enabled). While it is off nothing is kept and no memory is held. When it is on the ring holds the last `frames` entries (8 to 128, 48 by default); the oldest one goes when a new one
 // comes, and a counter says how many went. An entry is the bytes one port sent (a request) or heard (consecutive pieces of one answer are joined, up to 256 bytes an entry).

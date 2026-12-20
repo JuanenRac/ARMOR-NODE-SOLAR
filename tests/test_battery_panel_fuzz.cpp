@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR - host test of the writing to a battery from the panel (core/battery_panel.hpp) from a fixed pseudo-random sequence: who may ask (every combination), the limit of orders in
 // a minute, the version and board an image states, the record of who did what (written, read back, damaged) and the campaign on a stack driven by any order of events. Whatever is done to
 // a campaign it stays in a state of its table and can be written and read back. No battery was used.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdint>
 #include <cstdio>
 #include <string>

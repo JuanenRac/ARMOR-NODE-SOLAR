@@ -1,5 +1,5 @@
 // ARMOR - the heartbeat of the tasks that carry the node's work (the ports, the radar reader): a task that stops answering for a long time is found and put right by one clean restart. No hardware.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // node_guard only misses a task that is GONE; one that is stuck (a driver or a mutex that never comes back) leaves the port mute or the sensors unread for ever and nothing notices. Each watched task
 // calls beat() once in every turn of its loop; the guard looks every two seconds. The limit is long on purpose (a quarter of an hour) and it is never held against a task while something is excused:

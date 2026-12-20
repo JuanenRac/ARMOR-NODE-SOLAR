@@ -1,3 +1,5 @@
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
 // ARMOR-NODE-SOLAR - host tests of the battery modules that stop answering: the pure rule (core/module_absence.hpp) and a Pylontech stack read by the poller with a module that answers,
 // goes silent, comes back, is forgotten by hand, or whose time is 0 (never by itself). The equipment is a stand-in written from the public descriptions of the console; no real battery
 // has been read and nothing here has run on a board.

@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - waking the console of an older Pylontech battery (US2000B, US2000 Plus) that starts at 1200 baud.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // Some older batteries keep their console at 1200 baud after power-up and only move to 115200 when they are told to: at 1200 baud the frame
 // `~20014682C0048520FCC3` (a protocol frame that switches the console's speed, nothing of the battery's settings), then, at 115200, the bytes 0x0E 0x0A once a second

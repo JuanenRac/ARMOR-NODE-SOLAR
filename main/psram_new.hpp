@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - keeps the data of chosen tasks in the external memory (PSRAM). Nothing here has run on a board.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // The sdkconfig sends every request of up to 4096 bytes to the internal memory first. The readings of a battery stack are hundreds of small strings and vectors (tens of kilobytes for each
 // port with eight batteries), so three or four ports used up the internal memory. A task listed here gets its C++ allocations (new, std::string, std::vector) from the external memory,

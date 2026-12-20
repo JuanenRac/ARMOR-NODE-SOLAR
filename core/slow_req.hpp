@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - which request the web server is working on and since when, so that one that does not end is told. No hardware.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // Each of the two servers (plain and HTTPS) answers one request at a time, so a request that does not end leaves the panel without an answer and nothing in the log. A timer looks at the
 // slot of each server and says it once, as an error line: the health report takes it to the server even when the panel cannot be reached.

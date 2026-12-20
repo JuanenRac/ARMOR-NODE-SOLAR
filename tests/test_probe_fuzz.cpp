@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR - host test of the pure parts of the port probe (core/port_probe.hpp) from a fixed pseudo-random sequence: every question of the table must be one the second lock lets
 // through, a question that is changed in any way never is, and whatever comes back (silence, its own bytes, a damaged copy of them, noise, text and frames made like real answers)
 // is judged without a crash and with a consistent verdict. No hardware.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdint>
 #include <cstdio>
 #include <string>

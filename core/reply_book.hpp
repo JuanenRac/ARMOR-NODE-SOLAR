@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR - what the equipment answered to the questions about itself (who it is, how it is set up), kept as it came for the copy an owner can export.
 // Only answers of reading questions are put here. Nothing of the node's own settings is ever in it. Bounded: a book holds at most kMost answers of kMostText characters.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
 #include <cstdint>

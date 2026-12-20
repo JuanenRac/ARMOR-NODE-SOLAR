@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - how much of a formatted log line is kept in the log of the panel. Pure: tested on a computer.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // The hook of the log formats every line of every task into a buffer. A buffer on the stack of the task that logs cost every task 224 bytes (the small ones, of 3 KiB, are the tight ones) and cut
 // the lines at 223 characters; the buffer is now one for all the tasks, under a lock that is only tried (a task never waits to log), with a smaller one on the stack as the way out when the lock is

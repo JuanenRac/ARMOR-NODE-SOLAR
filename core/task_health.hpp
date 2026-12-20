@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - how the tasks of the node are doing: the stack each has left, as the panel shows it. No hardware.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // A task whose stack is nearly used up is a crash waiting for the right input (a long JSON, a deep call). FreeRTOS keeps, for every task, the least stack it has ever had free (the "high-water
 // mark"); the firmware reads them (main/task_health.cpp) and this file turns them into the list the panel shows: the tasks with the least room first, and a flag on any that has less than

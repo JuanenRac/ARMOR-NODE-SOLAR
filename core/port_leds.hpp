@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - one LED per port, the first eight driven by a 74HC595: what each one shows, and the bits that make it.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // A port that is read correctly gives its LED one short pulse; a port that does not answer, or answers wrongly, makes it blink fast for a moment (so a failing port can be told at
 // a glance); a port switched off in the panel never lights it. The 74HC595 takes its eight bits over three wires (data, clock, latch): `shift_out` makes those edges through any

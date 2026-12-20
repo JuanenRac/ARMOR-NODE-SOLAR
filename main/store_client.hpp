@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR - the question to the server's store of firmware packages: "is there a version newer than mine for this type and board?". It runs only when somebody asks (the button of the panel),
 // never on a timer, and it only tells: nothing is downloaded or installed from the answer (the installation stays on the update path that exists, with its signature and hash checked on the node).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // HTTPS to the address the settings name (`firmware_store.url`), trusting the authority the node already keeps for its broker (`mqtt.ca_pem`) and no other, with the token of the node as a bearer
 // (`firmware_store.token`, or the one of the direct API where the node has it). The token is never written to the log and never given to the panel. The rules (address, answer, decision, notice)
