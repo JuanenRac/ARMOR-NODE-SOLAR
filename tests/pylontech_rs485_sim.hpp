@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - a simulated RS-485 line with a Pylontech battery stack at the end of it, for the tests of the summary of the system.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // The master (the Poller) writes its commands and reads what the stack answers, a few bytes at a time, as a half-duplex line gives them. The console of the stack echoes what it is
 // typed and answers `pwr` (the table of the modules) and `bat N` (the cells of one module) in the layout of the console documentation; the identity and history commands answer

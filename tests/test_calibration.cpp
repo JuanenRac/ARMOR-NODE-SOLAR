@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - host tests of the calibration factors of an inverter port: the settings (limits, round trip, old documents) and what the poller does with them.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 // The replies are typical ones of the public documents of these protocols; no inverter was read.
 #include <cmath>
 #include <cstdio>

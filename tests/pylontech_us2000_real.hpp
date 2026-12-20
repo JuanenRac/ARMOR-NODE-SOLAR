@@ -1,3 +1,5 @@
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
 // The answers of a real Pylontech US2000 (board US2000CV30R07, firmware V1.5; its prompt is pylon>), copied unchanged from a capture of its console: the fixtures the parsers are tested with.
 #pragma once
 

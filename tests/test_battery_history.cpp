@@ -1,3 +1,5 @@
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
 // ARMOR-NODE-SOLAR - host tests of reading the history a Pylontech battery keeps itself (`datalist history`), on demand: what is sent (one reading command and the keys of the
 // pager, nothing else), how the pages are read and handed over in pieces, the limits of points and time, what is said when the battery does not answer, the messages against the
 // contract and the settings. The answers are the real captures of a US2KBPL (pylontech_logs_real.hpp); the pages are made of its real rows, renumbered. No battery was asked here.

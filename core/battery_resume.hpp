@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - what the node keeps in flash about a firmware update of a battery that did not end well, so that a restart in the middle of it does not lose the way to resume it.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // A battery whose firmware update is cut (a restart, a power cut, a failure) stays in its bootloader and answers nothing until the SAME image is sent again: that is a "resume", which needs to know
 // whose battery it was and which image (FailedUpdate, core/battery_ops.hpp). That record lived in memory only. Now the node writes it to flash BEFORE the first byte of an image is sent

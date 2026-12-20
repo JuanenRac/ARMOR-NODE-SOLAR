@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the catalogue of the equipment protocols the node speaks: the id every part of A.R.M.O.R. uses, the port setting that selects it and its serial line.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // The same table, with its words for people, is ARMOR-COMMON's src/armor_common/solar_protocols.json (tests/check_protocols.py compares them). A table in flash: no RAM.
 #pragma once

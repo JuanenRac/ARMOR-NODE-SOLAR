@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the lateness of the interrupt that times the edges of an emulated serial line, and whether a line of a given speed can bear it. Pure: tested on a computer.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // An emulated port notes the time of every edge in an interrupt (core/soft_uart.hpp). The interrupt is never early, but it can be late, by a different amount at each edge (the radio of
 // Wi-Fi, a flash write or another interrupt holds the processor). A byte is read from the times of the edges counted from its start bit, and every one of them is late by its own amount, so

@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR - host tests: a Pylontech-style RS485 bus asked by address, the alarms and serial numbers of every module, the system parameters, the permissions of 0x92,
 // and the profile of a Dyness B4850 / Turbo Energy that only knows 0x42 and 0x47.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 // The batteries here are made up from the layouts of the public "RS485 protocol low voltage" V3.3 document. Nothing here has run on a real battery or a real line.
 #include <cstdio>
 #include <map>

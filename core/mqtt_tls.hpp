@@ -1,5 +1,5 @@
 // A.R.M.O.R. - the optional encryption of the link to the broker (mqtts) with the certificate of the installation's own authority. Pure: tested on a computer.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // Off by default: a node talks plain MQTT to its broker, as it always did. When the owner turns it on in the panel (Broker page) the node connects with mqtts:// and trusts ONE certificate
 // authority only - the one whose certificate (PEM) is stored in the node's settings - and the broker's name or address must be among the names that certificate vouches for. This file

@@ -2,7 +2,7 @@
 // analogue values of the system), 0x62 (its alarms and protections) and 0x63 (the voltages and currents it asks of its charger), all with an empty INFO, to the host address 0x12.
 // The layouts are those of the public "Battery compatibility" guide that lists the commands. The figures are of the whole system, not of one module: the two cells listed are the
 // lowest and the highest. No battery has been read this way: tried with frames made for the tests only.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <string>
 #include <vector>

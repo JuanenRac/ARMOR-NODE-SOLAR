@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR - the rules of writing to a battery from the node's own panel: who may ask, how often, the record that is kept of it, and the campaign that updates a stack one module at
 // a time. The writing itself is the same as for the orders of the broker (battery_ops.hpp, main/battery_maintenance.cpp). It touches no hardware (tests/test_battery_panel.cpp).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
 #include <cstdint>

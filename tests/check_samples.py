@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+# GPL-3.0-or-later - see LICENSE
 """Check the messages ARMOR-NODE-SOLAR's emit_samples prints against ARMOR-COMMON's published contract.
 
 Usage:  emit_samples | python tests/check_samples.py

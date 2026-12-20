@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the frames of a JK BMS read over Bluetooth LE (decoder only; the node does not open that link yet).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // Written from the public description of the protocol (a published JK BMS Bluetooth protocol note with captured frames). Read only: it never builds a command, so there is nothing
 // here that could change what the battery does. The frames are 300 bytes long, arrive cut in pieces by the Bluetooth packet size, start with 55 AA EB 90 and end with the sum of all

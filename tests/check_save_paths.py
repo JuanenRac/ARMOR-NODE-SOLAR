@@ -7,7 +7,7 @@
 #   4. put_config keeps a whole config::Settings on the stack (the web, Bluetooth and serial set-up paths all run it in a task with a small stack);
 #   5. the settings are no longer read tolerantly, a serial set-up no longer sets the Wi-Fi as the way in, or the update check loses its answer for a release without an image for the board;
 #   6. the size of an application slot is fixed in the code instead of read from the partition, or partitions.csv overlaps, leaves the flash, misaligns an application or has a slot under 5 MB.
-# Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 from __future__ import annotations
 
 import re

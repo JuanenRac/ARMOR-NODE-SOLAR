@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - hands the readings of the ports to the broker link one at a time, without a pile of big messages behind a slow link.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // A battery port with many modules makes a state message of 10 to 25 KB, and up to ten ports make one every few seconds. On a link with a lot of jitter one such message can take
 // seconds to be written, and the client of the broker cannot answer its keep-alive meanwhile; messages that wait behind it also hold memory. The pacer sits between the ports and the

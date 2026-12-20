@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - inverters and solar chargers that speak Modbus RTU: Easun / ISolar SMG II and the SRNE family. Read only (function 0x03).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // 9600 baud 8N1, slave address 1. A request is [address, 03, register (2), count (2), CRC (2, low byte first)]; a reply is [address, 03, bytes, registers, CRC]; a refusal is
 // [address, 83, code, CRC]. The CRC is CRC-16/MODBUS. The register numbers are the ones of the makers' public documents (the "SMG RS232 communication protocol" V1.0.1, and

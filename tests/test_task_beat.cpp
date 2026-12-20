@@ -1,5 +1,5 @@
 // ARMOR host tests of the heartbeat of the watched tasks: when a task counts as stuck and what excuses it.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdint>
 #include <cstdio>
 #include <string>

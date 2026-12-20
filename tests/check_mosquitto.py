@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+# GPL-3.0-or-later - see LICENSE
 """A real Mosquitto broker and a stand-in for the node's MQTT client (esp-mqtt).
 
 Usage:  emit_samples | python tests/check_mosquitto.py

@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - runs a plan (battery_ops.hpp) on a Pylontech battery's console, line by line, and says how it went.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // Like the read-only console probe, it touches no hardware: the firmware sends what `next_tx` returns and gives `on_rx` what arrives. Each step is sent once and waits for the battery's prompt;
 // the answer is checked (a line the battery refuses is a failure unless the plan expected it), kept, and the next step follows after its pause. The service password never leaves this object

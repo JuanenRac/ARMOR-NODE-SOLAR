@@ -3,7 +3,7 @@
 // what the group tells and asks when it differs from what was expected. The machine is the one of the wall screen (ARMOR-NODE-SOLAR-HMI core/service_session.hpp), with the
 // phases, cases and questions of ARMOR-COMMON (service_phases.json). A battery is told by its SERIAL, never by its place.
 // Pure: no hardware, no clock of its own (the caller gives milliseconds of a monotonic clock). core/service_node.hpp turns the orders and the states of the contract into it.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <algorithm>
 #include <array>

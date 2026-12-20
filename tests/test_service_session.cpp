@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR host tests - the battery service mode of the screen (core/service_session.hpp): the phases against the table of ARMOR-COMMON when it is next to this
 // repository, every case of the owner (a short stop, a long retirement, a swap, an addition, a move in two linked sessions), the master and the chain cut, the questions and who may
 // answer them, the QR a new battery needs, two batteries with one serial, the time and the hourly reminder, what survives a restart and the orders kept for a server.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <fstream>
 #include <sstream>
 #include <string>

@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the node's side of the battery maintenance (see battery_maintenance.hpp, core/battery_ops.hpp and docs/BATTERY_MAINTENANCE.md).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // An order arrives as a JSON message on the broker. Writing is two steps, like the switching of the electrical node: `arm` reads the battery (identity, state), checks every precondition and
 // answers with a one-time token and the exact operation it will do; `execute` carries the token and the same operation, and only then is anything written. The service password is the node's

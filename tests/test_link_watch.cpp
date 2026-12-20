@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - host tests of the gateway watch: when a Wi-Fi link that looks connected is declared dead (rounds of pings to the gateway, a lost packet is not an outage).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 // Nothing here touches hardware or a network: a "round" is the number of replies the test chooses.
 #include <cstdint>
 #include <cstdio>

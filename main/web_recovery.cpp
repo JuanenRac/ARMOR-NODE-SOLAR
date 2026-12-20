@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - restarts a node whose panel does not answer, when the setting asks for it. The rules are core/web_recovery.hpp's, tested on a computer. Nothing here has run on a board.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "web_recovery.hpp"
 
 #include <cerrno>

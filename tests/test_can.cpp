@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR host tests - the battery on the CAN bus with made-up frames (evidence: simulator): the decoding, the age of what was heard, the raw view, the keepalive and the settings.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cmath>
 #include <cstdio>
 #include <initializer_list>

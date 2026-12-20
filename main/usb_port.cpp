@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the USB host of an inverter's USB port, with Espressif's usb_host library and usb_host_hid component.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // Only the s3-wifi board: the s3-eth board has one socket, on the native USB, and no second way to flash it. A question goes out as SET_REPORT requests (output report, id 0) of 8 bytes and the
 // answer comes in the input reports of the interrupt endpoint. A second client of the library only looks at whatever is plugged in, so the panel can tell the VID, PID and class of a device that is

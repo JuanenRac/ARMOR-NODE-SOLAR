@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR host tests - the decoding of the frames a battery on CAN sends towards an inverter in the Pylontech low-voltage layout (core/can_battery.hpp), frame by frame, with
 // vectors made by hand from the layout (evidence: simulator; nothing has been read from a battery). Also: the node only listens (the gate lets nothing out while listening only or with
 // the switch off) and the frames that are too short, extended or too old are not decoded.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cmath>
 #include <cstdio>
 #include <initializer_list>

@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the framing of the Bluetooth configuration channel: JSON messages carried over a GATT byte stream.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // A GATT write or notification carries at most (MTU - 3) bytes, often 20, while a configuration is a few kilobytes of JSON. The channel is
 // therefore a byte stream in each direction, and a message is [length: 2 bytes, big-endian][that many bytes of UTF-8 JSON]. The receiver

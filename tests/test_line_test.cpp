@@ -1,3 +1,5 @@
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
 // ARMOR-NODE-SOLAR - host tests of the line test of a port (core/line_test.hpp, run through Probe::line_tick of core/port_probe.hpp): it holds the line at one level and then at the opposite
 // one for a multimeter, it never writes a byte, it only works on an emulated port with a TX pin, it has a time limit of its own, it can be stopped, and the line is let go whenever it ends.
 // The line and the clock are stand-ins (evidence: simulator); nothing has been measured on a board.

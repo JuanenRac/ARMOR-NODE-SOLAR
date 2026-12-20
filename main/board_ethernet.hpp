@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the Ethernet hardware of the Waveshare ESP32-S3-ETH (W5500 over SPI).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 extern "C" {
 #include "esp_eth.h"

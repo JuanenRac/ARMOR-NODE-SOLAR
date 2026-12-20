@@ -3,7 +3,7 @@
 // The layout of the telemetry is the one of the public Apache-2.0 project syssi/esphome-seplos-bms, whose published captured answer the tests read; that of the alarms is the one of
 // the maker's public "BMS Communication Protocol V2.0"; both written again here. A pack is asked at its own address (0 to 15, the DIP switches): the port's "addresses" setting,
 // or the pack at address 0 when it is empty. No Seplos battery of this project has been read this way: tried with the simulator only.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <string>
 #include <vector>

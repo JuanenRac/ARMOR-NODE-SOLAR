@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - what the node keeps in flash: its settings and its panel users.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "node_store.hpp"
 
 #include <memory>

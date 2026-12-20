@@ -1,3 +1,5 @@
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
 // ARMOR-NODE-SOLAR - host tests of the probe of a port (core/port_probe.hpp): it can only send reading questions, it tells an echo from an answer and from silence, it keeps to the
 // speeds a port can do, it can be stopped, it ends in time, and it writes down every step. The line and the clock are stand-ins; no equipment has been probed.
 #include <algorithm>

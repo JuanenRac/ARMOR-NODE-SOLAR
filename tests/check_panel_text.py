@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+# GPL-3.0-or-later - see LICENSE
 """Check the panel's texts against the firmware: every row has the eight languages, and every error code the firmware can send has a text.
 
 Usage:  python tests/check_panel_text.py

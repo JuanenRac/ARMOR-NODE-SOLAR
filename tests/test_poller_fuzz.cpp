@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR - host test of the poller (core/poller.hpp) and of every protocol it drives, answered with a fixed pseudo-random line: noise, a damaged echo of the question and lines
 // made of the characters a real answer is made of. Whatever arrives, the poller must go on asking, must not crash, and what it publishes must be a message (a topic and a text).
 // The sequence never changes (a fixed seed). It reaches the refusals every driver has (a bad check, a short frame, a wrong length) that a good answer never does. No hardware.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdint>
 #include <cstdio>
 #include <string>

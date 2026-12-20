@@ -1,6 +1,6 @@
 // A.R.M.O.R. host test - the edges of the small rules shared by the nodes: the record of a slot (core/slot_trust.hpp), the match of an MQTT topic (core/mqtt_topic.hpp), the stored
 // certificate authority (core/mqtt_tls.hpp), the lock of the sensitive requests (core/sensitive_lock.hpp) and the link and signal watches (core/link_watch.hpp). No hardware.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdio>
 #include <string>
 #include <vector>

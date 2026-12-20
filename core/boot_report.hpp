@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - what a node says about the way it last started: the report of a dirty boot. No hardware.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // A node that restarts because it crashed, because a watchdog bit, because the supply sagged, because it ran out of memory or because its own guard restarted it, tells so ONCE after it
 // is back: why (the cause and the reset reason of the chip), how long it had been running, the internal memory it had left a moment before (the guard writes it in memory that survives a

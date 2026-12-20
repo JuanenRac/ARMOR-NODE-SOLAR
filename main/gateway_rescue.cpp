@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - opens the rescue Wi-Fi network of a node whose fixed address leaves it with no gateway. The rules are core/gateway_rescue.hpp's, tested on a computer.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // The node's own network is the network's file; this file only adds an access point beside it for as long as the gateway is silent, and takes it away again. A node on the Wi-Fi keeps its
 // station (the access point follows its channel, and while the router is off the station's searches can make the rescue network pause for a moment). Nothing here has run on a board.

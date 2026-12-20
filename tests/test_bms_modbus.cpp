@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the four Modbus battery readers (PACE, DALY, JK, Seplos V3) and the guard that none of them can build a write.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // Every answer is built here from the register tables of the public documents named in core/driver_bms_modbus.hpp. No equipment has been connected.
 #include <cmath>

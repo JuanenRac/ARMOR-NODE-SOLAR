@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the task that hands the readings of the ports to the broker link one at a time (see core/publish_pacer.hpp for the rules, tested on a computer).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // Why: a battery port with many modules makes a message of 10 to 25 KB. Handed to the link all together, on a network with a lot of jitter, one of them can keep the client busy for
 // seconds and the others pile up behind it in memory. Here only the newest reading of each device waits, and the next one goes when the link has dealt with the last.

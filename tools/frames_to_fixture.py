@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ARMOR-NODE-SOLAR - turns the capture of the exchanges of a port into a test fixture.
 
-Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 
 Turn on the capture in the panel (Ports, "Capture of the exchanges with the equipment"), let the node poll the inverter or the battery for a while, press "Download the frames" and run
 

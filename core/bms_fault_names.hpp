@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the names of the fault bits of a battery management system, as the flags of a module carry them (at most sixteen characters each).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // DALY, data id 0x98: seven bytes. The first four are pairs of bits, level one (a warning) and level two (a protection); the next three are single faults. The layout is that of
 // the maker's public UART/RS485 protocol document; it has not been checked against a board.

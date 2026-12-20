@@ -5,7 +5,7 @@
 #   3. a lock is missing in main/web_server.cpp: HTTPS, the administrator, the password asked again, the writes turned on, no restart or firmware change in the middle of an operation;
 #   4. the one-time token of an arm could reach the browser;
 #   5. an order of the broker is queued before its signature is checked.
-# Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 from __future__ import annotations
 
 import re

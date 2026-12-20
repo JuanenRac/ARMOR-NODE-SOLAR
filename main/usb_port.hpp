@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - an inverter on the chip's native USB, as host: one more way for a port to reach its equipment (core/usb_hid_link.hpp).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstdint>
 #include <memory>

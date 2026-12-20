@@ -1,5 +1,5 @@
 /* ARMOR-NODE-SOLAR node panel - the same look as ARMOR-STUDIO: dark teal panels, a left menu, mono labels.
-   Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later. No external font or image: the panel works with no Internet. */
+   Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later. No external font or image: the panel works with no Internet. */
 :root {
   --bg: #071019; --side-a: #0a1823; --side-b: #050b12; --line: #214858; --line-soft: #1d3c49; --text: #ecf7fb; --strong: #f5fdff;
   --muted: #93adb9; --dim: #79a3b0; --accent: #72e9db; --accent-2: #399cc9; --field: #071921; --field-line: #356573; --button: #0b202a; --button-line: #315e6b;

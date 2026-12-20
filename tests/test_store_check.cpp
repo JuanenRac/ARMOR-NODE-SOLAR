@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - host tests of the question to the server's store of firmware packages (core/store_check.hpp): the address, the answer, the decision and the notice kept in RAM.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 // Nothing here touches hardware or a network.
 #include <cstdio>
 #include <string>

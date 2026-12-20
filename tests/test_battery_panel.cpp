@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the rules of writing to a battery from the node's own panel (core/battery_panel.hpp): who may ask, how often, the record, the image kept and the campaign on a stack.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdio>
 #include <memory>
 #include <string>

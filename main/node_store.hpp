@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - what the node keeps in flash: its settings and its panel users.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // Both are one JSON document each in the NVS partition, written only after they were checked. A build's Kconfig values are the FIRST
 // settings (used while the flash holds none); after that the flash is the truth and the panel is how it changes.

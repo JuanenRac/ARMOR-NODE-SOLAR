@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - what a Bluetooth client may ask, and who may ask it: the operations of the configuration channel and their access rules.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // The radio, the storage and the network are behind `Backend`, so all of the rules (a node that has no user answers only hello and set-up;
 // everything else needs a login; changing anything needs an administrator; wrong passwords are throttled) are tested on a computer.

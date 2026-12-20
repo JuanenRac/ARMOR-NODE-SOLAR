@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the generated readers and writers of the messages (core/armor_wire.hpp) and this node's own parsers, against the oracle of ARMOR-COMMON.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 //   test_wire <ARMOR-COMMON/conformance/wire_cases.tsv>
 //

@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - host test of core/hmac_sha256.hpp against the published vectors (RFC 4231), the key sizes around the block size and a message cut in pieces. No hardware.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdint>
 #include <cstdio>
 #include <string>

@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - see service_mode.hpp. The rules are in core/service_session.hpp and the messages in core/service_node.hpp, both tested on a computer.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "service_mode.hpp"
 
 #include <atomic>

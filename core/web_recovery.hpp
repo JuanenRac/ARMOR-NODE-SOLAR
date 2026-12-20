@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the panel that does not answer: the rules by which the node, when it is asked to (system.web_recovery, off by default), restarts itself. No hardware.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // A node whose web server is stuck (a request that never ends, no socket or no memory to take a connection) can keep reporting to the broker for days with nobody able to open its panel. With
 // the setting on, the node asks itself every few seconds: a request to its own plain port over the loopback address, and a piece of work handed to the task of the HTTPS server. When one of the

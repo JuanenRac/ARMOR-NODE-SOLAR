@@ -1,5 +1,5 @@
 // ARMOR host tests of the time a web request may take to bring its body, and of reading away the rest of a refused body.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>

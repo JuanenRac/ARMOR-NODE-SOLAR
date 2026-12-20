@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - Victron VE.Direct, text mode: the equipment talks on its own once a second, the node only listens.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // 19200 baud 8N1. A block is lines of "\r\n<label>\t<value>" and ends with the line "Checksum\t<one byte>": the sum of every byte of the block, that one included, is zero modulo
 // 256. A frame of the hexadecimal mode (':' to the end of the line) may arrive in between and is skipped. From the public "VE.Direct protocol" document; none has been connected.

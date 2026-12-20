@@ -8,7 +8,7 @@
 #      unstyled or dead, while a stand-in that serves the folder would never show it;
 #   5. an answer is sent while the lock of the sessions is held (a slow browser then holds up every request that carries a session, on both servers), or the requests of the API are not
 #      watched for one that does not end (main/req_watch.hpp).
-# Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 from __future__ import annotations
 
 import re

@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - a queue of work with classes: some of it may be dropped when it piles up (an order from the broker, a progress report), the rest never. No hardware.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // The battery task takes everything that thinks from one queue. It used to be one list of 64 with the OLDEST dropped when it was full, whatever it was: a flood of orders on the broker's topic
 // pushed out the report that ends a job (the port stayed "busy" for ever, which holds back every restart and every update from the panel). Now every item has a class with a limit of its own: when a class

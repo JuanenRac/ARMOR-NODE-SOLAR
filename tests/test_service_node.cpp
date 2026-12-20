@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR host tests - the service mode as the server sees it: a whole swap and a whole short stop walked with a simulated group, the refusals, a restart in the middle.
 // With "--emit DIR" every message it wrote is left there, to be checked against ARMOR-COMMON's schemas or fed to the server.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdint>
 #include <fstream>
 #include <string>

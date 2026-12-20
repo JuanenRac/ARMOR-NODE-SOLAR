@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+# GPL-3.0-or-later - see LICENSE
 """Check that what the interrupt handlers of the soft serial ports touch lives in internal memory.
 
 Usage:  python tests/check_isr_memory.py

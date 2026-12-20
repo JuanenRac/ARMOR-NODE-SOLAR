@@ -1,7 +1,7 @@
 /* ARMOR-NODE-SOLAR node panel - writing to Pylontech batteries from the node itself: one guided operation at a time and the campaign that updates a stack module by module (administrators,
    HTTPS only). The node checks everything again (main/battery_maintenance.cpp): the setting, the administrator, the password asked again, the serial number typed, arm then execute with a
    one-time token that never leaves the node, one operation per port. Loaded only when the page is opened; it uses the helpers of app.js.
-   Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later. */
+   Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later. */
 "use strict";
 
 // The operations by group, as the node's table has them (core/battery_ops.hpp; tests/check_battery_panel.py compares the two).

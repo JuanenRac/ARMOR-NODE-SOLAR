@@ -1,3 +1,5 @@
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
 // ARMOR-NODE-SOLAR - host tests of the optional readings of an inverter in the standard dialect: the second PV input (QPIGS2) and the units of a parallel system (QPGS0...).
 // The replies are the ones the public mpp-solar project lists as examples; no real inverter has been read, and no inverter with two inputs or in parallel has been met.
 #include <cstdio>

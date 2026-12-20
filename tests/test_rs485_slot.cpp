@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR host tests - the RS-485 port of the base board, port 12 (evidence: simulator): its place after the USB inverter, its fixed pins, that it lives next to the ten
 // multiplexer ports, that it is emulated in either profile, the migration of an older settings file and what is stored. The s3-eth board, which has none, is in test_board_eth.cpp.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdio>
 #include <string>
 

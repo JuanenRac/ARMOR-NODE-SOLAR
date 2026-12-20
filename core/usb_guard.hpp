@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - what the node does when something is on its USB socket but cannot be enumerated (bad data lines, bad cable, no 5 V).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // The USB host of ESP-IDF 5.5 has no call that says "a device is there and its enumeration failed": its clients only hear of a device after it enumerated (usb_host_lib_info counts devices, not
 // failures, and the enumeration filter is asked only once the device descriptor was read). What there is are the error lines of its enumeration and hub drivers (tags ENUM and HUB), written by the

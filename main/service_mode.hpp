@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR - the battery service mode on the board: the orders of the server, the state of the sessions, and what stays quiet while a group is being worked on. Call start() before the broker
 // link starts; the port tasks call observe() and blocked(). Nothing here has run on a board.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <string>
 

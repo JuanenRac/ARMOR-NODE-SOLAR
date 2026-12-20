@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - a restart never cuts an operation on a battery: a battery left in the middle of its firmware update stays in its bootloader. Pure code, tested on a computer.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstdint>
 

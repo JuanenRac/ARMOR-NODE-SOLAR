@@ -2,7 +2,7 @@
 """ARMOR-NODE-SOLAR - guard on tools/frames_to_fixture.py: it keeps the entries of a capture, skips cut lines and refuses a sign-in.
 
 Usage:  python tests/check_frames_tool.py
-Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 """
 import subprocess
 import sys

@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR - the line test of a serial port, a check for a multimeter: the node holds the line of an emulated port at one fixed level for a while and then at the opposite one, so
 // that the owner can measure the voltage of the pair (A-B of an RS-485 line) with a multimeter and tell a wiring fault from a protocol fault.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // It sends no frame of any protocol and writes nothing to any equipment: the only thing the node does is to keep its TX pin high (mark, the idle level of a UART) or low (break), with the
 // direction pin of an RS-485 transceiver (DE with /RE) on, so that the transceiver drives the pair. It is only for an emulated port that has a TX pin (the board's own RS-485, port 12,

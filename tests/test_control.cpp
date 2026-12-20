@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR - host tests of the orders the server can give a node (core/control_gate.hpp): the strict reading of the order against the shared vectors, the one-time token bound to its operation
 // (once, in time, the right one, never again), the refusals (too soon, busy, already in that state), the state machine (running, paused, standby, maintenance, identify), the standby that survives
 // a restart, the wait of a rolling restart, and the answers the node publishes against the shared vectors.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 // Nothing here touches hardware or a network: the clock is a number the test moves. Run it with the folder of the shared vectors (ARMOR-COMMON/conformance) as the argument.
 #include <cmath>
 #include <cstdint>

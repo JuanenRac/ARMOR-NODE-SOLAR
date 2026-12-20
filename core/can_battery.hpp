@@ -13,7 +13,7 @@
 // Source: the publicly circulated Pylontech low-voltage CAN layout as the OpenDTU-OnBattery project decodes it; written again here. NOTHING has been read from a battery, and other
 // revisions of the layout exist (they drop 0x359 and 0x35C): a frame that is not here is only shown raw, never guessed.
 // The node sends nothing but, when the owner asks for it, the keepalive 0x305 (eight zero bytes) that some batteries wait for.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <array>
 #include <cstddef>

@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the interface of a protocol driver: what to ask, how to read the answer, what it adds up to.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // A driver touches no hardware and no clock: the poller gives it the bytes and tells it when a question was not answered, and sends the bytes it asks for. Only reading
 // requests exist in any driver. The families spoken here are binary (Modbus RTU, DALY, JBD, JK) or a passive text stream (VE.Direct); the ASCII families of Voltronic stay in

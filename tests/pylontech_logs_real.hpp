@@ -1,3 +1,5 @@
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
 // Answers of real Pylontech batteries (US2000C and US2KBPL, prompt pylon_debug>), copied from captures of their console with the serial number removed: the fixtures the parsers are tested with.
 #pragma once
 

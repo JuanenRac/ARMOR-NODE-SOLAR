@@ -4,7 +4,7 @@
 Usage:  python tests/check_protocols.py
 
 Skipped when ARMOR-COMMON is not next to this repository, or does not have the catalogue yet.
-Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 """
 import json
 import re

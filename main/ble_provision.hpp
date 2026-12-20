@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - configuration over Bluetooth Low Energy, for an app on a phone (the same operations as the panel, framed as JSON on a GATT byte stream).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // For a node with no Ethernet cable (or no address yet): the phone finds "ARMOR-xxxxxx", connects, and configures the node's name, Wi-Fi station,
 // address, broker and the rest, with the same set-up code and the same users as the panel. The protocol is in docs/BLE_PROVISIONING.md. Nothing

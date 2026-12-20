@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - host tests of the capture of the exchanges with the inverters and batteries (core/frame_capture.hpp), of the poller that feeds it and of its settings: the ring is bounded, off by
-// default, refuses anything that looks like a sign-in, and never sees what is not the polling. No real device was used. Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// default, refuses anything that looks like a sign-in, and never sees what is not the polling. No real device was used. Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdio>
 #include <string>
 #include <vector>

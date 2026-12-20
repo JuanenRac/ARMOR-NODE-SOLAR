@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the correction of an inverter's current and power readings by a factor per port.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // Some inverters read a little high or low against an external meter. Each inverter port may carry two factors (1.00 by default: nothing changes):
 //   current factor: the battery's charge and discharge current, the PV current (and the second PV input's), the charging current of the units of a parallel system.

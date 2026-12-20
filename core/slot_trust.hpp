@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR - which of the two application slots may be started by hand. An upload can leave in the idle slot an image whose signature was never checked, so a slot is only started when
 // what it holds now is proved: the signature of the releases over its manifest (project, the board of THIS node, version and the hash computed from the flash now), or the very bytes
 // of an image that already ran on this node and was confirmed. Nothing stored is believed on its own. Pure: tested on a computer.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <string>
 #include <string_view>

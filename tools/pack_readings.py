@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """ARMOR-NODE-SOLAR - compresses the style sheet of the readings page for embedding in the firmware.
-Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 
     pack_readings.py SOURCE.css TARGET.gz
 

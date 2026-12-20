@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR - host test of the battery service mode driven by a fixed pseudo-random sequence of orders (core/service_session.hpp): the verification of a group against every plan,
 // the warnings before a change, and the machine that opens, steps, watches, answers, cancels, keeps and restores sessions. The sequence never changes (a fixed seed), so a failure is always the
 // same failure. It checks what must hold whatever is asked: the limits of the lists, the names of the enums and that nothing leaves the machine in a state it cannot write. No hardware.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cmath>
 #include <cstdint>
 #include <cstdio>

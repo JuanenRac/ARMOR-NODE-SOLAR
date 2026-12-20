@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+# GPL-3.0-or-later - see LICENSE
 """What keeps the internal memory free with several battery stacks stays in place: the port tasks keep their data in the external memory, and the readings are never joined in one text.
 
 Usage:  python tests/check_memory_routing.py        (reads main/, no build)

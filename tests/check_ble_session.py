@@ -4,7 +4,7 @@
 #   2. a request no longer carries the number of the connection it arrived in, or the worker no longer drops a request (and an answer) whose connection is gone;
 #   3. a connection or a disconnection no longer changes that number under the lock, or no longer empties the queue of requests that were waiting, which is how a request of one phone was
 #      answered, with the session of the next one, to a phone that did not ask.
-# Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 from __future__ import annotations
 
 import re

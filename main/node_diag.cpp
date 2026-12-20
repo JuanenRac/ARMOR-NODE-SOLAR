@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the core dump in flash and the diagnostic package. Nothing here has run on a board; what goes into the package is decided in core/diag_package.hpp and tested on a computer.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // Everything that reads flash (the check of the core dump, its summary) is done ONCE, from init(), which the guard's start calls in the main task: the tasks that report (node-health) keep their
 // stack in the external RAM and must never touch the flash. The routes that hand the dump out are the panel's, behind its login and its admin role; this file never decides who may ask.

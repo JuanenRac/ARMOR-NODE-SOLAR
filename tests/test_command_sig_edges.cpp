@@ -1,5 +1,5 @@
 // A.R.M.O.R. host test - the edges of the signature check of the commands (core/command_sig.hpp): every refusal, the memory of nonces, the clock window and the replay floor. No hardware.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdint>
 #include <cstdio>
 #include <string>

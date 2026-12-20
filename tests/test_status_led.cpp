@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - host tests of the status LED (core/status_led.hpp) and of its setting. No LED was used.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdio>
 #include <string>
 

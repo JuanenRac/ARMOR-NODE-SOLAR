@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the rule of the gateway watch: when the Wi-Fi station says it is connected but the gateway stops answering, the link is dead and only a fresh association brings it back.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // The radio can stay "connected" (no disconnect event, a good signal) while the node is no longer reachable: the gateway itself stops answering it until the node is reset by hand. The
 // network code pings the gateway from time to time and gives this class the outcome of each round; the class decides. One lost packet is not an outage: a round counts as answered when AT

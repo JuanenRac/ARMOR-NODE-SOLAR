@@ -1,5 +1,5 @@
 // ARMOR - how long a web request may take to bring its body, and how the rest of a body that nobody wanted is read away. No hardware.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // Each of the two servers (plain and HTTPS) has ONE thread. A client that sends a body a few bytes at a time used to keep it for as long as it liked: the limit of fifteen seconds
 // without a byte was renewed with every byte. Two more places kept the thread: a request refused BEFORE its body was read (wrong login, no session, a body that is too large) leaves the

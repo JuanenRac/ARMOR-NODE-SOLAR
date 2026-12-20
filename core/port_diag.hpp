@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - why a port that hears bytes reads nothing: what those bytes look like, and the one line the node says about it.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // A port is "garbled" when bytes arrive and none of them is an answer. What they look like says where to look:
 //   flat    nearly all 0x00 or 0xFF: nothing is driving the receive line (a loose or missing wire, no level converter, the equipment off);

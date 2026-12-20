@@ -1,5 +1,5 @@
 // ARMOR-NODE-HMI - host tests of the broker watchdog rule: a broker that stays down is left for the next saved one, a client that does not exist is built again, a working one is never touched.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 // A scripted broker stands in for the network: it answers or not at each round, and the test plays the node's task around the rule.
 #include <cstdio>
 #include <vector>

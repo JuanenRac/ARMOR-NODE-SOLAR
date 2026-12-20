@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR - the modules of a battery stack that stop answering (pure logic, tested on a computer; nothing here has run on a board).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // A Pylontech console lists the modules of a stack in its `pwr` table. A module that is taken away (or dies) may stay in that table for a long time, and the node asks it
 // for its cells every turn and keeps what it said last: a "ghost" that counts in the stack, in its alarms and in its totals. This class watches, per module number, whether the

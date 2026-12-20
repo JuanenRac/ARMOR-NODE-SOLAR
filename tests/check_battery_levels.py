@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+# GPL-3.0-or-later - see LICENSE
 """Check the Readings page's battery states: the three levels, the cells that are not read and the blink of a cell of poor health.
 
 Usage:  python tests/check_battery_levels.py
