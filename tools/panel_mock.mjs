@@ -1,4 +1,9 @@
 #!/usr/bin/env node
+// =============================================================================
+// ARMOR-NODE-SOLAR - tools/panel_mock.mjs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 /**
  * ARMOR-NODE-SOLAR - a stand-in for a solar node, to work on the web panel without a board.
  * Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.

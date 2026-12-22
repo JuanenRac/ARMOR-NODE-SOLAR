@@ -1,3 +1,8 @@
+// =============================================================================
+// ARMOR-NODE-SOLAR - core/can_battery.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // ARMOR-NODE-SOLAR - a low-voltage battery that talks only CAN, read by the node itself: the frames a battery sends towards an inverter in the Pylontech layout, and the raw view of
 // everything heard, to find out what an unknown battery says. Standard (11-bit) identifiers, usually 500 kbit/s, numbers little-endian.
 //   0x351 charge voltage (u16, 0.1 V), charge current limit (s16, 0.1 A), discharge current limit (s16, 0.1 A), discharge voltage (u16, 0.1 V, when the frame has eight bytes)
