@@ -76,6 +76,11 @@ def main() -> int:
     start = function_body(manager, "std::string start_probe(")
     if "solar::linetest::allowed(slot.status.soft, slot.config.tx >= 0)" not in start or "line_not_available" not in start:
         problems.append("start_probe does not refuse the line test for a port that is not emulated")
+    # --- the port probe is serial only: it has no way to the CAN bus, and its `can_transmit` default (the TX pin of a port) is always overwritten by the node
+    if re.search(r"#include\s+\"[^\"]*(can_transmit|can_battery|can_link)|twai_|TxGate", probe):
+        problems.append("core/port_probe.hpp reaches the CAN bus: the probe must stay serial only")
+    if len(re.findall(r"probe::Setup\s+\w+\s*;", manager)) != 1 or len(re.findall(r"setup\.can_transmit\s*=\s*has_tx\s*;", manager)) != 1:
+        problems.append("the node builds a probe Setup that does not set can_transmit from the pins of the port")
     # --- the CAN input only listens
     if "TWAI_MODE_LISTEN_ONLY" not in can_link or "g_settings.listen_only ? TWAI_MODE_LISTEN_ONLY : TWAI_MODE_NORMAL" not in can_link:
         problems.append("the CAN controller is not started in listen-only mode when the settings say so")
