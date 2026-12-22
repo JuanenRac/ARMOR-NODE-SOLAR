@@ -8,6 +8,8 @@ All notable changes to this project are documented here.
 
 - The name and e-mail of the author are now in the file headers and at the start of the README.
 
+- **A test holds the factory state of the CAN bus as listen only and silent:** `can.transmit` and `can.keepalive` are off, `can.listen_only` is on, the shown and the stored documents say so, and an empty document or a stored one without the key keeps sending off.
+
 - **Sending on the CAN bus of a battery stays off and has a bench test:** the switch of the CAN page shows its warning as a notice, and `docs/BENCH_TESTS.md` has the steps to try it before turning it on.
 
 - **The switch that keeps what the equipment says of its model has its checkbox in the panel:** a Pylontech port that speaks the console and a Modbus port of an SMG II (or automatic) show *Keep what the equipment says of its model* (eight languages, off by default, as in the settings file), with the note that it is only a reading and that the answers leave with the copy of the equipment. A guard in `tests/check_panel_text.py`; checked on a computer only, not on a board.
