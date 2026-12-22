@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- **The decoders of a 3 kW Voltronic-family inverter are tested with the answers of such a unit, and a masked serial number is accepted:** `tests/test_voltronic_transcript.cpp` feeds the decoders (`QMN`, `QVFW`, `QVFW2`, `QID`, `QPIGS`, `QPIRI`, `QDI`, `QFLAG`, `QMCHGCR`, `QMUCHGCR`, `QPIWS`, `QMOD`) the text one unit gave to its reading questions, checks the refusals (`NAK` is never taken for a value) and runs the poller against a fake unit that answers like that one, checking that every question on the wire is a reading question (nothing is ever written) and that the model name goes out in the message. `QID` of that unit answers a serial number with asterisks in front (`**********0024`); the decoder now takes it as it comes (at least one real character is still needed). Evidence: simulator. Pending on the real equipment: ask the same reading questions to the owner's inverter through the node in listen-and-read mode and compare the model name, serial number, firmware, ratings and flags published with those the inverter's own display shows; nothing has been written to any inverter.
+
 - The name and e-mail of the author are now in the file headers and at the start of the README.
 
 - **Sending on the CAN bus of a battery stays off and has a bench test:** the switch of the CAN page shows its warning as a notice, and `docs/BENCH_TESTS.md` has the steps to try it before turning it on.
