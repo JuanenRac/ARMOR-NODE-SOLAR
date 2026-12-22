@@ -1,4 +1,9 @@
 #!/usr/bin/env node
+// =============================================================================
+// ARMOR-NODE-SOLAR - tools/make_screenshots.mjs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 /**
  * Takes the screenshots of the README: the web panel of the node in a real browser (headless Microsoft Edge) against the stand-in node of tools/panel_mock.mjs,
  * which answers with made-up sample data. Nothing real is behind them.
