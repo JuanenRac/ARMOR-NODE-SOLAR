@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- **The port probe is shown to be serial only, with a test that a port without a TX pin never writes:** the `can_transmit` field of the probe setup means the TX pin of a serial port (not the CAN bus of a battery, which has its own gate and its switch, off by default) and the node always sets it from the pins of the port, so its default cannot reach a real port. The field's comment now says so; a host test runs every combination of emulated, inverter, fast, extended and inverted ports with no TX pin and checks that no byte is written, and the lock check fails if the probe code reaches the CAN gate or the node builds a probe setup without setting that field. Host tests only; no behaviour change, nothing tried on a board.
+
 - The name and e-mail of the author are now in the file headers and at the start of the README.
 
 - **Sending on the CAN bus of a battery stays off and has a bench test:** the switch of the CAN page shows its warning as a notice, and `docs/BENCH_TESTS.md` has the steps to try it before turning it on.

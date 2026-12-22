@@ -992,7 +992,30 @@ static void test_extended_answers_are_found() {
   CHECK(judge(bytes(":154\n"), bytes(":154\n:5044408\n")).result == Result::kAnswer && judge(bytes(":154\n"), bytes(":154\n")).result == Result::kEcho);
 }
 
+// A probe whose port has no TX pin never writes a byte, whatever else was asked for (the extended level, the faster speeds, an inverter or an emulated port). `can_transmit` is the TX pin of a serial
+// port, not the CAN bus of a battery: the CAN side has its own gate and switch (tests/test_can_transmit.cpp). The node always sets this field from the pins of the port (main/solar_manager.cpp).
+static void test_a_port_without_tx_never_writes_whatever_is_asked() {
+  for (int mask = 0; mask < 32; ++mask) {
+    g_now = 0;
+    Setup setup;
+    setup.can_transmit = false;
+    setup.emulated = (mask & 1) != 0;
+    setup.inverter = (mask & 2) != 0;
+    setup.fast = (mask & 4) != 0;
+    setup.extended = (mask & 8) != 0;
+    setup.invert = (mask & 16) != 0;
+    setup.max_baud = setup.emulated ? 19200 : 115200;
+    Probe p(setup, fake_clock());
+    FakeLine line;
+    line.mode = FakeLine::Mode::kEcho;   // a line that would repeat anything written: any write would show
+    run(p, line);
+    CHECK(line.writes.empty() && p.progress().sent == 0);
+    CHECK(p.progress().total > 0);   // it did listen
+  }
+}
+
 int main() {
+  test_a_port_without_tx_never_writes_whatever_is_asked();
   test_extended_questions_are_the_documented_frames();
   test_the_extended_lock_takes_only_those_readings();
   test_the_extended_probe_asks_more_and_the_standard_one_does_not();

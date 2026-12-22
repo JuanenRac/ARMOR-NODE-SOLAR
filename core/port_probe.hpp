@@ -603,7 +603,7 @@ class Log {
 struct Setup {
   int port = 1;                   // 1 to 10, for the record
   bool emulated = false;          // a software port: 8N1, normal polarity and the slow speeds only
-  bool can_transmit = true;       // a port with no TX pin only listens
+  bool can_transmit = true;       // the port has a TX pin; with none it only listens. NOT the CAN bus of a battery (that has its own gate and switch, off by default): the node always sets this from the pins of the port
   int baud = 2400;                // the port's own settings, tried first
   bool invert = false;
   int max_baud = 115200;          // what the port can do at all: softuart::kMaxBaud for an emulated one
