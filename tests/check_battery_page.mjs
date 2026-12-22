@@ -1,3 +1,8 @@
+// =============================================================================
+// ARMOR-NODE-SOLAR - tests/check_battery_page.mjs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // ARMOR-NODE-SOLAR - the battery page of the panel run for real (panel/text.js, app.js and maintenance.js) against a made-up browser and made-up answers of the node: what is shown over
 // plain HTTP, with the writes off, while an operation is armed, running and ended, and along a campaign; that the password goes only with an order and is then forgotten, and that the
 // page never offers to execute what another session armed. In the eight languages.

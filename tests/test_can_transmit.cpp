@@ -249,6 +249,17 @@ int main() {
     wrong.clear();
     config::load("{\"can\":{\"enabled\":false}}", base, refused, wrong);
     CHECK(!refused.can.transmit);
+    // the factory state is listen only and silent: the stored and the shown document both say so, and an empty document or a stored one without the key keeps it
+    CHECK(base.can.listen_only && !base.can.keepalive);
+    CHECK(has(config::to_json(base, true), "\"transmit\":false") && has(config::to_json(base, false), "\"transmit\":false"));
+    wrong.clear();
+    config::Settings empty;
+    config::load("{}", base, empty, wrong);
+    CHECK(!empty.can.transmit && empty.can.listen_only);
+    wrong.clear();
+    config::Settings stored_without_key;
+    config::load("{\"can\":{\"enabled\":true,\"listen_only\":false}}", base, stored_without_key, wrong);
+    CHECK(!stored_without_key.can.transmit);
   }
   if (failures == 0) std::printf("CAN_TRANSMIT_TEST=PASS\n");
   return failures == 0 ? 0 : 1;
