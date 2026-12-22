@@ -539,10 +539,16 @@ inline bool parse_qpiri(const std::string& text, Ratings& out) {
 
 // ---- QID, QVFW, QET: the serial number, the firmware and the energy the panels have made in all -------------------------------------------
 
-// QID answers the serial number: 8 to 20 digits (some units use letters too).
+// QID answers the serial number: 8 to 20 digits (some units use letters too, and some mask all but the last digits with asterisks: "**********0024").
 inline bool parse_qid(const std::string& text, std::string& serial) {
   if (text.size() < 8 || text.size() > 20) return false;
-  for (const char c : text) if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'))) return false;
+  bool real_character = false;
+  for (const char c : text) {
+    if (c == '*') continue;
+    if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'))) return false;
+    real_character = true;
+  }
+  if (!real_character) return false;
   serial = text;
   return true;
 }
