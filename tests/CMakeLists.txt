@@ -103,6 +103,8 @@ add_executable(test_log_line test_log_line.cpp)
 add_executable(test_store_check test_store_check.cpp)
 # the heartbeat of the tasks that carry the node's work: when one counts as stuck and what excuses it
 add_executable(test_task_beat test_task_beat.cpp)
+# the exact limits of the recovery of a panel that does not answer, of the book of answers kept from the equipment and of the DALY fault names
+add_executable(test_edges_recovery_book_faults test_edges_recovery_book_faults.cpp)
 # how long a web request may take to bring its body, and reading away what a refused request left
 add_executable(test_body_guard test_body_guard.cpp)
 add_executable(test_diag test_diag.cpp)
@@ -147,6 +149,7 @@ add_test(NAME broker_failover COMMAND test_broker_failover)
 add_test(NAME log_line COMMAND test_log_line)
 add_test(NAME store_check COMMAND test_store_check)
 add_test(NAME task_beat COMMAND test_task_beat)
+add_test(NAME edges_recovery_book_faults COMMAND test_edges_recovery_book_faults)
 add_test(NAME body_guard COMMAND test_body_guard)
 add_test(NAME mqtt_tls COMMAND test_mqtt_tls)
 add_test(NAME base COMMAND test_base)
