@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- **The workflows that fetch other repositories try a failed clone again:** up to three attempts with a short wait, so a network hiccup no longer turns the run red.
+
 - **Host tests of the edges of the networks that may use the web panel, with no change of the firmware:** `tests/test_small_edges.cpp` also reads `core/admin_sources.hpp` directly (the panel test reached it only through `allowed()`): an address with a missing, extra, empty or too large part leaves the answer untouched, the prefixes 0, 31 and 32, exactly eight entries and the one over, exactly the longest text and the first character over it, a tab is not a blank, the edge of every private range of the default (one address inside and one outside each end), that an address the node could not read is not let in even by a list that names everybody, and that a list that cannot be read falls back to the house. The count of test programs does not change. Host test only, not tried on a board.
 - **The code files carry the header of authorship:** the name of the repository and the path of the file, the author with the mail and the licence, in the comment style of each language (comments only, no change of behaviour).
 
