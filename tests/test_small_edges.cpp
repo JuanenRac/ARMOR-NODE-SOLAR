@@ -1,10 +1,12 @@
 // A.R.M.O.R. host test - the edges of the small rules shared by the nodes: the record of a slot (core/slot_trust.hpp), the match of an MQTT topic (core/mqtt_topic.hpp), the stored
-// certificate authority (core/mqtt_tls.hpp), the lock of the sensitive requests (core/sensitive_lock.hpp) and the link and signal watches (core/link_watch.hpp). No hardware.
+// certificate authority (core/mqtt_tls.hpp), the lock of the sensitive requests (core/sensitive_lock.hpp), the link and signal watches (core/link_watch.hpp) and the reading of the networks that may use the panel (core/admin_sources.hpp). No hardware.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
+#include <cstdint>
 #include <cstdio>
 #include <string>
 #include <vector>
 
+#include "../core/admin_sources.hpp"
 #include "../core/json.hpp"
 #include "../core/link_watch.hpp"
 #include "../core/mqtt_tls.hpp"
@@ -262,6 +264,49 @@ void watches() {
   CHECK(s.observe(t + 20 + kGoodSignalResetSeconds, true, -50, false) == SignalAction::kNone);
   CHECK(s.next_pause_seconds() == kFirstRoamPauseSeconds);                               // a long good time resets the pause
 }
+
+// ---- admin_sources: the edges of the reading of an entry and of a list, which the panel's network test reaches only through allowed() ----
+std::uint32_t admin_ip(const char* text) {
+  std::uint32_t value = 0;
+  const bool ok = armor::adminsrc::parse_address(text, value);
+  CHECK(ok);
+  return value;
+}
+
+void admin_edges() {
+  using namespace armor::adminsrc;
+  std::uint32_t value = 7;
+  for (const char* bad : {"", ".", "1.2.3", "1.2.3.4.5", "1.2.3.", ".1.2.3", "1..2.3", "256.1.1.1", "1000.1.1.1", "1.2.3.4 ", " 1.2.3.4", "1.2.3.4/24", "1.2.3.-4", "1,2,3,4"}) {
+    CHECK(!parse_address(bad, value));
+    CHECK(value == 7);   // a refused address leaves the answer as it was
+  }
+  CHECK(parse_address("0.0.0.0", value) && value == 0);
+  CHECK(parse_address("255.255.255.255", value) && value == 0xFFFFFFFFu);
+  Network net;
+  CHECK(parse_entry("  192.168.0.7/24  ", net) && net.base == admin_ip("192.168.0.0") && net.mask == 0xFFFFFF00u);
+  CHECK(parse_entry("1.2.3.4/0", net) && net.base == 0 && net.mask == 0);
+  CHECK(parse_entry("1.2.3.4/32", net) && net.base == admin_ip("1.2.3.4") && net.mask == 0xFFFFFFFFu);
+  CHECK(parse_entry("1.2.3.5/31", net) && net.base == admin_ip("1.2.3.4") && net.mask == 0xFFFFFFFEu);
+  for (const char* bad : {"", "   ", "/24", "1.2.3.4/", "1.2.3.4/33", "1.2.3.4/100", "1.2.3.4/-1", "1.2.3.4/2a", "1.2.3.4/ 8", "1.2.3.4 /8", "1.2.3.4//8", "1.2.3/24", "x/8"}) CHECK(!parse_entry(bad, net));
+  std::vector<Network> list;
+  CHECK(parse_list("     ", list) && list.empty());
+  CHECK(parse_list(" 10.0.0.0/8 , 192.168.0.1 ,172.16.0.0/12", list) && list.size() == 3 && list[1].mask == 0xFFFFFFFFu);
+  CHECK(parse_list("1.1.1.1,1.1.1.2,1.1.1.3,1.1.1.4,1.1.1.5,1.1.1.6,1.1.1.7,1.1.1.8", list) && list.size() == kMaxEntries);   // exactly the most
+  CHECK(!parse_list("1.1.1.1,1.1.1.2,1.1.1.3,1.1.1.4,1.1.1.5,1.1.1.6,1.1.1.7,1.1.1.8,1.1.1.9", list));
+  CHECK(!parse_list(",", list) && !parse_list("10.0.0.0/8,\t192.168.0.1", list));   // only spaces are blanks
+  CHECK(valid_list("10.0.0.0/8" + std::string(kMaxText - 10, ' ')));                // exactly the longest text is read
+  CHECK(!valid_list("10.0.0.0/8" + std::string(kMaxText - 9, ' ')));               // the first character over is refused
+  CHECK(valid_list(std::string(kMaxText, ' ')) && !valid_list(std::string(kMaxText + 1, ' ')));
+  // the edges of every private range of the default, and an address the node could not read
+  for (const char* house : {"10.0.0.0", "10.255.255.255", "172.16.0.0", "172.31.255.255", "192.168.0.0", "192.168.255.255", "169.254.0.0", "169.254.255.255", "127.0.0.0", "127.255.255.255", "100.64.0.0", "100.127.255.255"}) CHECK(is_private(admin_ip(house)) && allowed(admin_ip(house), ""));
+  for (const char* away : {"9.255.255.255", "11.0.0.0", "172.15.255.255", "172.32.0.0", "192.167.255.255", "192.169.0.0", "169.253.255.255", "169.255.0.0", "126.255.255.255", "128.0.0.0", "100.63.255.255", "100.128.0.0", "255.255.255.255"}) CHECK(!is_private(admin_ip(away)) && !allowed(admin_ip(away), ""));
+  CHECK(!is_private(0) && !allowed(0, "0.0.0.0/0") && !allowed(0, "10.0.0.0/8"));   // not even a list that names everybody lets in an address that was not read
+  CHECK(allowed(admin_ip("1.2.3.4"), "1.2.3.4/31") && allowed(admin_ip("1.2.3.5"), "1.2.3.4/31") && !allowed(admin_ip("1.2.3.6"), "1.2.3.4/31") && !allowed(admin_ip("1.2.3.3"), "1.2.3.4/31"));
+  CHECK(allowed(admin_ip("8.8.8.8"), "10.0.0.0/8, 8.8.8.8"));   // the last of the list counts too
+  // a list that cannot be read falls back to the house, never to everybody
+  for (const char* bad : {"garbage", "192.168.0", "10.0.0.0/8,,10.1.0.0/16", ",", "10.0.0.0/8,"}) CHECK(allowed(admin_ip("192.168.0.50"), bad) && !allowed(admin_ip("8.8.8.8"), bad));
+}
+
 }  // namespace
 
 int main() {
@@ -270,6 +315,7 @@ int main() {
   certificates();
   locks();
   watches();
+  admin_edges();
   std::printf(g_failures == 0 ? "small edges: all checks passed\n" : "small edges: %d checks failed\n", g_failures);
   return g_failures == 0 ? 0 : 1;
 }
