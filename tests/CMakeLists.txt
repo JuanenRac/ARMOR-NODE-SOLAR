@@ -41,6 +41,8 @@ add_executable(test_can test_can.cpp)
 add_executable(test_can_transmit test_can_transmit.cpp)
 # the further reading questions, the Seplos and Growatt readers and the guard that none of them writes
 add_executable(test_readonly test_readonly.cpp)
+# the answers of a 3 kW Voltronic-family unit (model name, serial, status, ratings, flags, current lists) through the decoders and the poller, with a fake unit
+add_executable(test_voltronic_transcript test_voltronic_transcript.cpp)
 # the fault names, identities and further battery protocols (PACE, Seplos alarms, the Pylontech system commands), the extremes of a CAN battery and the owner's own labels
 add_executable(test_equipment_more test_equipment_more.cpp)
 # the locks that are on by default
@@ -117,6 +119,7 @@ add_test(NAME rs485_slot COMMAND test_rs485_slot)
 add_test(NAME can COMMAND test_can)
 add_test(NAME can_transmit COMMAND test_can_transmit)
 add_test(NAME readonly COMMAND test_readonly)
+add_test(NAME voltronic_transcript COMMAND test_voltronic_transcript)
 add_test(NAME equipment_more COMMAND test_equipment_more)
 add_test(NAME sensitive_lock COMMAND test_sensitive_lock)
 add_test(NAME battery_history COMMAND test_battery_history)
