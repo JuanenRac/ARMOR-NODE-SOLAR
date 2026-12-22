@@ -1,3 +1,8 @@
+// =============================================================================
+// ARMOR-NODE-SOLAR - tests/check_login_panel.mjs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // ARMOR-NODE-SOLAR - the sign-in and set-up screens of the panel run for real (panel/text.js and app.js) against a made-up browser and a made-up node: what is typed stays when another of the
 // eight languages is chosen (which draws the screen again), only what the node reads goes with the sign-in, and the passwords are forgotten once the node has taken them.
 //   node tests/check_login_panel.mjs

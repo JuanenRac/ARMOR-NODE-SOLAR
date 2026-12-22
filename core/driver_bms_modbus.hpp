@@ -1,3 +1,8 @@
+// =============================================================================
+// ARMOR-NODE-SOLAR - core/driver_bms_modbus.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // ARMOR-NODE-SOLAR - four battery management systems read over Modbus RTU: PACE, DALY (the Modbus map), JK (the Modbus map) and Seplos V3. Read only: request() builds
 // function 0x03 or 0x04 and nothing else, whatever it is given. Only one battery is asked, at the address named below.
 // Registers and scales, from public documents (nothing is guessed; what they do not say is not read):
