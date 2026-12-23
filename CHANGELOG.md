@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **The pictures of the web panel are taken again:** they showed an earlier version of the panel; they are the real panel over made-up data.
+
 ## [0.8.1.7] - Retries for failed clones, tests of the web panel network list and the author header on the code files
 
 ### Changed
