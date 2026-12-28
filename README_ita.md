@@ -293,7 +293,7 @@ ARMOR-NODE-SOLAR/
 * Provato su una scheda: lettura di batterie Pylontech e di un inverter PI30 da 5 kW via RS232, Wi-Fi, la scheda ESP32-S3-ETH, MQTT, pannello web, il rilevamento di una porta muta e un aggiornamento via rete. L'unica scrittura provata su una batteria è l'azzeramento dei contatori.
 * Il codice di configurazione, l'accesso con limite di password errate, il PIN Bluetooth e gli aggiornamenti firmati sono testati sull'host; non c'è stata una revisione indipendente.
 * I controlli di hash e firma Ed25519 e la logica di ripristino passano sull'host; su una scheda è stato fatto un aggiornamento via rete.
-* La scrittura sulle batterie Pylontech è disattivata per impostazione predefinita; su una batteria reale è stato provato solo l'azzeramento dei contatori, il resto solo contro un simulatore.
+* La scrittura sulle batterie Pylontech è disattivata per impostazione predefinita; su una batteria reale è stato provato solo l\'azzeramento dei contatori, il resto solo contro un simulatore.
 
 **Prossimi passi**
 
