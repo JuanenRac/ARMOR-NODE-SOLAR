@@ -27,14 +27,14 @@ GPL-3.0-or-later - see LICENSE
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 o successiva">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Linguaggio">
   <img src="https://img.shields.io/badge/Devices-Voltronic%20%C2%B7%20Pylontech-ffb020.svg" alt="Devices">
-  <img src="https://img.shields.io/badge/Tests-78%20host%20programs-2ea44f.svg" alt="Test">
+  <img src="https://img.shields.io/badge/Tests-79%20host%20programs-2ea44f.svg" alt="Test">
   <img src="https://img.shields.io/badge/Version-0.8.1.7-0f6cbd.svg" alt="Versione">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturità">
 </p>
 
 ---
 
-**Controllo di onestà - cosa funziona oggi:** Il firmware si compila nel contenitore ESP-IDF 5.5.5, il suo nucleo (le impostazioni, lo scambio con ogni tipo di apparecchio, l'aritmetica dell'UART emulata, il canale Bluetooth, i controlli di versione e firma: 33.000+ controlli in 78 programmi di test) è provato su un computer con apparecchi sostitutivi, i messaggi che produce sono accettati da ARMOR-COMMON e il pannello è stato esercitato in un browser contro un nodo sostitutivo. **Su una scheda reale è stato provato solo questo: la lettura di batterie Pylontech dalle sue porte, il Wi-Fi, MQTT e il pannello web.** Nessun inverter è stato collegato e nulla è stato scritto su una batteria; tutto il resto, compresi i formati degli inverter, non è confermato su hardware. I frame ANT-BMS dei suoi test sono stati catturati da altre persone sulle loro unità: questo progetto non ne ha letto nessuno di persona.
+**Controllo di onestà - cosa funziona oggi:** Il firmware si compila nel contenitore ESP-IDF 5.5.5, il suo nucleo (le impostazioni, lo scambio con ogni tipo di apparecchio, l'aritmetica dell'UART emulata, il canale Bluetooth, i controlli di versione e firma: 33.000+ controlli in 18 programmi di test) è provato su un computer con apparecchi sostitutivi, i messaggi che produce sono accettati da ARMOR-COMMON e il pannello è stato esercitato in un browser contro un nodo sostitutivo. **Su una scheda reale ha letto batterie Pylontech dalle sue porte e un inverter, ha servito Wi-Fi, MQTT e il pannello web ed è stato aggiornato via rete, e le batterie si vedono con tutte le celle in ARMOR-STUDIO e nell'app del telefono.** Non è stato scritto nulla in nessuna batteria; il resto non è confermato su hardware. I frame ANT-BMS dei suoi test sono stati catturati da altre persone sulle loro unità: questo progetto non ne ha letto nessuno di persona.
 
 ---
 
@@ -46,10 +46,10 @@ GPL-3.0-or-later - see LICENSE
 | Maturità | Funzionale |
 | Ruolo | Nodo di campo solare per ESP32-S3: inverter e batterie (famiglia: Field Nodes, padre: ARMOR-COMMON) |
 | Tecnologia | C++17, ESP-IDF 5.5.5, ESP32-S3 |
-| Test | 78 programmi host e 16 verifiche Python (`ctest`) |
+| Test | 79 programmi host e 16 verifiche Python (`ctest`) |
 | Apparecchiature | Inverter Voltronic / MPP Solar, batterie Pylontech, ANT-BMS; 10 porte seriali |
 | Gira su | ESP32-S3-WROOM-1 N16R8 o Waveshare ESP32-S3-ETH; test su host su qualsiasi computer |
-| Su hardware reale | Lettura di batterie Pylontech dalle sue porte, Wi-Fi, MQTT e pannello web. Inverter e scritture sulle batterie: non provati. Livello di evidenza: solo banco (una scheda sul banco del manutentore); non provato sul campo |
+| Su hardware reale | Lettura di batterie Pylontech e di un inverter, Wi-Fi, MQTT, pannello web e un aggiornamento via rete. Scrittura nelle batterie: non provata. Livello di prova: solo banco (una scheda sul banco dell'autore); non provato sul campo |
 | Licenza | GPL-3.0-or-later |
 
 **Vai a:** [Panoramica](#-panoramica) · [Architettura](#-architettura) · [Sicurezza](#-sicurezza-e-protezione) · [Interfacce](#-interfacce) · [Configurazione](#-configurazione) · [Avvio rapido](#-avvio-rapido) · [Test](#-test) · [Problemi](#-risoluzione-dei-problemi) · [Struttura](#-struttura-del-repository) · [Correlati](#-progetti-correlati)
@@ -63,12 +63,12 @@ Ogni riga è una parte di questo repository e il semaforo dice a che punto è og
 | Area | Stato | Cosa significa qui |
 |---|---|---|
 | Software | 🟢 | Il firmware compila nel contenitore ESP-IDF 5.5.5 per entrambe le schede (Wi-Fi ed Ethernet). |
-| Test | 🟢 | Superano 33.000+ controlli in 78 programmi host (`ctest`): le impostazioni, lo scambio con ogni tipo di apparecchiatura, la UART emulata, il canale Bluetooth e i controlli di versione. |
-| Protocolli e dati | 🟡 | I frame, i checksum e le letture di Voltronic, Pylontech e ANT-BMS sono verificati contro i frame documentati e campioni registrati; batterie Pylontech sono state lette su una scheda, un inverter reale non ancora. |
+| Test | 🟢 | Superano 33.000+ controlli in 79 programmi host (`ctest`): le impostazioni, lo scambio con ogni tipo di apparecchiatura, la UART emulata, il canale Bluetooth e i controlli di versione. |
+| Protocolli e dati | 🟡 | Trame, checksum e letture Voltronic, Pylontech e ANT-BMS sono verificati contro le trame documentate e campioni registrati; su una scheda sono stati letti batterie Pylontech e un inverter. |
 | Interfaccia | 🟡 | Il pannello web è stato usato su una scheda ed è anche esercitato in un browser contro una simulazione del nodo. |
-| Hardware | 🟡 | Provato su una scheda: la lettura di batterie Pylontech dalle sue porte, il Wi-Fi, MQTT e il pannello web. Inverter e scritture sulle batterie non sono stati provati. |
+| Hardware | 🟡 | Provato su una scheda: lettura di batterie Pylontech e di un inverter, Wi-Fi, MQTT, pannello web e un aggiornamento via rete. La scrittura nelle batterie non è stata provata. |
 | Sicurezza | 🟠 | Il codice di configurazione, l'accesso con limite di password errate, il PIN Bluetooth e gli aggiornamenti firmati sono testati sull'host; non c'è stata una revisione indipendente. |
-| Aggiornamenti | 🟠 | I controlli di hash e firma Ed25519 e la logica di ripristino passano sull'host; un aggiornamento via etere non è mai stato eseguito su una scheda. |
+| Aggiornamenti | 🟡 | I controlli di hash e firma Ed25519 e la logica di ripristino passano sull'host; su una scheda è stato fatto un aggiornamento via rete. |
 | Scrittura sulle apparecchiature | 🟠 | La scrittura sulle batterie Pylontech è disattivata per impostazione predefinita ed è stata provata solo contro un simulatore. |
 | Integrazione | 🟡 | I messaggi del nodo sono validati contro gli schemi condivisi e i vettori di conformità di ARMOR-COMMON. Il suo client MQTT viene provato contro un vero Mosquitto nei test, e MQTT è stato provato su una scheda. |
 | Documentazione | 🟢 | Otto lingue, la guida del firmware, le note di cablaggio e il registro delle modifiche sono aggiornati. |
@@ -223,7 +223,7 @@ cmake -S tests -B build/host && cmake --build build/host && ctest --test-dir bui
 python -I tools/armor_ci_validate.py
 ```
 
-78 programmi di test su host e 16 verifiche Python girano con `ctest`, compilati con `-Werror`.
+79 programmi di test su host e 16 verifiche Python girano con `ctest`, compilati con `-Werror`.
 
 Verifiche Python: i testi del pannello in otto lingue, i task, i percorsi di salvataggio, la sessione Bluetooth sotto il suo lock e i percorsi chiamati dal pannello (e, in alcuni nodi, i codici HTTP o i glifi dei caratteri)
 
@@ -288,11 +288,11 @@ ARMOR-NODE-SOLAR/
 
 **Limiti noti oggi**
 
-* I frame, i checksum e le letture di Voltronic, Pylontech e ANT-BMS sono verificati contro i frame documentati e campioni registrati; batterie Pylontech sono state lette su una scheda, un inverter reale non ancora.
+* Trame, checksum e letture Voltronic, Pylontech e ANT-BMS sono verificati contro le trame documentate e campioni registrati; su una scheda sono stati letti batterie Pylontech e un inverter.
 * Il pannello web è stato usato su una scheda ed è anche esercitato in un browser contro una simulazione del nodo.
-* Provato su una scheda: la lettura di batterie Pylontech dalle sue porte, il Wi-Fi, MQTT e il pannello web. Inverter e scritture sulle batterie non sono stati provati.
+* Provato su una scheda: lettura di batterie Pylontech e di un inverter, Wi-Fi, MQTT, pannello web e un aggiornamento via rete. La scrittura nelle batterie non è stata provata.
 * Il codice di configurazione, l'accesso con limite di password errate, il PIN Bluetooth e gli aggiornamenti firmati sono testati sull'host; non c'è stata una revisione indipendente.
-* I controlli di hash e firma Ed25519 e la logica di ripristino passano sull'host; un aggiornamento via etere non è mai stato eseguito su una scheda.
+* I controlli di hash e firma Ed25519 e la logica di ripristino passano sull'host; su una scheda è stato fatto un aggiornamento via rete.
 * La scrittura sulle batterie Pylontech è disattivata per impostazione predefinita ed è stata provata solo contro un simulatore.
 
 **Prossimi passi**
@@ -313,7 +313,7 @@ Il README e i testi esistono in inglese, spagnolo, francese, italiano, tedesco, 
 * **[ARMOR-NODE-ELECTRICAL](https://github.com/JuanenRac/ARMOR-NODE-ELECTRICAL)** - Nodo elettrico: contatori, il messaggio delle letture della rete e le regole di manovra
 * **[ARMOR-NODE-ALARM](https://github.com/JuanenRac/ARMOR-NODE-ALARM)** - Nodo e centrale d'allarme: zone, inserimento, ritardi, sirena e PIN, con il server o senza
 * **[ARMOR-NODE-HMI](https://github.com/JuanenRac/ARMOR-NODE-HMI)** - Pannello touch: lo stato del sistema su uno schermo a parete, attivare e riconoscere gli allarmi, e la casa dell'assistente vocale
-* **[ARMOR-NODE-SOLAR-HMI](https://github.com/JuanenRac/ARMOR-NODE-SOLAR-HMI)** - Schermo touch solare: batterie e inverter come li conosce ARMOR-SERVER (funziona sulla sua scheda reale; l'aggiornamento via rete non è stato provato)
+* **[ARMOR-NODE-SOLAR-HMI](https://github.com/JuanenRac/ARMOR-NODE-SOLAR-HMI)** - Schermo touch solare: batterie e inverter come li conosce ARMOR-SERVER (funziona sulla sua scheda reale)
 * **[ARMOR-NETWORK](https://github.com/JuanenRac/ARMOR-NETWORK)** - La rete locale: i suoi dispositivi, internet e ciò che cambia
 * **[ARMOR-SERVER](https://github.com/JuanenRac/ARMOR-SERVER)** - Coordinatore centrale: telemetria, allarmi, dispositivi, letture solari e telecamere
 * **[ARMOR-STUDIO](https://github.com/JuanenRac/ARMOR-STUDIO)** - Console web: telecamere, radar, allarmi, energia solare e progettista del sito 2D/3D

@@ -27,14 +27,14 @@ GPL-3.0-or-later - see LICENSE
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 or later">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Language">
   <img src="https://img.shields.io/badge/Devices-Voltronic%20%C2%B7%20Pylontech-ffb020.svg" alt="Devices">
-  <img src="https://img.shields.io/badge/Tests-78%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-79%20host%20programs-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.8.1.7-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturity">
 </p>
 
 ---
 
-**Honesty check - what runs today:** The firmware builds in the ESP-IDF 5.5.5 container, its core (the settings, the exchange with each kind of equipment, the arithmetic of the emulated UART, the Bluetooth channel, the release and signature checks: 33,000+ checks in 78 test programs) is tested on a computer with stand-in equipment, the messages it makes are accepted by ARMOR-COMMON and the panel was exercised in a browser against a stand-in node. **On a real board it has been tried only for this: reading Pylontech batteries through its ports, Wi-Fi, MQTT and the web panel.** No inverter has been connected and nothing has been written to a battery; everything else, the inverter formats among it, is not confirmed on hardware. The ANT-BMS frames in its tests were captured by other people on their own units: this project has not read one itself.
+**Honesty check - what runs today:** The firmware builds in the ESP-IDF 5.5.5 container, its core (the settings, the exchange with each kind of equipment, the arithmetic of the emulated UART, the Bluetooth channel, the release and signature checks: 33,000+ checks in 79 test programs) is tested on a computer with stand-in equipment, the messages it makes are accepted by ARMOR-COMMON and the panel was exercised in a browser against a stand-in node. **On a real board it has read Pylontech batteries through its ports and an inverter, served Wi-Fi, MQTT and the web panel and been updated over the network, and the batteries are seen with all their cells in ARMOR-STUDIO and in the phone app.** Nothing has been written to a battery; the rest is not confirmed on hardware. The ANT-BMS frames in its tests were captured by other people on their own units: this project has not read one itself.
 
 ---
 
@@ -46,10 +46,10 @@ GPL-3.0-or-later - see LICENSE
 | Maturity | Functional |
 | Role | Solar field node for ESP32-S3: inverters and batteries (family: Field Nodes, parent: ARMOR-COMMON) |
 | Stack | C++17, ESP-IDF 5.5.5, ESP32-S3 |
-| Tests | 78 host programs and 16 Python checks (`ctest`) |
+| Tests | 79 host programs and 16 Python checks (`ctest`) |
 | Equipment | Voltronic / MPP Solar inverters, Pylontech batteries, ANT-BMS; 10 serial ports |
 | Runs on | ESP32-S3-WROOM-1 N16R8 or Waveshare ESP32-S3-ETH; host tests on any computer |
-| On real hardware | Reading Pylontech batteries through its ports, Wi-Fi, MQTT and the web panel. Inverters and writes to batteries: not tried. Evidence level: bench only (a board on the maintainer's bench); not proven in the field |
+| On real hardware | Reading Pylontech batteries and an inverter, Wi-Fi, MQTT, the web panel and an update over the network. Writes to batteries: not tried. Evidence level: bench only (a board on the maintainer's bench); not proven in the field |
 | License | GPL-3.0-or-later |
 
 **Jump to:** [Overview](#-overview) · [Architecture](#-architecture) · [Security](#-security--safety) · [Interfaces](#-interfaces) · [Configuration](#-configuration) · [Quick start](#-quick-start) · [Testing](#-testing) · [Troubleshooting](#-troubleshooting) · [Structure](#-repository-structure) · [Related](#-related-projects)
@@ -63,12 +63,12 @@ Each line is one part of this repository and the light says how far it is today.
 | Area | State | What it means here |
 |---|---|---|
 | Software | 🟢 | The firmware builds in the ESP-IDF 5.5.5 container for both boards (Wi-Fi and Ethernet). |
-| Tests | 🟢 | 33,000+ checks in 78 host programs pass (`ctest`): the settings, the exchange with each kind of equipment, the emulated UART, the Bluetooth channel and the release checks. |
-| Protocols and data | 🟡 | The Voltronic, Pylontech and ANT-BMS frames, checksums and readings are checked against the documented frames and recorded samples; Pylontech batteries have been read on a board, a real inverter has not. |
+| Tests | 🟢 | 33,000+ checks in 79 host programs pass (`ctest`): the settings, the exchange with each kind of equipment, the emulated UART, the Bluetooth channel and the release checks. |
+| Protocols and data | 🟡 | The Voltronic, Pylontech and ANT-BMS frames, checksums and readings are checked against the documented frames and recorded samples; Pylontech batteries and an inverter have been read on a board. |
 | Interface | 🟡 | The web panel has been used on a board, and is also exercised in a browser against a mock of the node. |
-| Hardware | 🟡 | Tried on a board: reading Pylontech batteries through its ports, Wi-Fi, MQTT and the web panel. Inverters and writes to batteries have not been tried. |
+| Hardware | 🟡 | Tried on a board: reading Pylontech batteries and an inverter, Wi-Fi, MQTT, the web panel and an update over the network. Writes to batteries have not been tried. |
 | Security | 🟠 | The set-up code, the login with a limit on wrong passwords, the Bluetooth PIN and the signed updates are tested on the host; there has been no independent review. |
-| Updates | 🟠 | The hash and Ed25519 signature checks and the rollback logic pass on the host; an update over the air has never been run on a board. |
+| Updates | 🟡 | The hash and Ed25519 signature checks and the rollback logic pass on the host; an update over the network has been done on a board. |
 | Writing to equipment | 🟠 | Writing to Pylontech batteries is off by default and has only been tested against a simulator. |
 | Integration | 🟡 | The messages of the node are validated against the shared schemas and conformance vectors of ARMOR-COMMON. Its MQTT client is played against a real Mosquitto in the tests, and MQTT has been tried on a board. |
 | Documentation | 🟢 | Eight languages, the firmware guide, the wiring notes and the changelog are up to date. |
@@ -223,7 +223,7 @@ cmake -S tests -B build/host && cmake --build build/host && ctest --test-dir bui
 python -I tools/armor_ci_validate.py
 ```
 
-78 host test programs and 16 Python checks run under `ctest`, built with `-Werror`.
+79 host test programs and 16 Python checks run under `ctest`, built with `-Werror`.
 
 Python checks: the panel texts in eight languages, the tasks, the save paths, the Bluetooth session under its lock and the routes the panel calls (and, in some nodes, the HTTP codes or the glyphs of the fonts)
 
@@ -288,11 +288,11 @@ ARMOR-NODE-SOLAR/
 
 **Known limits today**
 
-* The Voltronic, Pylontech and ANT-BMS frames, checksums and readings are checked against the documented frames and recorded samples; Pylontech batteries have been read on a board, a real inverter has not.
+* The Voltronic, Pylontech and ANT-BMS frames, checksums and readings are checked against the documented frames and recorded samples; Pylontech batteries and an inverter have been read on a board.
 * The web panel has been used on a board, and is also exercised in a browser against a mock of the node.
-* Tried on a board: reading Pylontech batteries through its ports, Wi-Fi, MQTT and the web panel. Inverters and writes to batteries have not been tried.
+* Tried on a board: reading Pylontech batteries and an inverter, Wi-Fi, MQTT, the web panel and an update over the network. Writes to batteries have not been tried.
 * The set-up code, the login with a limit on wrong passwords, the Bluetooth PIN and the signed updates are tested on the host; there has been no independent review.
-* The hash and Ed25519 signature checks and the rollback logic pass on the host; an update over the air has never been run on a board.
+* The hash and Ed25519 signature checks and the rollback logic pass on the host; an update over the network has been done on a board.
 * Writing to Pylontech batteries is off by default and has only been tested against a simulator.
 
 **Next**
@@ -313,7 +313,7 @@ README and texts exist in English, Spanish, French, Italian, German, Chinese, Ja
 * **[ARMOR-NODE-ELECTRICAL](https://github.com/JuanenRac/ARMOR-NODE-ELECTRICAL)** - Electrical node: meters, the message of the network's readings and the rules for switching
 * **[ARMOR-NODE-ALARM](https://github.com/JuanenRac/ARMOR-NODE-ALARM)** - Alarm node and panel: zones, arming, delays, siren and PIN, with the server or without it
 * **[ARMOR-NODE-HMI](https://github.com/JuanenRac/ARMOR-NODE-HMI)** - Touch panel: the state of the system on a wall screen, arming and acknowledging, and the home of the voice assistant
-* **[ARMOR-NODE-SOLAR-HMI](https://github.com/JuanenRac/ARMOR-NODE-SOLAR-HMI)** - Solar touch screen: the batteries and the inverters as ARMOR-SERVER knows them (runs on its real board; updates over the network not tried there)
+* **[ARMOR-NODE-SOLAR-HMI](https://github.com/JuanenRac/ARMOR-NODE-SOLAR-HMI)** - Solar touch screen: the batteries and the inverters as ARMOR-SERVER knows them (runs on its real board)
 * **[ARMOR-NETWORK](https://github.com/JuanenRac/ARMOR-NETWORK)** - The local network: its devices, the internet and what changes
 * **[ARMOR-SERVER](https://github.com/JuanenRac/ARMOR-SERVER)** - Central coordinator: telemetry, alarms, devices, solar readings and cameras
 * **[ARMOR-STUDIO](https://github.com/JuanenRac/ARMOR-STUDIO)** - Web console: cameras, radar, alarms, solar energy and the 2D/3D site designer

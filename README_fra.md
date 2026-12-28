@@ -27,14 +27,14 @@ GPL-3.0-or-later - see LICENSE
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 ou ultérieure">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Langage">
   <img src="https://img.shields.io/badge/Devices-Voltronic%20%C2%B7%20Pylontech-ffb020.svg" alt="Devices">
-  <img src="https://img.shields.io/badge/Tests-78%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-79%20host%20programs-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.8.1.7-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturité">
 </p>
 
 ---
 
-**Vérification d'honnêteté - ce qui fonctionne aujourd'hui :** Le firmware se compile dans le conteneur ESP-IDF 5.5.5, son cœur (les réglages, l'échange avec chaque type d'équipement, l'arithmétique de l'UART émulée, le canal Bluetooth, les contrôles de version et de signature : 33 000+ vérifications dans 78 programmes de test) est testé sur un ordinateur avec des équipements factices, les messages qu'il produit sont acceptés par ARMOR-COMMON et le panneau a été exercé dans un navigateur contre un nœud factice. **Sur une vraie carte, seul ceci a été essayé : la lecture de batteries Pylontech par ses ports, le Wi-Fi, MQTT et le panneau web.** Aucun onduleur n'a été connecté et rien n'a été écrit sur une batterie ; tout le reste, dont les formats des onduleurs, n'est pas confirmé sur matériel. Les trames ANT-BMS de ses tests ont été capturées par d'autres personnes sur leurs propres unités : ce projet n'en a lu aucune lui-même.
+**Vérification d'honnêteté - ce qui fonctionne aujourd'hui :** Le firmware se compile dans le conteneur ESP-IDF 5.5.5, son cœur (les réglages, l'échange avec chaque type d'équipement, l'arithmétique de l'UART émulée, le canal Bluetooth, les contrôles de version et de signature : 33 000+ vérifications dans 79 programmes de test) est testé sur un ordinateur avec des équipements factices, les messages qu'il produit sont acceptés par ARMOR-COMMON et le panneau a été exercé dans un navigateur contre un nœud factice. **Sur une vraie carte, il a lu des batteries Pylontech par ses ports et un onduleur, servi le Wi-Fi, le MQTT et le panneau web et été mis à jour par le réseau, et les batteries se voient avec toutes leurs cellules dans ARMOR-STUDIO et dans l'application du téléphone.** Rien n'a été écrit dans une batterie ; le reste n'est pas confirmé sur du matériel. Les trames ANT-BMS de ses tests ont été capturées par d'autres personnes sur leurs propres unités : ce projet n'en a lu aucune lui-même.
 
 ---
 
@@ -46,10 +46,10 @@ GPL-3.0-or-later - see LICENSE
 | Maturité | Fonctionnel |
 | Rôle | Nœud de terrain solaire pour ESP32-S3 : onduleurs et batteries (famille : Field Nodes, parent : ARMOR-COMMON) |
 | Technologie | C++17, ESP-IDF 5.5.5, ESP32-S3 |
-| Tests | 78 programmes hôte et 16 contrôles Python (`ctest`) |
+| Tests | 79 programmes hôte et 16 contrôles Python (`ctest`) |
 | Équipements | Onduleurs Voltronic / MPP Solar, batteries Pylontech, ANT-BMS ; 10 ports série |
 | Fonctionne sur | ESP32-S3-WROOM-1 N16R8 ou Waveshare ESP32-S3-ETH ; tests sur hôte sur n'importe quel ordinateur |
-| Sur matériel réel | Lecture de batteries Pylontech par ses ports, Wi-Fi, MQTT et panneau web. Onduleurs et écritures sur les batteries : non essayés. Niveau de preuve : banc d'essai seulement (une carte sur le banc du mainteneur) ; non éprouvé sur le terrain |
+| Sur matériel réel | Lecture de batteries Pylontech et d'un onduleur, Wi-Fi, MQTT, panneau web et une mise à jour par le réseau. Écriture dans les batteries : non essayée. Niveau de preuve : banc seulement (une carte sur le banc de l'auteur) ; pas prouvé sur le terrain |
 | Licence | GPL-3.0-or-later |
 
 **Aller à :** [Présentation](#-présentation) · [Architecture](#-architecture) · [Sécurité](#-sécurité-et-protection) · [Interfaces](#-interfaces) · [Configuration](#-configuration) · [Démarrage rapide](#-démarrage-rapide) · [Tests](#-tests) · [Dépannage](#-dépannage) · [Structure](#-structure-du-dépôt) · [Liés](#-projets-liés)
@@ -63,12 +63,12 @@ Chaque ligne est une partie de ce dépôt et le feu dit où elle en est aujourd'
 | Domaine | État | Ce que cela veut dire ici |
 |---|---|---|
 | Logiciel | 🟢 | Le firmware compile dans le conteneur ESP-IDF 5.5.5 pour les deux cartes (Wi-Fi et Ethernet). |
-| Tests | 🟢 | 33 000+ vérifications dans 78 programmes d'hôte réussissent (`ctest`) : les réglages, l'échange avec chaque type d'équipement, l'UART émulée, le canal Bluetooth et les contrôles de version. |
-| Protocoles et données | 🟡 | Les trames, sommes de contrôle et lectures de Voltronic, Pylontech et ANT-BMS sont vérifiées par rapport aux trames documentées et à des échantillons enregistrés ; des batteries Pylontech ont été lues sur une carte, pas encore un vrai onduleur. |
+| Tests | 🟢 | 33 000+ vérifications dans 79 programmes d'hôte réussissent (`ctest`) : les réglages, l'échange avec chaque type d'équipement, l'UART émulée, le canal Bluetooth et les contrôles de version. |
+| Protocoles et données | 🟡 | Les trames, sommes de contrôle et mesures Voltronic, Pylontech et ANT-BMS sont vérifiées contre les trames documentées et des échantillons enregistrés ; des batteries Pylontech et un onduleur ont été lus sur une carte. |
 | Interface | 🟡 | Le panneau web a été utilisé sur une carte, et il est aussi exercé dans un navigateur contre une simulation du nœud. |
-| Matériel | 🟡 | Essayé sur une carte : la lecture de batteries Pylontech par ses ports, le Wi-Fi, MQTT et le panneau web. Les onduleurs et les écritures sur les batteries n'ont pas été essayés. |
+| Matériel | 🟡 | Essayé sur une carte : lecture de batteries Pylontech et d'un onduleur, Wi-Fi, MQTT, panneau web et une mise à jour par le réseau. L'écriture dans les batteries n'a pas été essayée. |
 | Sécurité | 🟠 | Le code de configuration, la connexion avec une limite de mots de passe erronés, le PIN Bluetooth et les mises à jour signées sont testés sur l'hôte ; il n'y a pas eu de revue indépendante. |
-| Mises à jour | 🟠 | Les contrôles de hash et de signature Ed25519 et la logique de retour arrière réussissent sur l'hôte ; une mise à jour par voie hertzienne n'a jamais été exécutée sur une carte. |
+| Mises à jour | 🟡 | Les contrôles d'empreinte et de signature Ed25519 et la logique de retour arrière passent sur l'hôte ; une mise à jour par le réseau a été faite sur une carte. |
 | Écriture sur les équipements | 🟠 | L'écriture sur les batteries Pylontech est désactivée par défaut et n'a été testée que contre un simulateur. |
 | Intégration | 🟡 | Les messages du nœud sont validés par rapport aux schémas partagés et aux vecteurs de conformité d'ARMOR-COMMON. Son client MQTT est joué contre un vrai Mosquitto dans les tests, et MQTT a été essayé sur une carte. |
 | Documentation | 🟢 | Huit langues, le guide du firmware, les notes de câblage et le journal des modifications sont à jour. |
@@ -223,7 +223,7 @@ cmake -S tests -B build/host && cmake --build build/host && ctest --test-dir bui
 python -I tools/armor_ci_validate.py
 ```
 
-78 programmes de test sur hôte et 16 contrôles Python tournent sous `ctest`, compilés avec `-Werror`.
+79 programmes de test sur hôte et 16 contrôles Python tournent sous `ctest`, compilés avec `-Werror`.
 
 Contrôles Python : les textes du panneau en huit langues, les tâches, les chemins de sauvegarde, la session Bluetooth sous son verrou et les routes appelées par le panneau (et, dans certains nœuds, les codes HTTP ou les glyphes des polices)
 
@@ -288,11 +288,11 @@ ARMOR-NODE-SOLAR/
 
 **Limites connues aujourd'hui**
 
-* Les trames, sommes de contrôle et lectures de Voltronic, Pylontech et ANT-BMS sont vérifiées par rapport aux trames documentées et à des échantillons enregistrés ; des batteries Pylontech ont été lues sur une carte, pas encore un vrai onduleur.
+* Les trames, sommes de contrôle et mesures Voltronic, Pylontech et ANT-BMS sont vérifiées contre les trames documentées et des échantillons enregistrés ; des batteries Pylontech et un onduleur ont été lus sur une carte.
 * Le panneau web a été utilisé sur une carte, et il est aussi exercé dans un navigateur contre une simulation du nœud.
-* Essayé sur une carte : la lecture de batteries Pylontech par ses ports, le Wi-Fi, MQTT et le panneau web. Les onduleurs et les écritures sur les batteries n'ont pas été essayés.
+* Essayé sur une carte : lecture de batteries Pylontech et d'un onduleur, Wi-Fi, MQTT, panneau web et une mise à jour par le réseau. L'écriture dans les batteries n'a pas été essayée.
 * Le code de configuration, la connexion avec une limite de mots de passe erronés, le PIN Bluetooth et les mises à jour signées sont testés sur l'hôte ; il n'y a pas eu de revue indépendante.
-* Les contrôles de hash et de signature Ed25519 et la logique de retour arrière réussissent sur l'hôte ; une mise à jour par voie hertzienne n'a jamais été exécutée sur une carte.
+* Les contrôles d'empreinte et de signature Ed25519 et la logique de retour arrière passent sur l'hôte ; une mise à jour par le réseau a été faite sur une carte.
 * L'écriture sur les batteries Pylontech est désactivée par défaut et n'a été testée que contre un simulateur.
 
 **Ensuite**
@@ -313,7 +313,7 @@ Le README et les textes existent en anglais, espagnol, français, italien, allem
 * **[ARMOR-NODE-ELECTRICAL](https://github.com/JuanenRac/ARMOR-NODE-ELECTRICAL)** - Nœud électrique : compteurs, le message des mesures du réseau et les règles de commutation
 * **[ARMOR-NODE-ALARM](https://github.com/JuanenRac/ARMOR-NODE-ALARM)** - Nœud et centrale d'alarme : zones, armement, temporisations, sirène et PIN, avec ou sans le serveur
 * **[ARMOR-NODE-HMI](https://github.com/JuanenRac/ARMOR-NODE-HMI)** - Panneau tactile : l'état du système sur un écran mural, armer et acquitter, et la maison de l'assistant vocal
-* **[ARMOR-NODE-SOLAR-HMI](https://github.com/JuanenRac/ARMOR-NODE-SOLAR-HMI)** - Écran tactile solaire : les batteries et les onduleurs tels qu'ARMOR-SERVER les connaît (tourne sur sa vraie carte ; la mise à jour par le réseau n'y a pas été essayée)
+* **[ARMOR-NODE-SOLAR-HMI](https://github.com/JuanenRac/ARMOR-NODE-SOLAR-HMI)** - Écran tactile solaire : les batteries et les onduleurs tels qu'ARMOR-SERVER les connaît (tourne sur sa vraie carte)
 * **[ARMOR-NETWORK](https://github.com/JuanenRac/ARMOR-NETWORK)** - Le réseau local : ses appareils, internet et ce qui change
 * **[ARMOR-SERVER](https://github.com/JuanenRac/ARMOR-SERVER)** - Coordinateur central : télémétrie, alarmes, appareils, relevés solaires et caméras
 * **[ARMOR-STUDIO](https://github.com/JuanenRac/ARMOR-STUDIO)** - Console web : caméras, radar, alarmes, énergie solaire et concepteur de site 2D/3D

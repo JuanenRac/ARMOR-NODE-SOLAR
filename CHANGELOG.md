@@ -6,6 +6,10 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- **What has been proven on real hardware:** the README and manifest state that an inverter is read, that the node has been updated over the network and that the batteries are seen complete in Studio and on the phone.
+
+### Changed
+
 - **The pictures of the web panel are taken again:** they showed an earlier version of the panel; they are the real panel over made-up data.
 
 ## [0.8.1.7] - Retries for failed clones, tests of the web panel network list and the author header on the code files

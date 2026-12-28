@@ -27,14 +27,14 @@ GPL-3.0-or-later - see LICENSE
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 or later">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Language">
   <img src="https://img.shields.io/badge/Devices-Voltronic%20%C2%B7%20Pylontech-ffb020.svg" alt="Devices">
-  <img src="https://img.shields.io/badge/Tests-78%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-79%20host%20programs-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.8.1.7-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturity">
 </p>
 
 ---
 
-**诚实性检查 - 今天真正能运行的部分：** 固件可在 ESP-IDF 5.5.5 容器中构建，其核心（设置、与每种设备的交互、模拟 UART 的运算、蓝牙通道、版本和签名检查：78 个测试程序中的 33,000+ 项检查）在计算机上用替身设备测试，它生成的消息被 ARMOR-COMMON 接受，面板已在浏览器中对照替身节点验证。**在真实开发板上只试过这些：通过端口读取 Pylontech 电池、Wi-Fi、MQTT 和网页面板。**没有连接过任何逆变器，也没有向电池写入过任何内容；其余部分（包括逆变器协议格式）均未在硬件上确认。其测试中的 ANT-BMS 帧由其他人在自己的设备上捕获：本项目自己还没有读取过任何一帧。
+**诚实性检查 - 今天真正能运行的部分：** 固件可在 ESP-IDF 5.5.5 容器中构建，其核心（设置、与每种设备的交互、模拟 UART 的运算、蓝牙通道、版本和签名检查：79 个测试程序中的 33,000+ 项检查）在计算机上用替身设备测试，它生成的消息被 ARMOR-COMMON 接受，面板已在浏览器中对照替身节点验证。****在真实电路板上，它已通过端口读取 Pylontech 电池和一台逆变器，提供了 Wi-Fi、MQTT 和网页面板，并通过网络完成过更新；电池的全部电芯可在 ARMOR-STUDIO 和手机应用中看到。**没有向任何电池写入过内容；其余部分尚未在硬件上确认。其测试中的 ANT-BMS 帧由其他人在自己的设备上捕获：本项目自己还没有读取过任何一帧。
 
 ---
 
@@ -46,10 +46,10 @@ GPL-3.0-or-later - see LICENSE
 | 成熟度 | 可用 |
 | 角色 | ESP32-S3 太阳能现场节点：逆变器和电池（家族：Field Nodes，上级：ARMOR-COMMON） |
 | 技术栈 | C++17, ESP-IDF 5.5.5, ESP32-S3 |
-| 测试 | 78 个主机程序和 16 项 Python 检查（`ctest`） |
+| 测试 | 79 个主机程序和 16 项 Python 检查（`ctest`） |
 | 设备 | Voltronic / MPP Solar 逆变器、Pylontech 电池、ANT-BMS；10 个串口 |
 | 运行位置 | ESP32-S3-WROOM-1 N16R8 或 Waveshare ESP32-S3-ETH；主机测试可在任何计算机上运行 |
-| 真实硬件 | 通过端口读取 Pylontech 电池、Wi-Fi、MQTT 和网页面板。逆变器和电池写入：未试过。证据等级：仅限试验台（维护者试验台上的一块板子）；未经现场验证 |
+| 真实硬件 | 读取 Pylontech 电池和一台逆变器、Wi-Fi、MQTT、网页面板以及一次网络更新。电池写入：未试验。证据级别：仅台架（作者台架上的一块板）；未经现场验证 |
 | 许可证 | GPL-3.0-or-later |
 
 **跳转到：** [概述](#-概述) · [架构](#-架构) · [安全](#-安全与防护) · [接口](#-接口) · [配置](#-配置) · [快速开始](#-快速开始) · [测试](#-测试) · [故障排除](#-故障排除) · [结构](#-仓库结构) · [相关项目](#-相关项目)
@@ -63,12 +63,12 @@ GPL-3.0-or-later - see LICENSE
 | 领域 | 状态 | 在这里的含义 |
 |---|---|---|
 | 软件 | 🟢 | 固件可在 ESP-IDF 5.5.5 容器中为两块板（Wi-Fi 和以太网）构建。 |
-| 测试 | 🟢 | 78 个主机程序中的 33,000+ 项检查通过（`ctest`）：设置、与各类设备的交换、模拟 UART、蓝牙通道和版本检查。 |
-| 协议与数据 | 🟡 | Voltronic、Pylontech 和 ANT-BMS 的帧、校验和与读数已对照文档中的帧和录制的样本检查；已在开发板上读取过 Pylontech 电池，尚未与真实逆变器通信过。 |
+| 测试 | 🟢 | 79 个主机程序中的 33,000+ 项检查通过（`ctest`）：设置、与各类设备的交换、模拟 UART、蓝牙通道和版本检查。 |
+| 协议与数据 | 🟡 | Voltronic、Pylontech 和 ANT-BMS 的帧、校验和与读数已对照文档中的帧和录制样本进行检查；已在电路板上读取过 Pylontech 电池和一台逆变器。 |
 | 界面 | 🟡 | 网页面板已在开发板上使用过，也在浏览器中对节点的模拟进行测试。 |
-| 硬件 | 🟡 | 已在开发板上试过：通过端口读取 Pylontech 电池、Wi-Fi、MQTT 和网页面板。逆变器和电池写入尚未试过。 |
+| 硬件 | 🟡 | 已在电路板上试过：读取 Pylontech 电池和一台逆变器、Wi-Fi、MQTT、网页面板以及一次网络更新。尚未试过向电池写入。 |
 | 安全 | 🟠 | 设置码、限制错误密码次数的登录、蓝牙 PIN 和签名更新已在主机上测试；没有经过独立审查。 |
-| 更新 | 🟠 | 哈希和 Ed25519 签名检查以及回滚逻辑在主机上通过；空中更新从未在板子上运行过。 |
+| 更新 | 🟡 | 哈希与 Ed25519 签名检查以及回滚逻辑在主机上通过；已在电路板上完成过一次网络更新。 |
 | 写入设备 | 🟠 | 对 Pylontech 电池的写入默认关闭，只对照模拟器测试过。 |
 | 集成 | 🟡 | 节点的消息已对照 ARMOR-COMMON 的共享模式和一致性向量验证。其 MQTT 客户端在测试中与真实的 Mosquitto 对接，MQTT 也已在开发板上试过。 |
 | 文档 | 🟢 | 八种语言、固件指南、接线说明和更新日志均为最新。 |
@@ -223,7 +223,7 @@ cmake -S tests -B build/host && cmake --build build/host && ctest --test-dir bui
 python -I tools/armor_ci_validate.py
 ```
 
-`ctest` 运行 78 个主机测试程序和 16 个 Python 检查；主机程序使用 `-Werror` 构建。
+`ctest` 运行 79 个主机测试程序和 16 个 Python 检查；主机程序使用 `-Werror` 构建。
 
 Python 检查：八种语言的面板文字、任务、保存路径、受锁保护的蓝牙会话以及面板调用的路由（部分节点还包括 HTTP 状态码或字体字形）
 
@@ -288,11 +288,11 @@ ARMOR-NODE-SOLAR/
 
 **目前已知的限制**
 
-* Voltronic、Pylontech 和 ANT-BMS 的帧、校验和与读数已对照文档中的帧和录制的样本检查；已在开发板上读取过 Pylontech 电池，尚未与真实逆变器通信过。
+* Voltronic、Pylontech 和 ANT-BMS 的帧、校验和与读数已对照文档中的帧和录制样本进行检查；已在电路板上读取过 Pylontech 电池和一台逆变器。
 * 网页面板已在开发板上使用过，也在浏览器中对节点的模拟进行测试。
-* 已在开发板上试过：通过端口读取 Pylontech 电池、Wi-Fi、MQTT 和网页面板。逆变器和电池写入尚未试过。
+* 已在电路板上试过：读取 Pylontech 电池和一台逆变器、Wi-Fi、MQTT、网页面板以及一次网络更新。尚未试过向电池写入。
 * 设置码、限制错误密码次数的登录、蓝牙 PIN 和签名更新已在主机上测试；没有经过独立审查。
-* 哈希和 Ed25519 签名检查以及回滚逻辑在主机上通过；空中更新从未在板子上运行过。
+* 哈希与 Ed25519 签名检查以及回滚逻辑在主机上通过；已在电路板上完成过一次网络更新。
 * 对 Pylontech 电池的写入默认关闭，只对照模拟器测试过。
 
 **下一步**
@@ -313,7 +313,7 @@ README 和文本提供英语、西班牙语、法语、意大利语、德语、�
 * **[ARMOR-NODE-ELECTRICAL](https://github.com/JuanenRac/ARMOR-NODE-ELECTRICAL)** - 电气节点：电表、电网读数的消息和切换规则
 * **[ARMOR-NODE-ALARM](https://github.com/JuanenRac/ARMOR-NODE-ALARM)** - 报警节点与面板：防区、布防、延时、警笛和 PIN，可配合服务器也可独立使用
 * **[ARMOR-NODE-HMI](https://github.com/JuanenRac/ARMOR-NODE-HMI)** - 触摸面板：壁挂屏幕上的系统状态、布防与确认，以及语音助手的所在
-* **[ARMOR-NODE-SOLAR-HMI](https://github.com/JuanenRac/ARMOR-NODE-SOLAR-HMI)** - 太阳能触摸屏：按 ARMOR-SERVER 掌握的情况显示电池和逆变器（可在真实电路板上运行；网络更新尚未在板上试过）
+* **[ARMOR-NODE-SOLAR-HMI](https://github.com/JuanenRac/ARMOR-NODE-SOLAR-HMI)** - 太阳能触摸屏：按 ARMOR-SERVER 掌握的情况显示电池和逆变器（可在真实电路板上运行）
 * **[ARMOR-NETWORK](https://github.com/JuanenRac/ARMOR-NETWORK)** - 本地网络：其设备、互联网以及变化
 * **[ARMOR-SERVER](https://github.com/JuanenRac/ARMOR-SERVER)** - 中央协调器：遥测、报警、设备、太阳能读数和摄像头
 * **[ARMOR-STUDIO](https://github.com/JuanenRac/ARMOR-STUDIO)** - 网页控制台：摄像头、雷达、报警、太阳能以及 2D/3D 场地设计器
