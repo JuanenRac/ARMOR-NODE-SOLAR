@@ -16,10 +16,10 @@
   "deployment_target": "ESP32-S3 gateway nodes: N16R8 on Wi-Fi, or Waveshare ESP32-S3-ETH on Ethernet",
   "maturity": "functional",
   "evidence": "bench",
-  "evidence_record": "Used by the maintainer on a real board: Pylontech batteries read through its ports, Wi-Fi, MQTT and the web panel. Inverters, writes to batteries and an update over the network were not tried.",
+  "evidence_record": "A real board on the maintainer's bench: Pylontech batteries and a PI30 5 kW inverter (RS232) read, Wi-Fi, MQTT, the web panel, an update over the network, the emulated ports and an ESP32-S3-ETH board; the only write tried on a battery is the reset of its counters.",
   "family": "Field Nodes",
   "parent": "ARMOR-COMMON",
   "native_version": "0.8.1.7",
   "build": "cmake -S tests -B build/host && cmake --build build/host && ctest --test-dir build/host",
-  "notes": "The firmware builds in the ESP-IDF container and its core, node state machine and Ethernet board layer are tested on a computer with stand-in equipment: 5,412 checks across thirteen host test programs, all passing. Both the polled and the pushed messages it makes are accepted by ARMOR-COMMON's shared contract checker. On a real board it has been tried for reading Pylontech batteries through its ports, Wi-Fi, MQTT and the web panel; inverters and writes to batteries have not been tried. The ANT-BMS decoder is tested with frames captured by other people on real units, not by this project."
+  "notes": "The firmware builds in the ESP-IDF container and its core, node state machine and Ethernet board layer are tested on a computer with stand-in equipment: host test programs, all passing. Both the polled and the pushed messages it makes are accepted by ARMOR-COMMON's shared contract checker. On a real board it has been tried for reading Pylontech batteries through its ports, an inverter, Wi-Fi, MQTT, the web panel and an update over the network; the only write tried on a battery is the reset of its counters. The ANT-BMS decoder is tested with frames captured by other people on real units, not by this project."
 }

@@ -5,9 +5,9 @@ inverters and batteries through up to **ten serial ports** and publishes their r
 messages of ARMOR-COMMON). It has the same web panel as the radar nodes' (setup, login, users, Wi-Fi, broker, over-the-air update with rollback, log, the panel
 over HTTPS) and the pages of its own: the ports and the readings.
 
-**Nothing here has run on a board, and no inverter or battery has been connected.** What has been done: the firmware builds for both boards in the ESP-IDF 5.5.5 container
+**On a real board the node reads Pylontech batteries and an inverter and serves Wi-Fi, MQTT, the web panel and an update over the network.** What is tested besides: the firmware builds for both boards in the ESP-IDF 5.5.5 container
 (a 1.3 MB image in a 5 MB slot), its core (settings, the exchange with each kind of equipment, the emulated UART's arithmetic) is tested on a computer with
-stand-ins for the equipment, the messages it makes are accepted by ARMOR-COMMON, and the panel was exercised in a browser against a stand-in node. The host tests are 2,550 checks.
+stand-ins for the equipment, the messages it makes are accepted by ARMOR-COMMON, and the panel was exercised in a browser against a stand-in node. The host tests are in `tests/`.
 
 ## Configuration from a phone over Bluetooth
 
@@ -340,7 +340,7 @@ The server can give the node one typed order without the configurator being open
 
 While paused or in standby the node refuses every order to write a battery (`rejected`, refusal `disabled`; a running operation can still be cancelled) and keeps reading the inverters and batteries and publishing them. The inverter settings written from the panel are not affected.
 
-The rules are in `core/control_gate.hpp` and are tested on a computer (`tests/test_control.cpp`, against the shared vectors of ARMOR-COMMON); `main/node_control.cpp` does the talking, the one-second timer and the flash. It has not run on a board.
+The rules are in `core/control_gate.hpp` and are tested on a computer (`tests/test_control.cpp`, against the shared vectors of ARMOR-COMMON); `main/node_control.cpp` does the talking, the one-second timer and the flash. Orders from Studio have been used with real nodes on the bench; not each order has been recorded one by one.
 
 Before the node goes quiet on purpose it tells the server, so that the server holds back the node-offline alert for a bounded time instead of raising an alarm for a restart it knows about: the retained message `armor/control/<node>/maintenance` (the `node_maintenance` contract, QoS 1) says `active`, the `reason` (`restart`, `pause`, `standby`, `update`, `upload`, `operator`) and for how long the node expects to be quiet. It is published with the acknowledgement of a restart (before the reboot delay ends), when a pause or a standby begins, and before a firmware install, a slot copy or a panel upload starts; it is cleared (`active` false, also retained) when the node is back and connected (not when it boots into standby: a standby keeps saying `standby` until it is resumed), when a pause ends or is resumed, and when an update, a copy or an upload ends without a restart. A window that is never closed ends by itself when its time is over, so a node that failed to come back does not leave a stale `active`. The node's access list lets it publish only its own `maintenance` topic. A battery operation that is running is not announced: the node refuses to pause, stand by or restart while it runs. It has not run on a board.
 

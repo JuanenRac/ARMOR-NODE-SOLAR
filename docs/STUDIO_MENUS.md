@@ -15,11 +15,11 @@ the gateway firmware that reads the real devices, and the Android tab. This page
 
 ## What has to exist first
 
-1. **The gateway firmware (not built yet)** on a node (the same family as ARMOR-NODE-RADAR): reads the serial ports with this library and publishes the messages.
+1. **The gateway firmware (done)** on a node (the same family as ARMOR-NODE-RADAR): reads the serial ports with this library and publishes the messages.
 2. **The contract (done):** the two messages move into ARMOR-COMMON with a schema and conformance vectors.
 3. **The server (done):** reads `armor/solar/#`, keeps the latest state of every device and a history of the numbers (a small time series with a retention), exposes
    `/api/v1/solar/*` to Studio and the phone, and raises the alarms.
-4. **Studio (done) and Android (not yet):** the menus above.
+4. **Studio and Android (done):** the menus above.
 5. **Settings** (charging priority, currents) are a separate, later decision: they change how the house is fed and should be confirmed, logged and reversible.
 
 ## Decisions taken

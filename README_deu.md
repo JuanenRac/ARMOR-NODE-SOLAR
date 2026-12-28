@@ -27,14 +27,14 @@ GPL-3.0-or-later - see LICENSE
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 oder neuer">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Sprache">
   <img src="https://img.shields.io/badge/Devices-Voltronic%20%C2%B7%20Pylontech-ffb020.svg" alt="Devices">
-  <img src="https://img.shields.io/badge/Tests-78%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-79%20host%20programs-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.8.1.7-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Reifegrad">
 </p>
 
 ---
 
-**Ehrlichkeitsprüfung - was heute läuft:** Die Firmware baut im ESP-IDF-5.5.5-Container, ihr Kern (die Einstellungen, der Austausch mit jeder Geräteart, die Arithmetik der emulierten UART, der Bluetooth-Kanal, die Versions- und Signaturprüfungen: 33.000+ Prüfungen in 78 Testprogrammen) wird auf einem Computer mit Ersatzgeräten getestet, die von ihr erzeugten Nachrichten akzeptiert ARMOR-COMMON, und das Panel wurde in einem Browser gegen einen Ersatzknoten geprüft. **Auf einer echten Platine wurde nur dies erprobt: das Lesen von Pylontech-Batterien über ihre Ports, WLAN, MQTT und das Web-Panel.** Es wurde kein Wechselrichter angeschlossen und nichts auf eine Batterie geschrieben; alles andere, darunter die Wechselrichter-Formate, ist auf Hardware nicht bestätigt. Die ANT-BMS-Rahmen in den Tests wurden von anderen Personen an ihren eigenen Geräten aufgezeichnet: dieses Projekt hat selbst noch keinen gelesen.
+**Ehrlichkeitsprüfung - was heute läuft:** Die Firmware baut im ESP-IDF-5.5.5-Container, ihr Kern (die Einstellungen, der Austausch mit jeder Geräteart, die Arithmetik der emulierten UART, der Bluetooth-Kanal, die Versions- und Signaturprüfungen: 33.000+ Prüfungen in 79 Testprogrammen) wird auf einem Computer mit Ersatzgeräten getestet, die von ihr erzeugten Nachrichten akzeptiert ARMOR-COMMON, und das Panel wurde in einem Browser gegen einen Ersatzknoten geprüft. **Auf einer echten Platine hat er Pylontech-Batterien über seine Anschlüsse und einen 5-kW-PI30-Wechselrichter über RS232 gelesen, WLAN, MQTT und das Web-Panel bedient, lief auf der ESP32-S3-ETH-Platine und wurde über das Netz aktualisiert, und die Batterien sind mit allen Zellen in ARMOR-STUDIO und in der Handy-App zu sehen.** Abgesehen vom Zurücksetzen der Zähler einer Batterie, vom Solarbildschirm aus befohlen, wurde in keine Batterie etwas geschrieben; der Rest ist nicht auf Hardware bestätigt. Die ANT-BMS-Rahmen in den Tests wurden von anderen Personen an ihren eigenen Geräten aufgezeichnet: dieses Projekt hat selbst noch keinen gelesen.
 
 ---
 
@@ -46,10 +46,10 @@ GPL-3.0-or-later - see LICENSE
 | Reifegrad | Funktionsfähig |
 | Rolle | Solar-Feldknoten für ESP32-S3: Wechselrichter und Batterien (Familie: Field Nodes, übergeordnet: ARMOR-COMMON) |
 | Technik | C++17, ESP-IDF 5.5.5, ESP32-S3 |
-| Tests | 78 Host-Programmen und 16 Python-Prüfungen (`ctest`) |
+| Tests | 79 Host-Programmen und 16 Python-Prüfungen (`ctest`) |
 | Geräte | Voltronic- / MPP-Solar-Wechselrichter, Pylontech-Batterien, ANT-BMS; 10 serielle Ports |
 | Läuft auf | ESP32-S3-WROOM-1 N16R8 oder Waveshare ESP32-S3-ETH; Host-Tests auf jedem Computer |
-| Auf echter Hardware | Lesen von Pylontech-Batterien über die Ports, WLAN, MQTT und Web-Panel. Wechselrichter und Schreiben auf Batterien: nicht erprobt. Nachweisstufe: nur Prüfstand (eine Platine auf dem Prüfstand des Betreuers); nicht im Feldeinsatz bewährt |
+| Auf echter Hardware | Lesen von Pylontech-Batterien und eines 5-kW-PI30-Wechselrichters, WLAN, die ESP32-S3-ETH-Platine, MQTT, Web-Panel und ein Update über das Netz. Schreiben in Batterien: nur das Zurücksetzen der Zähler. Nachweisstufe: nur Prüfstand (eine Platine auf dem Tisch des Autors); im Feld nicht belegt |
 | Lizenz | GPL-3.0-or-later |
 
 **Springe zu:** [Überblick](#-überblick) · [Architektur](#-architektur) · [Sicherheit](#-sicherheit-und-schutz) · [Schnittstellen](#-schnittstellen) · [Konfiguration](#-konfiguration) · [Schnellstart](#-schnellstart) · [Tests](#-tests) · [Probleme](#-fehlerbehebung) · [Struktur](#-struktur-des-repositorys) · [Verwandte](#-verwandte-projekte)
@@ -63,13 +63,13 @@ Jede Zeile ist ein Teil dieses Repositorys, und die Ampel sagt, wie weit er heut
 | Bereich | Stand | Was das hier bedeutet |
 |---|---|---|
 | Software | 🟢 | Die Firmware wird im ESP-IDF-5.5.5-Container für beide Platinen (WLAN und Ethernet) gebaut. |
-| Tests | 🟢 | 33.000+ Prüfungen in 78 Host-Programmen bestehen (`ctest`): die Einstellungen, der Austausch mit jeder Geräteart, die emulierte UART, der Bluetooth-Kanal und die Versionsprüfungen. |
-| Protokolle und Daten | 🟡 | Die Telegramme, Prüfsummen und Messwerte von Voltronic, Pylontech und ANT-BMS werden gegen die dokumentierten Telegramme und aufgezeichnete Beispiele geprüft; Pylontech-Batterien wurden auf einer Platine gelesen, ein echter Wechselrichter noch nicht. |
+| Tests | 🟢 | 33.000+ Prüfungen in 79 Host-Programmen bestehen (`ctest`): die Einstellungen, der Austausch mit jeder Geräteart, die emulierte UART, der Bluetooth-Kanal und die Versionsprüfungen. |
+| Protokolle und Daten | 🟡 | Rahmen, Prüfsummen und Messwerte von Voltronic, Pylontech und ANT-BMS werden gegen die dokumentierten Rahmen und aufgezeichneten Beispiele geprüft; auf einer Platine wurden Pylontech-Batterien und ein Wechselrichter gelesen. |
 | Oberfläche | 🟡 | Das Web-Panel wurde auf einer Platine benutzt und wird außerdem in einem Browser gegen eine Nachbildung des Knotens erprobt. |
-| Hardware | 🟡 | Auf einer Platine erprobt: das Lesen von Pylontech-Batterien über ihre Ports, WLAN, MQTT und das Web-Panel. Wechselrichter und das Schreiben auf Batterien wurden nicht erprobt. |
+| Hardware | 🟡 | Auf einer Platine erprobt: Lesen von Pylontech-Batterien und eines 5-kW-PI30-Wechselrichters über RS232, WLAN, die ESP32-S3-ETH-Platine, MQTT, Web-Panel, das Erkennen eines stummen Ports und ein Update über das Netz. Der einzige erprobte Schreibzugriff auf eine Batterie ist das Zurücksetzen der Zähler. |
 | Sicherheit | 🟠 | Der Einrichtungscode, die Anmeldung mit Begrenzung falscher Passwörter, die Bluetooth-PIN und die signierten Aktualisierungen sind auf dem Host getestet; es gab keine unabhängige Prüfung. |
-| Aktualisierungen | 🟠 | Die Hash- und Ed25519-Signaturprüfungen und die Rückfalllogik bestehen auf dem Host; eine Aktualisierung über die Luft wurde nie auf einer Platine ausgeführt. |
-| Schreiben auf Geräte | 🟠 | Das Schreiben auf Pylontech-Batterien ist standardmäßig aus und wurde nur gegen einen Simulator getestet. |
+| Aktualisierungen | 🟡 | Hash- und Ed25519-Signaturprüfung sowie die Rückfalllogik bestehen auf dem Host; auf einer Platine wurde ein Update über das Netz durchgeführt. |
+| Schreiben auf Geräte | 🟠 | Das Schreiben auf Pylontech-Batterien ist standardmäßig aus; an einer echten Batterie wurde nur das Zurücksetzen ihrer Zähler erprobt, alles andere nur gegen einen Simulator. |
 | Integration | 🟡 | Die Nachrichten des Knotens werden gegen die gemeinsamen Schemas und Konformitätsvektoren von ARMOR-COMMON geprüft. Sein MQTT-Client wird in den Tests gegen einen echten Mosquitto gespielt, und MQTT wurde auf einer Platine erprobt. |
 | Dokumentation | 🟢 | Acht Sprachen, die Firmware-Anleitung, die Verdrahtungshinweise und das Änderungsprotokoll sind aktuell. |
 
@@ -82,7 +82,7 @@ Jede Zeile ist ein Teil dieses Repositorys, und die Ampel sagt, wie weit er heut
 * **Voltronic- / MPP-Solar-Wechselrichter** (Axpert, PIP, InfiniSolar und Klone), RS232 mit 2400 Baud: die Rahmen und ihre CRC sowie die Messwerte `QPIGS` (Netz, Ausgang, Batterie, PV, Statusbits), `QMOD` (Modus), `QPIWS` (Warnungen und Störungen mit Namen) und `QPIRI` (Nennwerte). Nur lesende Befehle lassen sich bauen: eine Einstellung ändert, wie das Haus versorgt wird. Drei Dialekte, am Port gewählt oder von ihm gefunden (*auto*): PI30, REVO (ein anderes `QPIGS`, Antworten mit Prüfsumme) und PI18 (`^P005GS`: InfiniSolar V, LV5048, SunGoldPower), nur lesend.
 * **Weitere Protokolle, ein Katalog:** Modbus-Wechselrichter und -Laderegler (EASun SMG II, SRNE), DALY-, JBD- und JK-Batterieplatinen, Victron VE.Direct und die Varianten PI41 und PI34 der Voltronic-Familie, jedes mit eigenem Porttyp ([Protokolle](docs/PROTOCOLS.md)). Nach den öffentlichen Dokumenten geschrieben und nur auf einem Rechner erprobt. Ein Wechselrichter, der Modus oder Warnungen nie beantwortet, wird trotzdem gelesen, und die Rohansicht eines Ports zeigt das Gesendete und den letzten Fehler. Ein Modbus-Port kann auch einen Laderegler aus einer Registertabelle lesen („SRNE MPPT (register table)“, standardmäßig aus; nicht an einem Regler erprobt).
 * **Batterien über Modbus RTU, Seplos und Growatt:** PACE-, DALY-, JK- und Seplos-V3-Batterien (nur Funktionen 03 und 04, Register aus öffentlichen Dokumenten), Seplos-2.0-Telemetrie und Growatt-Wechselrichter (Eingangsregister). Der Knoten liest sie nur; keines dieser Geräte wurde angeschlossen (nur Simulator).
-* **Einen stummen Port sondieren:** eine im Panel gestartete Diagnose, die Geschwindigkeiten, Formate und Polaritäten nur mit lesenden Anfragen durchgeht (nie ein schreibender Befehl), jedes gesendete und empfangene Byte festhält und Echo, Antwort und Stille unterscheidet. Nicht auf einer Platine erprobt.
+* **Einen stummen Port sondieren:** eine im Panel gestartete Diagnose, die Geschwindigkeiten, Formate und Polaritäten nur mit lesenden Anfragen durchgeht (nie ein schreibender Befehl), jedes gesendete und empfangene Byte festhält und Echo, Antwort und Stille unterscheidet. Das Erkennen eines stummen Ports wurde auf einer Platine erprobt.
 * **Dyness B4850 / Turbo Energy im Growatt-Modus (nur Lesen):** Eine Batterie mit den DIP-Schaltern im Modus "Growatt SPF over RS485" ignoriert jede Pylontech-Frage; der Knoten hat dafür einen eigenen Treiber, `growatt-bms` (eine Variante des Pylontech-Ports: 9600 Baud 8N1, Adressen 1 bis 16, nur Modbus-RTU-Funktion `0x03`; die Funktion `0x10` wird nie gebaut). Er liest die Register `0x0010` bis `0x001F` und, wenn die Batterie sie beantwortet, `0x0020` bis `0x002F`: Ladezustand, Spannung, Strom, Temperatur, Lade- und Entladegrenzen, Kapazität, Zyklen, Gesundheitszustand, Status, Fehler-, Warn- und erweitertes Fehlerwort mit Namen und die Zellextrema, die in derselben Batterienachricht wie bei den anderen Pylontech-Batterien an Server, Studio und Bildschirm gehen. Das Panel bietet ihn als "Dyness B4850 / Turbo Energy (RS485, Growatt-Modus)" in der Markenliste und im RS-485-Profil an (Adresse 1, 9600 Baud), und die Port-Sonde stellt auch die Fragen des Growatt-BMS (Slaves 0 bis 16, bei 9600 und 19200 Baud). Die Einheit des maximalen Ladestroms, das Vorzeichen des Stroms und die Bits des Gesundheitszustands sind Lesarten des öffentlichen Dokuments, das sie nicht klärt. Nur mit dem Simulator erprobt, nicht an einer Batterie: Der Test an einer echten Batterie steht noch am Prüfstand aus.
 * **Totale Stille sagt zuerst: A und B vertauschen:** Kommt in keiner Kombination auch nur ein Byte zurück (und kein Rahmenfehler), kann die Sonde eine RS-485-Leitung mit vertauschten A und B nicht von einer toten unterscheiden; ihr Urteil ("Das ist Verkabelung, kein Protokoll") listet die Prüfungen deshalb in dieser Reihenfolge: A und B vertauschen (die häufigste Ursache), die RJ45-Pins der Batterie (Pylontech und Dyness: Pin 1 = 485A, Pin 2 = GND, Pin 3 = 485B, wie im Handbuch des Herstellers), die DIP-Schalter der Adresse, dass das Kabel am RS-485-Port der Batterie steckt (nicht an CAN oder am Link-Port), zuerst nur eine Batterie und ein Neustart der Batterie nach jeder Änderung. Derselbe Text steht im Sondenprotokoll der Firmware, im Panel (acht Sprachen) und in [docs/NODE_FIRMWARE.md](docs/NODE_FIRMWARE.md); kein Protokoll ändert sich. Am Rechner getestet, nicht auf einer Platine.
 * **Ein unlesbarer Port sagt, warum:** Die Seite *Anschlüsse* zeigt, ob nur Nullen ankommen, die eigene Anfrage des Knotens zurückkommt, die Bytes unlesbar sind (Geschwindigkeit, Pegel oder Polarität), ein anderes Gerät lesbaren Text schreibt oder nie ein ganzer Rahmen ankommt, mit Geschwindigkeit, Pins, Polarität, Anzahl und letzten Bytes; die Konsole einer Pylontech-Slave-Batterie wird als solche benannt, und ein Modul, das sein Datenblatt nicht beantwortet, ist auf der Seite *Messwerte* markiert. Am Computer getestet, nicht auf einer Platine.
@@ -96,7 +96,7 @@ Jede Zeile ist ein Teil dieses Repositorys, und die Ampel sagt, wie weit er heut
 * **Die Basisplatine mit Multiplexern (das *mux*-Profil):** drei Hardware-UARTs, je eines hinter einem 74HC4052, bedienen bis zu acht Ports in Gruppen zu 4, 2 und 2, die sich auf ihrer Leitung abwechseln, jeder Port mit eigener Geschwindigkeit und Polarität, und eine LED pro Port über ein 74HC595; die Zellen eines hohen Pylontech-Stapels lassen sich im Wechsel lesen. Für einen Wechselrichter im Standarddialekt sind der **zweite PV-Eingang** (`QPIGS2`) und die **Einheiten eines Parallelsystems** (`QPGS`) optionale Messungen. Nichts davon lief bisher auf einer Platine.
 * **Signierte Over-the-Air-Updates:** der Knoten installiert von GitHub nur ein Abbild, dessen SHA-256 stimmt und das eine gültige Ed25519-Signatur des Betreuers trägt (der öffentliche Schlüssel steckt in der Firmware, der private verlässt den Betreuer nie); eine von einem Administrator im Panel von Hand hochgeladene Datei wird weiterhin akzeptiert. Seiten und Meldungen des Panels sind in acht Sprachen.
 * **Bluetooth-Kopplung mit PIN:** die sechsstellige PIN wird aus dem Einrichtungscode abgeleitet, auf der USB-Konsole ausgegeben und einem Administrator im Panel angezeigt; das Telefon muss sie eingeben, bevor es die Einstellungen des Knotens schreiben darf.
-* **Noch nicht:** die Bluetooth-Verbindung des ANT-BMS (der Knoten nutzt das Kabel, das stabilere von beiden) und ein Lauf mit einem echten Wechselrichter und Schreibzugriffe auf eine echte Batterie.
+* **Noch nicht:** die Bluetooth-Verbindung des ANT-BMS (der Knoten nutzt das Kabel, das stabilere von beiden) und Schreibzugriffe auf eine echte Batterie außer dem Zurücksetzen der Zähler.
 * **Nur das Haus darf das Panel nutzen:** Das Panel antwortet standardmäßig dem privaten Netz (oder den Netzen, die der Besitzer nennt, etwa einem VPN), lehnt eine Liste ab, die den Speichernden aussperren würde, zählt falsche Passwörter je Person und je Adresse und funktioniert hinter dem Proxy des Servers, sodass man es von außerhalb des Hauses erreicht, ohne den Knoten zu veröffentlichen.
 * **Unbekannt ist nicht keine:** ein REVO-Wechselrichter hat keine Warnungsabfrage, deshalb trägt seine Nachricht `warnings_known: false` und Studio zeigt die Warnungen als unbekannt statt als "keine".
 * **Optionale verschlüsselte Verbindung zum Broker (TLS):** standardmäßig aus, der Knoten spricht also wie bisher unverschlüsseltes MQTT. Ein Schalter und ein Feld für das Zertifikat der eigenen Zertifizierungsstelle der Anlage (PEM, höchstens 2 KB) auf der Broker-Seite sorgen dafür, dass er sich mit `mqtts://` verbindet, nur dieser Stelle vertraut und prüft, ob das Zertifikat des Brokers für die erreichte Adresse ausgestellt wurde; alles, was nicht genau ein PEM-Zertifikat ist, wird abgelehnt. Durch Host-Tests abgedeckt; der Handshake wurde auf einer Platine noch nicht ausgeführt.
@@ -170,7 +170,7 @@ Aufgenommen auf einem Prüfstand mit erfundenen Beispieldaten und ohne eine echt
 | Schreiben auf einen Wechselrichter oder ein ANT-BMS | Die Schreibbefehle eines Wechselrichters (eine Einstellung ändert, wie das Haus versorgt wird) und eines ANT-BMS (es kann eine Batterie unter Last trennen) lassen sich nicht einmal bauen |
 | Absurde Zahlen als echt angezeigt | Ein unmöglicher Wert wird an der Grenze des Vertrags gehalten und in `clamped` benannt, damit der Server ihn als nicht echt zeigt; ein REVO-Wechselrichter hat keine Warnungsabfrage, daher sagt seine Nachricht `warnings_known: false`, statt keine Warnungen zu behaupten |
 
-Es wurde noch kein Frame von einem echten Wechselrichter gelesen (Pylontech-Batterien wurden auf einer Platine gelesen); die Formate sind aus öffentlichen Dokumenten und aus dem Gedächtnis geschrieben, und die ANT-BMS-Frames der Tests wurden von anderen aufgezeichnet. Lies [docs/BATTERY_MAINTENANCE.md](docs/BATTERY_MAINTENANCE.md) und [SECURITY.md](SECURITY.md).
+Ein 5-kW-PI30-Wechselrichter und Pylontech-Batterien wurden auf einer Platine gelesen, die anderen Wechselrichter-Dialekte nicht; die Formate sind aus öffentlichen Dokumenten und aus dem Gedächtnis geschrieben, und die ANT-BMS-Frames der Tests wurden von anderen aufgezeichnet. Lies [docs/BATTERY_MAINTENANCE.md](docs/BATTERY_MAINTENANCE.md) und [SECURITY.md](SECURITY.md).
 
 ## 🔌 Schnittstellen
 
@@ -223,7 +223,7 @@ cmake -S tests -B build/host && cmake --build build/host && ctest --test-dir bui
 python -I tools/armor_ci_validate.py
 ```
 
-78 Host-Testprogramme und 16 Python-Prüfungen laufen unter `ctest`, mit `-Werror` gebaut.
+79 Host-Testprogramme und 16 Python-Prüfungen laufen unter `ctest`, mit `-Werror` gebaut.
 
 Python-Prüfungen: die Panel-Texte in acht Sprachen, die Tasks, die Speicherpfade, die Bluetooth-Sitzung unter ihrer Sperre und die vom Panel aufgerufenen Routen (und in manchen Knoten die HTTP-Codes oder die Glyphen der Schriften)
 
@@ -288,16 +288,16 @@ ARMOR-NODE-SOLAR/
 
 **Bekannte Grenzen heute**
 
-* Die Telegramme, Prüfsummen und Messwerte von Voltronic, Pylontech und ANT-BMS werden gegen die dokumentierten Telegramme und aufgezeichnete Beispiele geprüft; Pylontech-Batterien wurden auf einer Platine gelesen, ein echter Wechselrichter noch nicht.
+* Rahmen, Prüfsummen und Messwerte von Voltronic, Pylontech und ANT-BMS werden gegen die dokumentierten Rahmen und aufgezeichneten Beispiele geprüft; auf einer Platine wurden Pylontech-Batterien und ein Wechselrichter gelesen.
 * Das Web-Panel wurde auf einer Platine benutzt und wird außerdem in einem Browser gegen eine Nachbildung des Knotens erprobt.
-* Auf einer Platine erprobt: das Lesen von Pylontech-Batterien über ihre Ports, WLAN, MQTT und das Web-Panel. Wechselrichter und das Schreiben auf Batterien wurden nicht erprobt.
+* Auf einer Platine erprobt: Lesen von Pylontech-Batterien und eines 5-kW-PI30-Wechselrichters über RS232, WLAN, die ESP32-S3-ETH-Platine, MQTT, Web-Panel, das Erkennen eines stummen Ports und ein Update über das Netz. Der einzige erprobte Schreibzugriff auf eine Batterie ist das Zurücksetzen der Zähler.
 * Der Einrichtungscode, die Anmeldung mit Begrenzung falscher Passwörter, die Bluetooth-PIN und die signierten Aktualisierungen sind auf dem Host getestet; es gab keine unabhängige Prüfung.
-* Die Hash- und Ed25519-Signaturprüfungen und die Rückfalllogik bestehen auf dem Host; eine Aktualisierung über die Luft wurde nie auf einer Platine ausgeführt.
-* Das Schreiben auf Pylontech-Batterien ist standardmäßig aus und wurde nur gegen einen Simulator getestet.
+* Hash- und Ed25519-Signaturprüfung sowie die Rückfalllogik bestehen auf dem Host; auf einer Platine wurde ein Update über das Netz durchgeführt.
+* Das Schreiben auf Pylontech-Batterien ist standardmäßig aus; an einer echten Batterie wurde nur das Zurücksetzen ihrer Zähler erprobt, alles andere nur gegen einen Simulator.
 
 **Als Nächstes**
 
-* Den Knoten mit einem echten Wechselrichter erproben, danach die Bluetooth-Verbindung des ANT-BMS (heute wird das Kabel genutzt), das Update über die Luft und die Schreibzugriffe auf eine Batterie.
+* Die anderen Wechselrichter-Dialekte, die Bluetooth-Verbindung des ANT-BMS (heute wird das Kabel genutzt), Verbünde aus drei oder vier Packs und die übrigen Schreibzugriffe auf eine Batterie erproben.
 
 ## 🌍 Sprachen
 
@@ -313,7 +313,7 @@ README und Texte gibt es auf Englisch, Spanisch, Französisch, Italienisch, Deut
 * **[ARMOR-NODE-ELECTRICAL](https://github.com/JuanenRac/ARMOR-NODE-ELECTRICAL)** - Elektroknoten: Zähler, die Nachricht der Netzmesswerte und die Regeln fürs Schalten
 * **[ARMOR-NODE-ALARM](https://github.com/JuanenRac/ARMOR-NODE-ALARM)** - Alarmknoten und Alarmzentrale: Zonen, Scharfschalten, Verzögerungen, Sirene und PIN, mit dem Server oder ohne ihn
 * **[ARMOR-NODE-HMI](https://github.com/JuanenRac/ARMOR-NODE-HMI)** - Touch-Panel: der Systemzustand auf einem Wandbildschirm, Scharf- und Quittieren sowie das Zuhause des Sprachassistenten
-* **[ARMOR-NODE-SOLAR-HMI](https://github.com/JuanenRac/ARMOR-NODE-SOLAR-HMI)** - Solar-Touchscreen: Batterien und Wechselrichter, wie ARMOR-SERVER sie kennt (läuft auf ihrer echten Platine; das Update über das Netz wurde dort nicht erprobt)
+* **[ARMOR-NODE-SOLAR-HMI](https://github.com/JuanenRac/ARMOR-NODE-SOLAR-HMI)** - Solar-Touchscreen: Batterien und Wechselrichter, wie ARMOR-SERVER sie kennt (läuft auf ihrer echten Platine)
 * **[ARMOR-NETWORK](https://github.com/JuanenRac/ARMOR-NETWORK)** - Das lokale Netzwerk: seine Geräte, das Internet und was sich ändert
 * **[ARMOR-SERVER](https://github.com/JuanenRac/ARMOR-SERVER)** - Zentraler Koordinator: Telemetrie, Alarme, Geräte, Solarmesswerte und Kameras
 * **[ARMOR-STUDIO](https://github.com/JuanenRac/ARMOR-STUDIO)** - Web-Konsole: Kameras, Radar, Alarme, Solarenergie und 2D/3D-Standortdesigner

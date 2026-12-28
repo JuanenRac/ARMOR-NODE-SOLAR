@@ -27,14 +27,14 @@ GPL-3.0-or-later - see LICENSE
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 o successiva">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Linguaggio">
   <img src="https://img.shields.io/badge/Devices-Voltronic%20%C2%B7%20Pylontech-ffb020.svg" alt="Devices">
-  <img src="https://img.shields.io/badge/Tests-78%20host%20programs-2ea44f.svg" alt="Test">
+  <img src="https://img.shields.io/badge/Tests-79%20host%20programs-2ea44f.svg" alt="Test">
   <img src="https://img.shields.io/badge/Version-0.8.1.7-0f6cbd.svg" alt="Versione">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturità">
 </p>
 
 ---
 
-**Controllo di onestà - cosa funziona oggi:** Il firmware si compila nel contenitore ESP-IDF 5.5.5, il suo nucleo (le impostazioni, lo scambio con ogni tipo di apparecchio, l'aritmetica dell'UART emulata, il canale Bluetooth, i controlli di versione e firma: 33.000+ controlli in 78 programmi di test) è provato su un computer con apparecchi sostitutivi, i messaggi che produce sono accettati da ARMOR-COMMON e il pannello è stato esercitato in un browser contro un nodo sostitutivo. **Su una scheda reale è stato provato solo questo: la lettura di batterie Pylontech dalle sue porte, il Wi-Fi, MQTT e il pannello web.** Nessun inverter è stato collegato e nulla è stato scritto su una batteria; tutto il resto, compresi i formati degli inverter, non è confermato su hardware. I frame ANT-BMS dei suoi test sono stati catturati da altre persone sulle loro unità: questo progetto non ne ha letto nessuno di persona.
+**Controllo di onestà - cosa funziona oggi:** Il firmware si compila nel contenitore ESP-IDF 5.5.5, il suo nucleo (le impostazioni, lo scambio con ogni tipo di apparecchio, l'aritmetica dell'UART emulata, il canale Bluetooth, i controlli di versione e firma: 33.000+ controlli in 18 programmi di test) è provato su un computer con apparecchi sostitutivi, i messaggi che produce sono accettati da ARMOR-COMMON e il pannello è stato esercitato in un browser contro un nodo sostitutivo. **Su una scheda reale ha letto batterie Pylontech dalle sue porte e un inverter PI30 da 5 kW via RS232, ha servito Wi-Fi, MQTT e il pannello web, ha girato sulla scheda ESP32-S3-ETH ed è stato aggiornato via rete, e le batterie si vedono con tutte le celle in ARMOR-STUDIO e nell'app del telefono.** A parte l'azzeramento dei contatori di una batteria, ordinato dallo schermo solare, non è stato scritto nulla in nessuna batteria; il resto non è confermato su hardware. I frame ANT-BMS dei suoi test sono stati catturati da altre persone sulle loro unità: questo progetto non ne ha letto nessuno di persona.
 
 ---
 
@@ -46,10 +46,10 @@ GPL-3.0-or-later - see LICENSE
 | Maturità | Funzionale |
 | Ruolo | Nodo di campo solare per ESP32-S3: inverter e batterie (famiglia: Field Nodes, padre: ARMOR-COMMON) |
 | Tecnologia | C++17, ESP-IDF 5.5.5, ESP32-S3 |
-| Test | 78 programmi host e 16 verifiche Python (`ctest`) |
+| Test | 79 programmi host e 16 verifiche Python (`ctest`) |
 | Apparecchiature | Inverter Voltronic / MPP Solar, batterie Pylontech, ANT-BMS; 10 porte seriali |
 | Gira su | ESP32-S3-WROOM-1 N16R8 o Waveshare ESP32-S3-ETH; test su host su qualsiasi computer |
-| Su hardware reale | Lettura di batterie Pylontech dalle sue porte, Wi-Fi, MQTT e pannello web. Inverter e scritture sulle batterie: non provati. Livello di evidenza: solo banco (una scheda sul banco del manutentore); non provato sul campo |
+| Su hardware reale | Lettura di batterie Pylontech e di un inverter PI30 da 5 kW, Wi-Fi, la scheda ESP32-S3-ETH, MQTT, pannello web e un aggiornamento via rete. Scrittura nelle batterie: solo l'azzeramento dei contatori. Livello di prova: solo banco (una scheda sul banco dell'autore); non provato sul campo |
 | Licenza | GPL-3.0-or-later |
 
 **Vai a:** [Panoramica](#-panoramica) · [Architettura](#-architettura) · [Sicurezza](#-sicurezza-e-protezione) · [Interfacce](#-interfacce) · [Configurazione](#-configurazione) · [Avvio rapido](#-avvio-rapido) · [Test](#-test) · [Problemi](#-risoluzione-dei-problemi) · [Struttura](#-struttura-del-repository) · [Correlati](#-progetti-correlati)
@@ -63,13 +63,13 @@ Ogni riga è una parte di questo repository e il semaforo dice a che punto è og
 | Area | Stato | Cosa significa qui |
 |---|---|---|
 | Software | 🟢 | Il firmware compila nel contenitore ESP-IDF 5.5.5 per entrambe le schede (Wi-Fi ed Ethernet). |
-| Test | 🟢 | Superano 33.000+ controlli in 78 programmi host (`ctest`): le impostazioni, lo scambio con ogni tipo di apparecchiatura, la UART emulata, il canale Bluetooth e i controlli di versione. |
-| Protocolli e dati | 🟡 | I frame, i checksum e le letture di Voltronic, Pylontech e ANT-BMS sono verificati contro i frame documentati e campioni registrati; batterie Pylontech sono state lette su una scheda, un inverter reale non ancora. |
+| Test | 🟢 | Superano 33.000+ controlli in 79 programmi host (`ctest`): le impostazioni, lo scambio con ogni tipo di apparecchiatura, la UART emulata, il canale Bluetooth e i controlli di versione. |
+| Protocolli e dati | 🟡 | Trame, checksum e letture Voltronic, Pylontech e ANT-BMS sono verificati contro le trame documentate e campioni registrati; su una scheda sono stati letti batterie Pylontech e un inverter. |
 | Interfaccia | 🟡 | Il pannello web è stato usato su una scheda ed è anche esercitato in un browser contro una simulazione del nodo. |
-| Hardware | 🟡 | Provato su una scheda: la lettura di batterie Pylontech dalle sue porte, il Wi-Fi, MQTT e il pannello web. Inverter e scritture sulle batterie non sono stati provati. |
+| Hardware | 🟡 | Provato su una scheda: lettura di batterie Pylontech e di un inverter PI30 da 5 kW via RS232, Wi-Fi, la scheda ESP32-S3-ETH, MQTT, pannello web, il rilevamento di una porta muta e un aggiornamento via rete. L'unica scrittura provata su una batteria è l'azzeramento dei contatori. |
 | Sicurezza | 🟠 | Il codice di configurazione, l'accesso con limite di password errate, il PIN Bluetooth e gli aggiornamenti firmati sono testati sull'host; non c'è stata una revisione indipendente. |
-| Aggiornamenti | 🟠 | I controlli di hash e firma Ed25519 e la logica di ripristino passano sull'host; un aggiornamento via etere non è mai stato eseguito su una scheda. |
-| Scrittura sulle apparecchiature | 🟠 | La scrittura sulle batterie Pylontech è disattivata per impostazione predefinita ed è stata provata solo contro un simulatore. |
+| Aggiornamenti | 🟡 | I controlli di hash e firma Ed25519 e la logica di ripristino passano sull'host; su una scheda è stato fatto un aggiornamento via rete. |
+| Scrittura sulle apparecchiature | 🟠 | La scrittura sulle batterie Pylontech è disattivata per impostazione predefinita; su una batteria reale è stato provato solo l’azzeramento dei contatori, il resto solo contro un simulatore. |
 | Integrazione | 🟡 | I messaggi del nodo sono validati contro gli schemi condivisi e i vettori di conformità di ARMOR-COMMON. Il suo client MQTT viene provato contro un vero Mosquitto nei test, e MQTT è stato provato su una scheda. |
 | Documentazione | 🟢 | Otto lingue, la guida del firmware, le note di cablaggio e il registro delle modifiche sono aggiornati. |
 
@@ -82,7 +82,7 @@ Ogni riga è una parte di questo repository e il semaforo dice a che punto è og
 * **Inverter Voltronic / MPP Solar** (Axpert, PIP, InfiniSolar e cloni), RS232 a 2400 baud: i frame e il loro CRC, e le letture `QPIGS` (rete, uscita, batteria, FV, bit di stato), `QMOD` (modo), `QPIWS` (avvisi e guasti per nome) e `QPIRI` (valori nominali). Si possono costruire solo comandi di lettura: un'impostazione cambia come viene alimentata la casa. Tre dialetti, scelti sulla porta o trovati da essa (*auto*): PI30, REVO (un altro `QPIGS`, risposte con checksum) e PI18 (`^P005GS`: InfiniSolar V, LV5048, SunGoldPower), sola lettura.
 * **Altri protocolli, un solo catalogo:** inverter e regolatori Modbus (EASun SMG II, SRNE), schede batteria DALY, JBD e JK, Victron VE.Direct e le varianti PI41 e PI34 della famiglia Voltronic, ognuno con il proprio tipo di porta ([protocolli](docs/PROTOCOLS.md)). Scritti dai documenti pubblici e provati solo su un computer. Un inverter che non risponde mai al modo o agli avvisi viene comunque letto, e la vista grezza di una porta mostra ciò che è stato inviato e l'ultimo errore. Una porta Modbus può anche leggere un regolatore di carica da una tabella di registri («SRNE MPPT (register table)», spenta per difetto; non provata su un regolatore).
 * **Batterie su Modbus RTU, Seplos e Growatt:** batterie PACE, DALY, JK e Seplos V3 (solo funzioni 03 e 04, registri da documenti pubblici), telemetria Seplos 2.0 e inverter Growatt (registri di ingresso). Il nodo li legge soltanto; nessuno di questi apparecchi è stato collegato (solo simulatore).
-* **Sondare una porta muta:** una diagnosi avviata dal pannello che prova velocità, formati e polarità con sole domande di lettura (mai un ordine di scrittura), conserva ogni byte inviato e ricevuto e distingue un'eco da una risposta e dal silenzio. Non provato su una scheda.
+* **Sondare una porta muta:** una diagnosi avviata dal pannello che prova velocità, formati e polarità con sole domande di lettura (mai un ordine di scrittura), conserva ogni byte inviato e ricevuto e distingue un'eco da una risposta e dal silenzio. Il rilevamento di una porta muta è stato provato su una scheda.
 * **Dyness B4850 / Turbo Energy nella sua modalità Growatt (sola lettura):** una batteria con gli interruttori DIP sulla modalità "Growatt SPF over RS485" ignora ogni domanda Pylontech, quindi il nodo ha un driver proprio, `growatt-bms` (una variante della porta Pylontech: 9600 baud 8N1, indirizzi da 1 a 16, solo la funzione `0x03` di Modbus RTU; la funzione `0x10` non viene mai costruita). Legge i registri da `0x0010` a `0x001F` e, se la batteria risponde, da `0x0020` a `0x002F`: stato di carica, tensione, corrente, temperatura, limiti di carica e scarica, capacità, cicli, stato di salute, stato, parole di errore, avviso ed errore esteso per nome e gli estremi delle celle, inviati al server, a Studio e allo schermo nello stesso messaggio di batteria delle altre batterie Pylontech. Il pannello la offre come "Dyness B4850 / Turbo Energy (RS485, modalità Growatt)" nell'elenco delle marche e nel profilo RS-485 (indirizzo 1, 9600 baud), e la sonda della porta pone anche le domande del BMS Growatt (slave da 0 a 16, a 9600 e 19200 baud). L'unità della corrente massima di carica, il segno della corrente e i bit dello stato di salute sono letture del documento pubblico, che non le chiarisce. Provato solo con il simulatore, non su una batteria: la prova su una batteria vera resta da fare al banco.
 * **Il silenzio totale dice prima di scambiare A e B:** quando non torna nemmeno un byte in nessuna combinazione (e senza errore di trama), la sonda non distingue una linea RS-485 con A e B scambiati da una morta, quindi il suo verdetto ("Questo è cablaggio, non un protocollo") elenca le verifiche in quest'ordine: scambiare A e B (la causa più frequente), i pin RJ45 della batteria (Pylontech e Dyness: pin 1 = 485A, pin 2 = GND, pin 3 = 485B, come nel manuale del costruttore), gli interruttori DIP dell'indirizzo, che il cavo sia sulla porta RS-485 della batteria (non su CAN né sulla porta di collegamento), una sola batteria all'inizio e un riavvio della batteria dopo ogni modifica. Lo stesso testo è nel registro della sonda del firmware, nel pannello (otto lingue) e in [docs/NODE_FIRMWARE.md](docs/NODE_FIRMWARE.md); nessun protocollo cambia. Provato su computer, non su una scheda.
 * **Una porta illeggibile dice perché:** la pagina *Porte* indica se arrivano solo zeri, se torna la domanda del nodo, se i byte sono illeggibili (velocità, livello o polarità), se un altro apparecchio scrive testo leggibile o se non arriva mai una trama intera, con velocità, pin, polarità, numero di byte e gli ultimi; la console di una batteria Pylontech slave è indicata come tale, e un modulo che non risponde alla sua scheda è segnato nella pagina *Letture*. Provato su computer; non su una scheda.
@@ -96,7 +96,7 @@ Ogni riga è una parte di questo repository e il semaforo dice a che punto è og
 * **La scheda base con multiplexer (il profilo *mux*):** tre UART hardware, ciascuna dietro un 74HC4052, servono fino a otto porte in gruppi da 4, 2 e 2 che si alternano sulla loro linea, ogni porta con la propria velocità e polarità, e un LED per porta tramite un 74HC595; le celle di una pila Pylontech alta si possono leggere a rotazione. Per un inverter nel dialetto standard, il **secondo ingresso fotovoltaico** (`QPIGS2`) e le **unità di un sistema in parallelo** (`QPGS`) sono letture facoltative. Nulla di tutto ciò ha mai girato su una scheda.
 * **Aggiornamenti via etere firmati:** il nodo installa da GitHub solo un'immagine il cui SHA-256 coincide e che porta una firma Ed25519 valida del responsabile (la chiave pubblica è nel firmware, quella privata non lascia mai il responsabile); un file caricato a mano da un amministratore nel pannello resta accettato. Le pagine e i messaggi del pannello sono in otto lingue.
 * **Abbinamento Bluetooth con PIN:** il PIN a sei cifre deriva dal codice di configurazione, è stampato sulla console USB e mostrato a un amministratore nel pannello; il telefono deve inserirlo prima di poter scrivere le impostazioni del nodo.
-* **Non ancora:** il collegamento Bluetooth dell'ANT-BMS (il nodo usa il cavo, il più stabile dei due) e una prova con un vero inverter e scritture su una vera batteria.
+* **Non ancora:** il collegamento Bluetooth dell'ANT-BMS (il nodo usa il cavo, il più stabile dei due) e scritture su una vera batteria diverse dall'azzeramento dei contatori.
 * **Solo la casa può usare il pannello:** il pannello risponde per impostazione predefinita alla rete privata (o alle reti indicate dal proprietario, come una VPN), rifiuta un elenco che escluderebbe chi lo salva, conta le password errate per persona e per indirizzo e funziona dietro il proxy del server per essere raggiunto da fuori casa senza pubblicare il nodo.
 * **Sconosciuto non è nessuno:** un inverter REVO non ha una richiesta degli avvisi, quindi il suo messaggio porta `warnings_known: false` e Studio mostra gli avvisi come sconosciuti invece di "nessuno".
 * **Collegamento cifrato facoltativo con il broker (TLS):** disattivato per impostazione predefinita, quindi il nodo parla MQTT non cifrato come prima. Un interruttore e una casella per il certificato dell'autorità propria dell'installazione (PEM, al massimo 2 KB) nella pagina Broker lo fanno collegare con `mqtts://`, fidarsi solo di quell'autorità e verificare che il certificato del broker sia stato fatto per l'indirizzo raggiunto; ciò che non è un solo certificato PEM viene rifiutato. Coperto da test sul computer; l'handshake non è ancora stato eseguito su una scheda.
@@ -170,7 +170,7 @@ Catturate su un banco di prova con dati di esempio inventati e senza alcuna inst
 | Scrivere su un inverter o un ANT-BMS | I comandi di scrittura di un inverter (un'impostazione cambia come è alimentata la casa) e di un ANT-BMS (può scollegare una batteria sotto carico) non si possono nemmeno costruire |
 | Numeri assurdi mostrati come reali | Un valore impossibile viene trattenuto al limite del contratto e nominato in `clamped`, così il server lo mostra come non reale; un inverter REVO non ha una richiesta di avvisi, quindi il suo messaggio dice `warnings_known: false` invece di affermare che non ci sono avvisi |
 
-Nessun frame è stato letto da un vero inverter (batterie Pylontech sono state lette su una scheda); i formati sono scritti da documenti pubblici e a memoria, e i frame ANT-BMS dei test sono stati catturati da altre persone. Leggi [docs/BATTERY_MAINTENANCE.md](docs/BATTERY_MAINTENANCE.md) e [SECURITY.md](SECURITY.md).
+Un inverter PI30 da 5 kW e batterie Pylontech sono stati letti su una scheda, gli altri dialetti di inverter no; i formati sono scritti da documenti pubblici e a memoria, e i frame ANT-BMS dei test sono stati catturati da altre persone. Leggi [docs/BATTERY_MAINTENANCE.md](docs/BATTERY_MAINTENANCE.md) e [SECURITY.md](SECURITY.md).
 
 ## 🔌 Interfacce
 
@@ -223,7 +223,7 @@ cmake -S tests -B build/host && cmake --build build/host && ctest --test-dir bui
 python -I tools/armor_ci_validate.py
 ```
 
-78 programmi di test su host e 16 verifiche Python girano con `ctest`, compilati con `-Werror`.
+79 programmi di test su host e 16 verifiche Python girano con `ctest`, compilati con `-Werror`.
 
 Verifiche Python: i testi del pannello in otto lingue, i task, i percorsi di salvataggio, la sessione Bluetooth sotto il suo lock e i percorsi chiamati dal pannello (e, in alcuni nodi, i codici HTTP o i glifi dei caratteri)
 
@@ -288,16 +288,16 @@ ARMOR-NODE-SOLAR/
 
 **Limiti noti oggi**
 
-* I frame, i checksum e le letture di Voltronic, Pylontech e ANT-BMS sono verificati contro i frame documentati e campioni registrati; batterie Pylontech sono state lette su una scheda, un inverter reale non ancora.
+* Trame, checksum e letture Voltronic, Pylontech e ANT-BMS sono verificati contro le trame documentate e campioni registrati; su una scheda sono stati letti batterie Pylontech e un inverter.
 * Il pannello web è stato usato su una scheda ed è anche esercitato in un browser contro una simulazione del nodo.
-* Provato su una scheda: la lettura di batterie Pylontech dalle sue porte, il Wi-Fi, MQTT e il pannello web. Inverter e scritture sulle batterie non sono stati provati.
+* Provato su una scheda: lettura di batterie Pylontech e di un inverter PI30 da 5 kW via RS232, Wi-Fi, la scheda ESP32-S3-ETH, MQTT, pannello web, il rilevamento di una porta muta e un aggiornamento via rete. L'unica scrittura provata su una batteria è l'azzeramento dei contatori.
 * Il codice di configurazione, l'accesso con limite di password errate, il PIN Bluetooth e gli aggiornamenti firmati sono testati sull'host; non c'è stata una revisione indipendente.
-* I controlli di hash e firma Ed25519 e la logica di ripristino passano sull'host; un aggiornamento via etere non è mai stato eseguito su una scheda.
-* La scrittura sulle batterie Pylontech è disattivata per impostazione predefinita ed è stata provata solo contro un simulatore.
+* I controlli di hash e firma Ed25519 e la logica di ripristino passano sull'host; su una scheda è stato fatto un aggiornamento via rete.
+* La scrittura sulle batterie Pylontech è disattivata per impostazione predefinita; su una batteria reale è stato provato solo l’azzeramento dei contatori, il resto solo contro un simulatore.
 
 **Prossimi passi**
 
-* Provare il nodo con un vero inverter, poi il collegamento Bluetooth dell'ANT-BMS (oggi si usa il cavo), l'aggiornamento via etere e le scritture su una batteria.
+* Provare gli altri dialetti di inverter, il collegamento Bluetooth dell'ANT-BMS (oggi si usa il cavo), banchi di tre o quattro pacchi e le altre scritture su una batteria.
 
 ## 🌍 Lingue
 
@@ -313,7 +313,7 @@ Il README e i testi esistono in inglese, spagnolo, francese, italiano, tedesco, 
 * **[ARMOR-NODE-ELECTRICAL](https://github.com/JuanenRac/ARMOR-NODE-ELECTRICAL)** - Nodo elettrico: contatori, il messaggio delle letture della rete e le regole di manovra
 * **[ARMOR-NODE-ALARM](https://github.com/JuanenRac/ARMOR-NODE-ALARM)** - Nodo e centrale d'allarme: zone, inserimento, ritardi, sirena e PIN, con il server o senza
 * **[ARMOR-NODE-HMI](https://github.com/JuanenRac/ARMOR-NODE-HMI)** - Pannello touch: lo stato del sistema su uno schermo a parete, attivare e riconoscere gli allarmi, e la casa dell'assistente vocale
-* **[ARMOR-NODE-SOLAR-HMI](https://github.com/JuanenRac/ARMOR-NODE-SOLAR-HMI)** - Schermo touch solare: batterie e inverter come li conosce ARMOR-SERVER (funziona sulla sua scheda reale; l'aggiornamento via rete non è stato provato)
+* **[ARMOR-NODE-SOLAR-HMI](https://github.com/JuanenRac/ARMOR-NODE-SOLAR-HMI)** - Schermo touch solare: batterie e inverter come li conosce ARMOR-SERVER (funziona sulla sua scheda reale)
 * **[ARMOR-NETWORK](https://github.com/JuanenRac/ARMOR-NETWORK)** - La rete locale: i suoi dispositivi, internet e ciò che cambia
 * **[ARMOR-SERVER](https://github.com/JuanenRac/ARMOR-SERVER)** - Coordinatore centrale: telemetria, allarmi, dispositivi, letture solari e telecamere
 * **[ARMOR-STUDIO](https://github.com/JuanenRac/ARMOR-STUDIO)** - Console web: telecamere, radar, allarmi, energia solare e progettista del sito 2D/3D

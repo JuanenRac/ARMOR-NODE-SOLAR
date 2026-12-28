@@ -6,6 +6,12 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- **Tried on the bench:** a PI30 5 kW inverter over RS232, the ESP32-S3-ETH board, the emulated ports and the reset of a battery's counters (no other write); the README, the manifest, the compatibility page and the firmware page say so.
+- Docs: the firmware page and the menus page no longer say that nothing has run on a board or that the gateway firmware and the Android screen do not exist.
+- **What has been proven on real hardware:** the README and manifest state that an inverter is read, that the node has been updated over the network and that the batteries are seen complete in Studio and on the phone.
+
+### Changed
+
 - **The pictures of the web panel are taken again:** they showed an earlier version of the panel; they are the real panel over made-up data.
 
 ## [0.8.1.7] - Retries for failed clones, tests of the web panel network list and the author header on the code files
