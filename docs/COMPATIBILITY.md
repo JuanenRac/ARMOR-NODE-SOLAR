@@ -8,7 +8,7 @@ The node reads these devices; the setting commands of the inverters are never bu
 - **Capture**: decoded from a capture made on a real unit of that model (the tests replay it); the node itself has not been connected to one.
 - **Protocol**: written from the public description of the protocol and checked against sample replies only; no unit of it has been met.
 
-**No inverter and no battery has been connected to this node yet**, so every row below is still pending on the bench. At the bench, for each model: connect it, read the model and the firmware it
+**Pylontech batteries and a PI30 5 kW inverter have been read by this node on a bench**, but their model, firmware and answering commands are not written in the table yet, so every row below still says pending. At the bench, for each model: connect it, read the model and the firmware it
 reports, note which of the commands in the *Reads* column answered, and write the three in the row's `bench` member (`model`, `firmware`, `answers`) with `status` set to `done` and the level set to
 `bench`. The test that checks this table refuses a `bench` row that has no numbers, and a pending row that claims the level.
 
