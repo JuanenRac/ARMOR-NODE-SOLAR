@@ -6,6 +6,7 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- Docs: the firmware page and the menus page no longer say that nothing has run on a board or that the gateway firmware and the Android screen do not exist.
 - **What has been proven on real hardware:** the README and manifest state that an inverter is read, that the node has been updated over the network and that the batteries are seen complete in Studio and on the phone.
 
 ### Changed

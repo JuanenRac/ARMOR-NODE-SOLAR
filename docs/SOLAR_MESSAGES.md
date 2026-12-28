@@ -111,7 +111,7 @@ Off unless `security.remote_service` is on in the node's settings (panel: Securi
 | `armor/solar/NODE/service/result` | node to server | Accepted or refused, with the reason. An order repeated by the network gets the same answer. |
 | `armor/solar/NODE/service/session` | node to server | The state of a session: at every change, every 60 s while open and once when it ends. |
 
-The shapes are in ARMOR-COMMON (`schemas/solar_service_*.schema.json`, `contracts/service_phases.json`). Sessions are kept in flash, so a restart does not end them. A session closes by itself when the group reports again and every battery is the expected one; a `close` order before that is refused with `not_ready`. The figures are in the settings file:
+The shapes are in ARMOR-COMMON (`schemas/solar_service_*.schema.json`, `src/armor_common/service_phases.json`). Sessions are kept in flash, so a restart does not end them. A session closes by itself when the group reports again and every battery is the expected one; a `close` order before that is refused with `not_ready`. The figures are in the settings file:
 
 | Setting | Default | What it is |
 |---|---|---|
