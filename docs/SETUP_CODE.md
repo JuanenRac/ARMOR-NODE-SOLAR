@@ -63,10 +63,10 @@ A public image never shows the code anywhere but the USB console, so this is the
 3. **Wait up to 15 seconds, or restart the board** (press the RESET or EN button, or unplug and plug the USB cable). The node prints this line at start and then every 15 seconds while it has no user:
 
    ```text
-   SETUP: this node has no user yet. Open http://<its address>/ (or join the Wi-Fi "ARMOR-SETUP-A1B2C3" and open http://192.168.4.1/) and enter the setup code U5RF38NM (to pair over Bluetooth the phone asks for the PIN 570376)
+   SETUP: this node has no user yet. Open http://<its address>/ (or join the Wi-Fi "ARMOR-SETUP-A1B2C3" and open http://192.168.4.1/) and enter the setup code ABCD2345 (to pair over Bluetooth the phone asks for the PIN 123456)
    ```
 
-   Here the **setup code** is `U5RF38NM` and the **Bluetooth PIN** is `570376` (yours will be different).
+   Here the **setup code** is `ABCD2345` and the **Bluetooth PIN** is `123456` (made-up values: yours will be different).
 4. **Use them.** Join `ARMOR-SETUP-xxxxxx` with the code as the password (or open the node's address), open `http://192.168.4.1/` and enter the code to create the administrator; or pair the phone over Bluetooth with the PIN. The node does not need to be restarted again for the code to stay the same: it is kept in its flash.
 5. **Write it down now.** After the administrator exists the line stops appearing. The code stays valid as the password of the node's rescue network, and an administrator can read the PIN in the panel. If you lose both and the administrator password, erase the flash and flash the image again: the node then makes a new code and a new PIN, and prints them on the first start.
 

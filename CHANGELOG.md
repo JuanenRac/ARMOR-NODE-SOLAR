@@ -17,6 +17,7 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- The setup code and the PIN shown as an example in `docs/SETUP_CODE.md` are made-up values.
 - **Sample data:** the tests and examples use invented names and addresses.
 - **New screenshots:** the pictures of the README and of the guides were taken again from the current version, on made-up sample data.
 - **Tried on the bench:** a PI30 5 kW inverter over RS232, the ESP32-S3-ETH board, the emulated ports and the reset of a battery's counters (no other write); the README, the manifest, the compatibility page and the firmware page say so.
