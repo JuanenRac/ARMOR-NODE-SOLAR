@@ -174,7 +174,7 @@ static void test_a_second_input_that_answered_is_kept() {
   b.run(20000);
   CHECK(parse(b.messages.back()).get("pv_w")->number == 1882);
   b.answers.erase("QPIGS2");   // two answers and more are lost: it is still asked, and the sum is not halved at once
-  const std::size_t asked = b.count("QPIGS2");
+  const int asked = b.count("QPIGS2");
   b.run(31000);
   CHECK(b.count("QPIGS2") >= asked + 2 && parse(b.messages.back()).get("pv_w")->number == 1882);
   b.answers["QPIGS2"] = reply("03.1 327.3 01026");
