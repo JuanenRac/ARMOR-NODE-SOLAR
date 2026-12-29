@@ -264,7 +264,7 @@ These protections are on by default. A node that was already set up keeps the ch
 
 | Setting | What it does |
 |---|---|
-| `security.sensitive_lock` | A firmware uploaded by hand (`POST /api/v1/ota`), a change or a copy of the firmware slot (`ota/switch`, `ota/copy`), the download of the settings (`config/export`) and any save that switches a protection off or replaces the key of the orders need HTTPS and the administrator's password again, sent percent-encoded in the header `X-Armor-Password`. Over plain HTTP they answer `https_required`; without the password, `password_required` |
+| `security.sensitive_lock` | A firmware uploaded by hand (`POST /api/v1/ota`), a change or a copy of the firmware slot (`ota/switch`, `ota/copy`), the download of the settings (`config/export`) a change of the address or port of the MQTT broker or of a backup broker (not the first one of a new node) and any save that switches a protection off or replaces the key of the orders need HTTPS and the administrator's password again, sent percent-encoded in the header `X-Armor-Password`. Over plain HTTP they answer `https_required`; without the password, `password_required` |
 | `security.ota_require_sig` | A firmware uploaded by hand must come with the signature of its release (the `.sig2` file) in the header `X-Armor-Signature`; the panel has a box for the file |
 | `security.control_require_sig` | The orders of the server to the node itself are read only when signed with `battery.command_key`, once the node has a key |
 | `battery.require_sig` | A battery order from the broker is read only when signed; with writing on and no key, none is read |

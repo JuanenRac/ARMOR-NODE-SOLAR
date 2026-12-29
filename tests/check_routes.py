@@ -154,6 +154,15 @@ def body_problems(server: str) -> list[str]:
     return problems
 
 
+def import_problems(server: str) -> list[str]:
+    """Loading a settings file replaces every protection: the handler asks for the same lock as a save that switches one off."""
+    start = server.find("esp_err_t post_config_import(")
+    body = server[start:server.find("\n}\n", start)] if start >= 0 else ""
+    if start >= 0 and "sensitive_gate(r, who)" not in body:
+        return ["main/web_server.cpp: post_config_import stores settings without sensitive_gate"]
+    return []
+
+
 def main() -> int:
     def read(relative: str) -> str:
         path = ROOT / relative
@@ -163,7 +172,7 @@ def main() -> int:
     # a node may keep the pages that write to batteries in a script of their own (panel/maintenance.js), whose orders go through bmOrder("..."), which posts them
     pages = read("panel/app.js") + re.sub(r'bmOrder\("', 'api("POST", "', read("panel/maintenance.js"))
     problems = problems_of(server, pages, read("tools/panel_mock.mjs")) + file_problems(server, read("panel/index.html"), read("panel/app.js"))
-    problems += answers_under_lock(server) + watch_problems(server) + body_problems(server)
+    problems += answers_under_lock(server) + watch_problems(server) + body_problems(server) + import_problems(server)
     if problems:
         print("ROUTES=FAIL")
         for problem in problems:

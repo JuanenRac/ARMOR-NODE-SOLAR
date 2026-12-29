@@ -3,6 +3,7 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdio>
 #include <string>
+#include <vector>
 
 #include "../core/sensitive_lock.hpp"
 #include "../core/solar_config.hpp"
@@ -129,11 +130,32 @@ static void test_every_other_way_of_loosening_needs_the_lock() {
   CHECK(!loosens(R"({"web":{"mode":"https"}})", on));
 }
 
+static void test_moving_the_broker_needs_the_lock() {
+  struct Broker { std::string uri; };
+  struct Mqtt { std::string uri; std::vector<Broker> backup; };
+  sensitive::Protections on;
+  on.sensitive_lock = true;
+  on.brokers = sensitive::broker_list(Mqtt{"mqtt://10.0.0.2:1883", {{"mqtt://10.0.0.3:1883"}}});
+  CHECK(loosens(R"({"mqtt":{"uri":"mqtt://10.0.0.9:1883"}})", on));                  // another host
+  CHECK(loosens(R"({"mqtt":{"uri":"mqtt://10.0.0.2:8883"}})", on));                  // another port
+  CHECK(loosens(R"({"mqtt":{"uri":""}})", on));
+  CHECK(loosens(R"({"mqtt":{"backup":[{"uri":"mqtt://10.0.0.9:1883"}]}})", on));     // a new backup broker is obeyed too
+  CHECK(!loosens(R"({"mqtt":{"uri":"mqtt://10.0.0.2:1883","backup":[{"uri":"mqtt://10.0.0.3:1883"}],"username":"a"}})", on));   // what is saved already
+  CHECK(!loosens(R"({"mqtt":{"backup":[]}})", on));
+  CHECK(!loosens(R"({"node":{"name":"roof"}})", on));
+  on.sensitive_lock = false;
+  CHECK(!loosens(R"({"mqtt":{"uri":"mqtt://10.0.0.9:1883"}})", on));                 // the lock was switched off by the owner
+  on.sensitive_lock = true;
+  on.brokers = {""};
+  CHECK(!loosens(R"({"mqtt":{"uri":"mqtt://10.0.0.9:1883"}})", on));                 // the first broker of a new node
+}
+
 int main() {
   test_the_lock();
   test_the_header();
   test_switching_a_protection_off_needs_the_lock();
   test_every_other_way_of_loosening_needs_the_lock();
+  test_moving_the_broker_needs_the_lock();
   test_the_defaults_are_the_careful_ones();
   test_a_stored_choice_is_kept();
   test_when_a_signature_is_asked_for();

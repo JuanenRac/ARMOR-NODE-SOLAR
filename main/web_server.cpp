@@ -515,6 +515,7 @@ esp_err_t put_config(httpd_req_t* r) {
         on.ota_require_board_mark = held->ota_require_board_mark;
         on.web_mode = config::to_text(held->web);
         on.admin_sources = held->admin_sources;
+        on.brokers = sensitive::broker_list(held->mqtt);
       }
       if (sensitive::loosens(document, on) && !sensitive_gate(r, who)) return ESP_OK;
       const json::Value* web = document.get("web");
