@@ -167,6 +167,21 @@ static void test_an_inverter_with_one_input() {
   CHECK(flaky.count("QPIGS2") >= 6 && parse(flaky.messages.back()).get("pv2_w")->number == 1026);
 }
 
+static void test_a_second_input_that_answered_is_kept() {
+  Bench b("pi30", true, 0);
+  b.standard();
+  b.answers["QPIGS2"] = reply("03.1 327.3 01026");
+  b.run(20000);
+  CHECK(parse(b.messages.back()).get("pv_w")->number == 1882);
+  b.answers.erase("QPIGS2");   // two answers and more are lost: it is still asked, and the sum is not halved at once
+  const std::size_t asked = b.count("QPIGS2");
+  b.run(31000);
+  CHECK(b.count("QPIGS2") >= asked + 2 && parse(b.messages.back()).get("pv_w")->number == 1882);
+  b.answers["QPIGS2"] = reply("03.1 327.3 01026");
+  b.run(80000);
+  CHECK(parse(b.messages.back()).get("pv_w")->number == 1882 && b.count("QPIGS2") > asked + 4);
+}
+
 static void test_parallel_units() {
   Bench b("pi30", false, 2);
   b.standard();
@@ -467,6 +482,7 @@ int main() {
   test_nothing_extra_by_default();
   test_second_pv_input();
   test_an_inverter_with_one_input();
+  test_a_second_input_that_answered_is_kept();
   test_parallel_units();
   test_only_the_standard_dialect();
   test_settings();

@@ -56,7 +56,7 @@ class SeplosDriver final : public Driver {
     }
     pylontech::Module m;
     if (!decode(frame.info, m)) return failed("format", next);
-    m.number = static_cast<int>(out_.modules.size()) + 1;
+    m.number = static_cast<int>(at_) + 1;   // the place of the address in the port's list: a silent pack leaves a gap
     out_.modules.push_back(m);
     alarms_ = true;
     next = ask();

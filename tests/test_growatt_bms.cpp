@@ -285,7 +285,7 @@ static void test_refused_short_and_damaged_answers() {
     CHECK(d.timeout(next) == Rx::kNext && next == question(4, 0x0010));
     CHECK(give(d, answer(4, readings()), next) == Rx::kNext && next == question(4, 0x0020));
     CHECK(give(d, answer(4, more()), next) == Rx::kDone);
-    CHECK(d.out().modules.size() == 1 && d.out().modules.front().number == 1 && d.out().modules.front().health_percent == 98);
+    CHECK(d.out().modules.size() == 1 && d.out().modules.front().number == 2 && d.out().modules.front().health_percent == 98);   // the silent first one leaves a gap
     d.begin();
     CHECK(give(d, answer(3, readings()), next) == Rx::kNext && give(d, answer(3, more()), next) == Rx::kNext && next == question(4, 0x0010));
     CHECK(give(d, answer(4, readings()), next) == Rx::kNext && give(d, answer(4, more()), next) == Rx::kDone && d.out().modules.size() == 2 && d.out().modules[1].number == 2);
