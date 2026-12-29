@@ -59,6 +59,11 @@ struct Protections {
   bool ota_require_sig = false;
   bool control_require_sig = false;
   bool battery_require_sig = false;
+  bool ota_check_board = false;
+  bool ota_require_board_mark = false;
+  // The mode of the panel ("http", "both" or "https") and the networks that may use it, as they are now; empty when the caller does not say.
+  std::string web_mode = {};
+  std::string admin_sources = {};
 };
 
 // Whether the settings document of a save would switch off a protection that is on, or replace the key that signs the orders: such a save needs the same lock, or the lock could be
@@ -76,11 +81,25 @@ inline bool loosens(const json::Value& document, const Protections& now) {
   const json::Value* server = document.get("server");
   if (turns_off(security, "sensitive_lock", now.sensitive_lock) || turns_off(security, "ota_require_sig", now.ota_require_sig) ||
       turns_off(security, "control_require_sig", now.control_require_sig) || turns_off(server, "control_require_sig", now.control_require_sig) ||
-      turns_off(battery, "require_sig", now.battery_require_sig))
+      turns_off(battery, "require_sig", now.battery_require_sig) || turns_off(security, "ota_check_board", now.ota_check_board) ||
+      turns_off(security, "ota_require_board_mark", now.ota_require_board_mark))
     return true;
   if (!now.sensitive_lock) return false;
-  for (const json::Value* section : {&document, security, battery, server})
-    if (section != nullptr && section->is_object() && section->get("command_key") != nullptr) return true;
+  // The key is replaced by writing it and erased by its "_clear" flag.
+  for (const json::Value* section : {&document, security, battery, server}) {
+    if (section == nullptr || !section->is_object()) continue;
+    if (section->get("command_key") != nullptr) return true;
+    const json::Value* clear = section->get("command_key_clear");
+    if (clear != nullptr && clear->is_bool() && clear->boolean) return true;
+  }
+  // The panel: less HTTPS than now, or another list of the networks that may use it.
+  const json::Value* web = document.get("web");
+  if (web != nullptr && web->is_object()) {
+    const json::Value* mode = web->get("mode");
+    if (mode != nullptr && mode->is_string() && !now.web_mode.empty() && mode->text != now.web_mode && (mode->text == "http" || now.web_mode == "https")) return true;
+    const json::Value* sources = web->get("admin_sources");
+    if (sources != nullptr && sources->is_string() && sources->text != now.admin_sources) return true;
+  }
   return false;
 }
 

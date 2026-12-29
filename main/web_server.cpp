@@ -511,6 +511,10 @@ esp_err_t put_config(httpd_req_t* r) {
       {
         const std::unique_ptr<config::Settings> held = settings_copy();
         on = {held->sensitive_lock, held->ota_require_sig, held->control_require_sig, held->battery.require_sig};
+        on.ota_check_board = held->ota_check_board;
+        on.ota_require_board_mark = held->ota_require_board_mark;
+        on.web_mode = config::to_text(held->web);
+        on.admin_sources = held->admin_sources;
       }
       if (sensitive::loosens(document, on) && !sensitive_gate(r, who)) return ESP_OK;
       const json::Value* web = document.get("web");
