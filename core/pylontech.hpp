@@ -1020,7 +1020,7 @@ inline Stack summarise(const std::vector<Module>& modules) {
       }
       // The table is read in turns and kept when a new one does not come, while the module's own columns are of this cycle: the worse of the two counts, so that an old
       // table never hides a cell that has gone too high or too low.
-      if (m.cell_low_v > 0 && (!any || m.cell_low_v < cell_low)) cell_low = m.cell_low_v;
+      if (m.cells_unread.empty() && m.cell_low_v > 0 && (!any || m.cell_low_v < cell_low)) cell_low = m.cell_low_v;   // with a cell not read, the column may be that cell
       if (m.cell_high_v > cell_high) cell_high = m.cell_high_v;
     }
     if (!m.cells_unread.empty() || base_word_matters(m.base_state)) s.alarm = true;
