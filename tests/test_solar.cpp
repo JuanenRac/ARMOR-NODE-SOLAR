@@ -262,6 +262,15 @@ static void test_pylontech_cells_and_capacity() {
   CHECK(s.capacity_ah > 125.09 && s.capacity_ah < 125.11 && s.full_capacity_ah == 148.0 && s.cycles == 340 && s.model == "US3000C");
   CHECK(s.energy_kwh > 6.2 && s.energy_kwh < 6.3);                     // 125.1 Ah at about 49.87 V
   CHECK(s.cell_low_v == 3.323 && s.cell_high_v == 3.349);              // the cells' own lowest of module 1 (3.323) and the second module's Vhigh column (3.349)
+  {   // a kept cell table that is older than the module's columns never hides a cell that has gone too high or too low
+    std::vector<pylontech::Module> old_table(1, modules[0]);
+    old_table[0].cells_v.assign(15, 3.33);
+    old_table[0].cells_unread.clear();
+    old_table[0].cell_low_v = 2.7;
+    old_table[0].cell_high_v = 3.7;
+    const pylontech::Stack worst = pylontech::summarise(old_table);
+    CHECK(worst.cell_low_v == 2.7 && worst.cell_high_v == 3.7);
+  }
   const std::string json_text = battery_json("solar-1", "us3000-1", 5, modules);
   armor::json::Value doc;
   CHECK(armor::json::parse(json_text, doc) && doc.get("model")->text == "US3000C" && doc.get("cycles")->number == 340 && doc.get("full_capacity_ah")->number == 148.0);

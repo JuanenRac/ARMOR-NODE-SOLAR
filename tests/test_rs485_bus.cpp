@@ -3,6 +3,7 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 // The batteries here are made up from the layouts of the public "RS485 protocol low voltage" V3.3 document. Nothing here has run on a real battery or a real line.
 #include <cstdio>
+#include <algorithm>
 #include <map>
 #include <string>
 #include <vector>
@@ -205,6 +206,27 @@ static void test_alarms_and_serials_of_every_module() {
   CHECK(driver.out().modules.size() == 3 && driver.out().modules[2].plate.serial == "PPTBH0333333333C");
 }
 
+// A question that was answered is never given up, and the misses of one battery are its own.
+static void test_alarms_come_back_after_a_bad_patch() {
+  d::PylontechRs485Driver driver;
+  driver.set_extended(true);
+  driver.set_bus({1, 3}, false);
+  Bus bus;
+  Battery a, b;
+  bus.at[1] = {a};
+  bus.at[3] = {b};
+  CHECK(cycle(driver, bus) == Rx::kDone);
+  bus.knows_more = false;
+  for (int i = 0; i < 3; ++i) CHECK(cycle(driver, bus) == Rx::kDone);
+  bus.knows_more = true;
+  bus.at[3][0].cell_alarms = {0, 2};
+  bus.asked.clear();
+  CHECK(cycle(driver, bus) == Rx::kDone);
+  const std::vector<unsigned> commands = commands_of(bus);
+  CHECK(std::count(commands.begin(), commands.end(), 0x44u) == 2);
+  CHECK(driver.out().modules.size() == 2 && driver.out().modules[1].cell_voltage_state == "High");
+}
+
 static void test_dyness_profile() {
   d::PylontechRs485Driver driver;
   driver.set_extended(true);
@@ -310,6 +332,7 @@ int main() {
   test_one_battery_per_address();
   test_a_missing_address_and_a_stranger();
   test_alarms_and_serials_of_every_module();
+  test_alarms_come_back_after_a_bad_patch();
   test_dyness_profile();
   test_dyness_message();
   test_the_question_per_profile();

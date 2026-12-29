@@ -6,11 +6,18 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- A second panel input that has answered is no longer given up after two lost answers, so the panel power does not stay halved until a restart.
+- The highest and lowest cell of a stack take the worse of the cell table and the module's own columns, so an old table no longer hides an over-voltage.
+- On a bus of several batteries each one keeps its number by its address: a battery that misses a cycle leaves a gap instead of the others taking its place and serial number.
+- The further questions of the Pylontech RS485 port (alarms and the rest) are counted per battery and one that was answered is never given up.
+
+- Changing the address or the port of the MQTT broker (or adding a backup broker) now needs HTTPS and the password again, so that a stolen session cannot hand the node to another broker; setting the first broker of a new node does not.
 
 - Erasing the key of the orders, switching off the board checks of a firmware, offering the panel with less HTTPS and changing the networks that may use it now need HTTPS and the password again, like the other protections.
 
 ### Changed
 
+- The setup code and the PIN shown as an example in `docs/SETUP_CODE.md` are made-up values.
 - **Sample data:** the tests and examples use invented names and addresses.
 - **New screenshots:** the pictures of the README and of the guides were taken again from the current version, on made-up sample data.
 - **Tried on the bench:** a PI30 5 kW inverter over RS232, the ESP32-S3-ETH board, the emulated ports and the reset of a battery's counters (no other write); the README, the manifest, the compatibility page and the firmware page say so.

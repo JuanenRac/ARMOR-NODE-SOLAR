@@ -172,7 +172,7 @@ class GrowattBmsDriver final : public Driver {
   void read_readings(const std::uint8_t* d) {
     const auto reg = [d](std::size_t n) { return static_cast<unsigned>(detail::be16(d + 2 * n)); };
     pylontech::Module m;
-    m.number = static_cast<int>(out_.modules.size()) + 1;
+    m.number = static_cast<int>(at_) + 1;   // the place of the address in the port's list: a silent battery leaves a gap
     const unsigned status = reg(3), error = reg(4);
     // state of charge, 0 to 100 (the first byte is 0): more than that is no state of charge
     m.soc_percent = reg(5) <= 100 ? static_cast<int>(reg(5)) : -1;
@@ -197,7 +197,7 @@ class GrowattBmsDriver final : public Driver {
     detail::name_bits(m, faults, kErrorNames, 15);
     m.manufacturer_deduced = false;
     detail::finish_module(m);
-    m.number = static_cast<int>(out_.modules.size()) + 1;
+    m.number = static_cast<int>(at_) + 1;   // the place of the address in the port's list: a silent battery leaves a gap
     m.cell_count = -1;
     pylontech::keep_plausible(m);
     if (out_.modules.empty()) {

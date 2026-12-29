@@ -790,15 +790,18 @@ class Poller {
     next_identity(now_ms);
   }
   void miss_pv2(std::uint64_t now_ms) {
-    has_pv2_ = false;
-    if (++pv2_misses_ >= 2) pv2_absent_ = true;
+    ++pv2_misses_;
+    // An input that has answered is never given up, and its last value stands for a few missed answers so that the sum of the panels does not halve; one that never
+    // answered is taken not to be there after two.
+    has_pv2_ = pv2_seen_ && pv2_misses_ <= kPv2HoldMisses;
+    if (!pv2_seen_ && pv2_misses_ >= 2) pv2_absent_ = true;
     begin_units(now_ms);
   }
   // An answer to QPIGS2 or QPGS<n>: anything but a good one skips that step, and never spoils the reading.
   void on_optional(bool crc_ok, const std::string& text, std::uint64_t now_ms) {
     if (step_ == Step::kQpigs2) {
       voltronic::Pv2 v;
-      if (crc_ok && text != "NAK" && voltronic::parse_qpigs2(text, v)) { pv2_ = v; has_pv2_ = true; pv2_misses_ = 0; ++stats_.replies_ok; begin_units(now_ms); }
+      if (crc_ok && text != "NAK" && voltronic::parse_qpigs2(text, v)) { pv2_ = v; has_pv2_ = true; pv2_seen_ = true; pv2_misses_ = 0; ++stats_.replies_ok; begin_units(now_ms); }
       else miss_pv2(now_ms);
       return;
     }
@@ -1290,7 +1293,8 @@ class Poller {
   bool crc_reply_seen_ = false, pi00_crc_replies_ = false, pi00_layout_ = false, pi16_ = false;   // pi00: a CRC reply was seen; its replies carry one; its QPIGS is the PI00 arrangement
   int misses_ = 0;
   voltronic::Status status_;
-  bool pv2_wanted_ = false, pv2_absent_ = false, has_pv2_ = false;
+  static constexpr int kPv2HoldMisses = 3;
+  bool pv2_wanted_ = false, pv2_absent_ = false, has_pv2_ = false, pv2_seen_ = false;
   bool second_input_seen_ = false;                       // PI18 / PI17: the second panel input has shown something
   int pv2_misses_ = 0;
   voltronic::Pv2 pv2_;

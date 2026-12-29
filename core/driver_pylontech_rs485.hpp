@@ -10,6 +10,8 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstdlib>
+#include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -26,7 +28,8 @@ class PylontechRs485Driver final : public Driver {
     return false;
   }
   static constexpr int kIdentityEvery = 180;   // the questions about what does not change are asked again after this many cycles
-  static constexpr int kGiveUp = 2;            // a further question that is refused or not answered this many times in a row is not asked again
+  static constexpr int kGiveUp = 2;            // a further question that is refused or not answered this many times in a row is not asked for a while; one that was answered once is always asked
+  static constexpr unsigned kAskAgainEvery = 60;   // ... and is tried again every this many cycles
   static constexpr std::size_t kMostText = 4096;   // sixteen modules take about 2,000 characters
   static constexpr std::size_t kMostAddresses = 16;
 
@@ -50,6 +53,7 @@ class PylontechRs485Driver final : public Driver {
     at_ = 0;
     answered_ = 0;
     identity_due_ = cycle_ % kIdentityEvery == 0;
+    retry_due_ = cycle_ % kAskAgainEvery == 0;
     ++cycle_;
     // the whole stack of the master ("FF"), or each battery at its own address
     // (a battery of the "dyness" profile knows only the question with its OWN address as the info, also when it is the only one)
@@ -76,7 +80,10 @@ class PylontechRs485Driver final : public Driver {
     if (now.command == kAnalog) return take_analog(frame, next);
     if (now.command == kManagement) take_management(frame, whole);
     else if (frame.cid2 != 0 || !take_extra(frame, whole)) return missed(next);
-    else misses_[slot(now.command)] = 0;
+    else {
+      misses_.erase(key(now.command, now.module));
+      heard_.insert(key(now.command, now.module));
+    }
     return advance(next);
   }
 
@@ -93,7 +100,11 @@ class PylontechRs485Driver final : public Driver {
     std::string info;
     int module;   // the module (index in out_.modules) a per-module question is about; -1 for the stack
   };
-  static std::size_t slot(unsigned command) { return command == kParameters ? 0 : command == kMakerInfo ? 1 : command == kSerial ? 2 : command == kAlarms ? 3 : 4; }
+  // one count per question and battery (the number of the module; 0 for the stack), so that one battery that does not answer does not silence the others
+  unsigned key(unsigned command, int module) const {
+    const int number = module >= 0 && static_cast<std::size_t>(module) < out_.modules.size() ? out_.modules[static_cast<std::size_t>(module)].number : 0;
+    return command * 100u + static_cast<unsigned>(number);
+  }
   static const char* name_of(unsigned command) {
     switch (command) {
       case kAnalog: return "RS485 analogue values (0x42)";
@@ -105,7 +116,10 @@ class PylontechRs485Driver final : public Driver {
     }
   }
   // Whether a further question may still be asked (not refused kGiveUp times in a row) and is due in this cycle.
-  bool wanted(unsigned command, bool identity) const { return misses_[slot(command)] < kGiveUp && (!identity || identity_due_); }
+  bool wanted(unsigned command, int module, bool identity) const {
+    const auto found = misses_.find(key(command, module));
+    return (found == misses_.end() || found->second < kGiveUp || retry_due_ || heard_.count(key(command, module)) != 0) && (!identity || identity_due_);
+  }
 
   // The questions that follow the values, once it is known which modules answered: the limits of the master, then (further readings on) the parameters and the maker of the stack, and
   // the serial number and the alarms of every module. A battery of the "dyness" profile is asked only its parameters.
@@ -114,16 +128,16 @@ class PylontechRs485Driver final : public Driver {
     const unsigned master = module_address_.front();
     if (!lite_) queue_.push_back(Ask{kManagement, master, pylontech::hex(master, 2), -1});
     if (!extended_) return;
-    if (wanted(kParameters, true)) queue_.push_back(Ask{kParameters, master, "", -1});
+    if (wanted(kParameters, -1, true)) queue_.push_back(Ask{kParameters, master, "", -1});
     if (lite_) return;
-    if (wanted(kMakerInfo, true)) queue_.push_back(Ask{kMakerInfo, master, "", -1});
+    if (wanted(kMakerInfo, -1, true)) queue_.push_back(Ask{kMakerInfo, master, "", -1});
     const bool whole = addresses_.size() == 1;
     for (std::size_t i = 0; i < out_.modules.size(); ++i) {
       // in a stack the master answers for, module n is asked by its place counted from the master's address; a battery asked at its own address by that address
       const unsigned asked = whole ? master + static_cast<unsigned>(i) : module_address_[i];
       const unsigned frame_address = whole ? master : module_address_[i];
-      if (wanted(kSerial, true)) queue_.push_back(Ask{kSerial, frame_address, pylontech::hex(asked & 0xFF, 2), static_cast<int>(i)});
-      if (wanted(kAlarms, false)) queue_.push_back(Ask{kAlarms, frame_address, pylontech::hex(asked & 0xFF, 2), static_cast<int>(i)});
+      if (wanted(kSerial, static_cast<int>(i), true)) queue_.push_back(Ask{kSerial, frame_address, pylontech::hex(asked & 0xFF, 2), static_cast<int>(i)});
+      if (wanted(kAlarms, static_cast<int>(i), false)) queue_.push_back(Ask{kAlarms, frame_address, pylontech::hex(asked & 0xFF, 2), static_cast<int>(i)});
     }
   }
 
@@ -135,7 +149,7 @@ class PylontechRs485Driver final : public Driver {
       if (answered_ == 0) return bad(last_analog_error_);
       plan_after_values();
     }
-    while (at_ < queue_.size() && queue_[at_].command != kAnalog && !wanted(queue_[at_].command, false)) ++at_;   // given up on during this cycle
+    while (at_ < queue_.size() && queue_[at_].command != kAnalog && !wanted(queue_[at_].command, queue_[at_].module, false)) ++at_;   // given up on during this cycle
     if (at_ >= queue_.size()) {
       finish();
       return Rx::kDone;
@@ -146,7 +160,7 @@ class PylontechRs485Driver final : public Driver {
   // A further question that was not answered well: the reading goes out all the same.
   Rx missed(std::vector<std::uint8_t>& next) {
     const unsigned command = queue_[at_].command;
-    if (command != kManagement) ++misses_[slot(command)];
+    if (command != kManagement) ++misses_[key(command, queue_[at_].module)];
     return advance(next);
   }
   // The values of one address did not come: with one address that is the end of the reading; with several, that battery is left out.
@@ -173,7 +187,7 @@ class PylontechRs485Driver final : public Driver {
       std::string serial;
       if (!pylontech::read_serial(frame.info, serial)) return false;
       if (now.module == 0) replies_.put("RS485 0x93", serial);
-      remember_serial(now.module, serial);   // the module's serial number (private: the message is never retained), and with it and the model, its chip
+      if (now.module >= 0 && static_cast<std::size_t>(now.module) < out_.modules.size()) remember_serial(out_.modules[static_cast<std::size_t>(now.module)].number - 1, serial);   // the module's serial number (private: the message is never retained), and with it and the model, its chip
     } else {
       pylontech::AlarmInfo alarms;
       if (!pylontech::read_alarms(frame.info, alarms)) return false;
@@ -201,7 +215,8 @@ class PylontechRs485Driver final : public Driver {
         if (m.model.empty() && !maker_.name.empty()) m.model = maker_.name;
         if (m.soft_version.empty() && !maker_.version.empty()) m.soft_version = maker_.version;
       }
-      const std::string serial = i < serials_.size() ? serials_[i] : std::string();
+      const std::size_t place = static_cast<std::size_t>(m.number - 1);
+      const std::string serial = place < serials_.size() ? serials_[place] : std::string();
       if (!serial.empty() && m.plate.chip == nullptr) {
         battery::Identity id;
         const std::string& model = m.model.empty() ? out_.modules.front().model : m.model;
@@ -243,7 +258,9 @@ class PylontechRs485Driver final : public Driver {
     std::vector<pylontech::AnalogModule> read;
     if (!pylontech::read_analog(frame.info, whole, read)) return analog_failed("format", next);
     for (std::size_t i = 0; i < read.size() && out_.modules.size() < 16; ++i) {
-      out_.modules.push_back(module_of(read[i], static_cast<int>(out_.modules.size()) + 1));
+      // several batteries asked one by one are numbered by the place of their address, so that a silent one leaves a gap; a stack behind one address by its order
+      const std::size_t place = addresses_.size() > 1 ? at_ : out_.modules.size();
+      out_.modules.push_back(module_of(read[i], static_cast<int>(place) + 1));
       module_address_.push_back(queue_[at_].address);
     }
     ++answered_;
@@ -302,7 +319,9 @@ class PylontechRs485Driver final : public Driver {
   std::string text_, sent_;
   bool extended_ = false, identity_due_ = false;
   std::uint32_t cycle_ = 0;
-  int misses_[5] = {};
+  bool retry_due_ = false;
+  std::map<unsigned, int> misses_;   // by key()
+  std::set<unsigned> heard_;          // the questions that have been answered at least once
   pylontech::MakerInfo maker_;
   std::vector<std::string> serials_;    // the serial number each module answered to 0x93 ("" until then), kept between cycles
   pylontech::SystemParameters parameters_;
