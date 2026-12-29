@@ -63,7 +63,7 @@ A public image never shows the code anywhere but the USB console, so this is the
 3. **Wait up to 15 seconds, or restart the board** (press the RESET or EN button, or unplug and plug the USB cable). The node prints this line at start and then every 15 seconds while it has no user:
 
    ```text
-   SETUP: this node has no user yet. Open http://<its address>/ (or join the Wi-Fi "ARMOR-SETUP-56318F" and open http://192.168.4.1/) and enter the setup code U5RF38NM (to pair over Bluetooth the phone asks for the PIN 570376)
+   SETUP: this node has no user yet. Open http://<its address>/ (or join the Wi-Fi "ARMOR-SETUP-A1B2C3" and open http://192.168.4.1/) and enter the setup code U5RF38NM (to pair over Bluetooth the phone asks for the PIN 570376)
    ```
 
    Here the **setup code** is `U5RF38NM` and the **Bluetooth PIN** is `570376` (yours will be different).
