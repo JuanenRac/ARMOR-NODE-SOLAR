@@ -4,15 +4,15 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.8.1.8] - Steadier battery figures and more protected security changes
+
 ### Fixed
 
 - A second panel input that has answered is no longer given up after two lost answers, so the panel power does not stay halved until a restart.
 - The highest and lowest cell of a stack take the worse of the cell table and the module's own columns, so an old table no longer hides an over-voltage.
 - On a bus of several batteries each one keeps its number by its address: a battery that misses a cycle leaves a gap instead of the others taking its place and serial number.
 - The further questions of the Pylontech RS485 port (alarms and the rest) are counted per battery and one that was answered is never given up.
-
 - Changing the address or the port of the MQTT broker (or adding a backup broker) now needs HTTPS and the password again, so that a stolen session cannot hand the node to another broker; setting the first broker of a new node does not.
-
 - Erasing the key of the orders, switching off the board checks of a firmware, offering the panel with less HTTPS and changing the networks that may use it now need HTTPS and the password again, like the other protections.
 
 ### Changed
@@ -23,11 +23,7 @@ All notable changes to this project are documented here.
 - **Tried on the bench:** a PI30 5 kW inverter over RS232, the ESP32-S3-ETH board, the emulated ports and the reset of a battery's counters (no other write); the README, the manifest, the compatibility page and the firmware page say so.
 - Docs: the firmware page and the menus page no longer say that nothing has run on a board or that the gateway firmware and the Android screen do not exist.
 - **What has been proven on real hardware:** the README and manifest state that an inverter is read, that the node has been updated over the network and that the batteries are seen complete in Studio and on the phone.
-
-### Changed
-
 - **The pictures of the web panel are taken again:** they showed an earlier version of the panel; they are the real panel over made-up data.
-
 
 ## [0.8.1.7] - Retries for failed clones, tests of the web panel network list and the author header on the code files
 
