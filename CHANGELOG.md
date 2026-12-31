@@ -4,9 +4,11 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- README: 80 host test programs, counting each one registered in a CMake loop.
+
 ### Changed
-
-
 
 ## [0.8.1.8] - Steadier battery figures and more protected security changes
 
