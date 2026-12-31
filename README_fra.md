@@ -27,14 +27,14 @@ GPL-3.0-or-later - see LICENSE
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 ou ultérieure">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Langage">
   <img src="https://img.shields.io/badge/Devices-Voltronic%20%C2%B7%20Pylontech-ffb020.svg" alt="Devices">
-  <img src="https://img.shields.io/badge/Tests-79%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-80%20host%20programs-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.8.1.8-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturité">
 </p>
 
 ---
 
-**Vérification d'honnêteté - ce qui fonctionne aujourd'hui :** Le firmware se compile dans le conteneur ESP-IDF 5.5.5, son cœur (les réglages, l'échange avec chaque type d'équipement, l'arithmétique de l'UART émulée, le canal Bluetooth, les contrôles de version et de signature : 33 000+ vérifications dans 79 programmes de test) est testé sur un ordinateur avec des équipements factices, les messages qu'il produit sont acceptés par ARMOR-COMMON et le panneau a été exercé dans un navigateur contre un nœud factice. **Sur une vraie carte, il a lu des batteries Pylontech par ses ports et un onduleur PI30 de 5 kW en RS232, servi le Wi-Fi, le MQTT et le panneau web, fonctionné sur la carte ESP32-S3-ETH et été mis à jour par le réseau, et les batteries se voient avec toutes leurs cellules dans ARMOR-STUDIO et dans l'application du téléphone.** À part la remise à zéro des compteurs d'une batterie, ordonnée depuis l'écran solaire, rien n'a été écrit dans une batterie ; le reste n'est pas confirmé sur du matériel. Les trames ANT-BMS de ses tests ont été capturées par d'autres personnes sur leurs propres unités : ce projet n'en a lu aucune lui-même.
+**Vérification d'honnêteté - ce qui fonctionne aujourd'hui :** Le firmware se compile dans le conteneur ESP-IDF 5.5.5, son cœur (les réglages, l'échange avec chaque type d'équipement, l'arithmétique de l'UART émulée, le canal Bluetooth, les contrôles de version et de signature : 33 000+ vérifications dans 80 programmes de test) est testé sur un ordinateur avec des équipements factices, les messages qu'il produit sont acceptés par ARMOR-COMMON et le panneau a été exercé dans un navigateur contre un nœud factice. **Sur une vraie carte, il a lu des batteries Pylontech par ses ports et un onduleur PI30 de 5 kW en RS232, servi le Wi-Fi, le MQTT et le panneau web, fonctionné sur la carte ESP32-S3-ETH et été mis à jour par le réseau, et les batteries se voient avec toutes leurs cellules dans ARMOR-STUDIO et dans l'application du téléphone.** À part la remise à zéro des compteurs d'une batterie, ordonnée depuis l'écran solaire, rien n'a été écrit dans une batterie ; le reste n'est pas confirmé sur du matériel. Les trames ANT-BMS de ses tests ont été capturées par d'autres personnes sur leurs propres unités : ce projet n'en a lu aucune lui-même.
 
 ---
 
@@ -46,7 +46,7 @@ GPL-3.0-or-later - see LICENSE
 | Maturité | Fonctionnel |
 | Rôle | Nœud de terrain solaire pour ESP32-S3 : onduleurs et batteries (famille : Field Nodes, parent : ARMOR-COMMON) |
 | Technologie | C++17, ESP-IDF 5.5.5, ESP32-S3 |
-| Tests | 79 programmes hôte et 16 contrôles Python (`ctest`) |
+| Tests | 80 programmes hôte et 16 contrôles Python (`ctest`) |
 | Équipements | Onduleurs Voltronic / MPP Solar, batteries Pylontech, ANT-BMS ; 10 ports série |
 | Fonctionne sur | ESP32-S3-WROOM-1 N16R8 ou Waveshare ESP32-S3-ETH ; tests sur hôte sur n'importe quel ordinateur |
 | Sur matériel réel | Lecture de batteries Pylontech et d'un onduleur PI30 de 5 kW, Wi-Fi, la carte ESP32-S3-ETH, MQTT, panneau web et une mise à jour par le réseau. Écriture dans les batteries : seulement la remise à zéro des compteurs. Niveau de preuve : banc seulement (une carte sur le banc de l'auteur) ; pas prouvé sur le terrain |
@@ -63,7 +63,7 @@ Chaque ligne est une partie de ce dépôt et le feu dit où elle en est aujourd'
 | Domaine | État | Ce que cela veut dire ici |
 |---|---|---|
 | Logiciel | 🟢 | Le firmware compile dans le conteneur ESP-IDF 5.5.5 pour les deux cartes (Wi-Fi et Ethernet). |
-| Tests | 🟢 | 33 000+ vérifications dans 79 programmes d'hôte réussissent (`ctest`) : les réglages, l'échange avec chaque type d'équipement, l'UART émulée, le canal Bluetooth et les contrôles de version. |
+| Tests | 🟢 | 33 000+ vérifications dans 80 programmes d'hôte réussissent (`ctest`) : les réglages, l'échange avec chaque type d'équipement, l'UART émulée, le canal Bluetooth et les contrôles de version. |
 | Protocoles et données | 🟡 | Les trames, sommes de contrôle et mesures Voltronic, Pylontech et ANT-BMS sont vérifiées contre les trames documentées et des échantillons enregistrés ; des batteries Pylontech et un onduleur ont été lus sur une carte. |
 | Interface | 🟡 | Le panneau web a été utilisé sur une carte, et il est aussi exercé dans un navigateur contre une simulation du nœud. |
 | Matériel | 🟡 | Essayé sur une carte : lecture de batteries Pylontech et d'un onduleur PI30 de 5 kW en RS232, Wi-Fi, la carte ESP32-S3-ETH, MQTT, panneau web, la détection d'un port muet et une mise à jour par le réseau. La seule écriture essayée sur une batterie est la remise à zéro des compteurs. |
@@ -223,7 +223,7 @@ cmake -S tests -B build/host && cmake --build build/host && ctest --test-dir bui
 python -I tools/armor_ci_validate.py
 ```
 
-79 programmes de test sur hôte et 16 contrôles Python tournent sous `ctest`, compilés avec `-Werror`.
+80 programmes de test sur hôte et 16 contrôles Python tournent sous `ctest`, compilés avec `-Werror`.
 
 Contrôles Python : les textes du panneau en huit langues, les tâches, les chemins de sauvegarde, la session Bluetooth sous son verrou et les routes appelées par le panneau (et, dans certains nœuds, les codes HTTP ou les glyphes des polices)
 
