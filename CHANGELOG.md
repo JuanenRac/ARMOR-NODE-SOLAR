@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+
+
 ## [0.8.1.8] - Steadier battery figures and more protected security changes
 
 ### Fixed
