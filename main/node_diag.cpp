@@ -52,7 +52,7 @@ std::string hex_word(std::uint32_t value) {
 void read_summary(diag::CoreSummary& out) {
   out = diag::CoreSummary{};
 #if CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH && CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF
-  std::unique_ptr<esp_core_dump_summary_t> summary(new (std::nothrow) esp_core_dump_summary_t);
+  std::unique_ptr<esp_core_dump_summary_t, decltype(&heap_caps_free)> summary(static_cast<esp_core_dump_summary_t*>(heap_caps_calloc(1, sizeof(esp_core_dump_summary_t), MALLOC_CAP_8BIT)), &heap_caps_free);
   if (!summary || esp_core_dump_get_summary(summary.get()) != ESP_OK) return;
   out.has_summary = true;
   out.task.assign(summary->exc_task, strnlen(summary->exc_task, sizeof summary->exc_task));
@@ -129,7 +129,7 @@ esp_err_t send_core_dump(httpd_req_t* request) {
   httpd_resp_set_hdr(request, "Content-Disposition", "attachment; filename=\"coredump.bin\"");
   httpd_resp_set_hdr(request, "Cache-Control", "no-store");
   httpd_resp_set_hdr(request, "X-Content-Type-Options", "nosniff");
-  std::unique_ptr<std::uint8_t[]> chunk(new (std::nothrow) std::uint8_t[1024]);
+  std::unique_ptr<std::uint8_t[], decltype(&heap_caps_free)> chunk(static_cast<std::uint8_t*>(heap_caps_malloc(1024, MALLOC_CAP_8BIT)), &heap_caps_free);
   if (!chunk) return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "no memory");
   for (std::size_t done = 0; done < size;) {
     const std::size_t n = size - done > 1024 ? 1024 : size - done;

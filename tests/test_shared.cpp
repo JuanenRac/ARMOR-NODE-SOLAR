@@ -442,6 +442,11 @@ static void test_login_throttle() {
 #ifdef SHARED_NETWORK_RULES
 static void test_topic_filters() {
   using armor::mqtt::topic_matches;
+  for (const char* good : {"a", "z", "0", "9", "-", "_"}) CHECK(!armor::mqtt::will_topic(good).empty());
+  for (const char* bad : {"`", "{", "/", ":", ".", "A", "^"}) CHECK(armor::mqtt::will_topic(bad).empty());
+  CHECK(armor::mqtt::is_retained_order("armor/control/radar-1/command", true));
+  CHECK(!armor::mqtt::is_retained_order("armor/control/radar-1/command", false));
+  CHECK(!armor::mqtt::is_retained_order("armor/health/radar-1", true) && !armor::mqtt::is_retained_order("command", true));
   CHECK(topic_matches("a/b/c", "a/b/c") && !topic_matches("a/b/c", "a/b/d") && !topic_matches("a/b/c", "a/b") && !topic_matches("a/b", "a/b/c") && !topic_matches("a/b", "a/b/"));
   CHECK(armor::mqtt::will_topic("radar-1") == "armor/health/radar-1" && armor::mqtt::will_payload("radar-1") == "{\"node_id\":\"radar-1\",\"online\":false}");
   CHECK(armor::mqtt::birth_payload("radar-1") == "{\"node_id\":\"radar-1\",\"online\":true}" && armor::mqtt::birth_payload("a\"b").empty());   // the other half of the will, on the same topic
@@ -625,6 +630,40 @@ static void test_nonce(std::uint8_t nonce[12]) {
   for (int i = 0; i < 12; ++i) nonce[i] = static_cast<std::uint8_t>(g_counter * 7 + i);
 }
 
+static void test_a_password_that_begins_like_a_sealed_value() {
+  seal::Key key;
+  for (std::size_t i = 0; i < 32; ++i) key[i] = static_cast<std::uint8_t>(i * 7 + 3);
+  const std::string doc = "{\"mqtt\":{\"password\":\"enc1:mypassword\"}}";
+  CHECK(!seal::json_has_sealed(doc));
+  const std::string sealed = seal::seal_json(key, doc, test_nonce);
+  CHECK(sealed.find("mypassword") == std::string::npos);
+  std::string out;
+  CHECK(seal::open_json(key, sealed, out) == seal::Open::kOpened && out == doc);
+  CHECK(seal::open_json(key, doc, out) == seal::Open::kPlain && out == doc);
+  // every shape that is not a sealed value: short, long with a character that is not base64, another prefix
+  CHECK(!seal::looks_sealed("enc1:") && !seal::looks_sealed("enc1:AAAA") && !seal::looks_sealed(std::string("enc1:") + std::string(40, '!')));
+  CHECK(!seal::looks_sealed(std::string("enc2:") + std::string(40, 'A')) && seal::looks_sealed(std::string("enc1:") + std::string(40, 'A')));
+}
+
+static void test_the_edges_of_base64_and_of_the_secret_names() {
+  std::string out;
+  CHECK(seal::detail::unbase64("AZaz09+/", out) && out.size() == 6);
+  for (const char* bad : {"@AAA", "[AAA", "`AAA", "{AAA", ":AAA", "*AAA", ",AAA", ".AAA", "=AAA", "A"}) CHECK(!seal::detail::unbase64(bad, out));
+  CHECK(seal::secret_name("WiFi_PSK") && seal::secret_name("SALT") && seal::secret_name("Hash") && !seal::secret_name("Z_@[") && !seal::secret_name("ssid"));
+  seal::Key key{};
+  for (const char* tiny : {"{\"password\":\"1\"}", "{\"password\":\"12\"}", "{\"password\":\"123\"}"}) {
+    const std::string sealed = seal::seal_json(key, tiny, test_nonce);
+    CHECK(sealed != tiny && seal::json_has_sealed(sealed) && seal::open_json(key, sealed, out) == seal::Open::kOpened && out == tiny);
+  }
+  for (const char* broken : {"{\"password\":\"never closed", "{\"password\":\"ends in an escape\\"}) {
+    CHECK(seal::seal_json(key, broken, test_nonce) == broken);
+    CHECK(seal::open_json(key, broken, out) == seal::Open::kPlain && out == broken);
+    CHECK(!seal::json_has_sealed(broken));
+  }
+  const std::string spaced = "{ \"password\" \t\r\n: \t\r\n\"x\" , \"pin\": 1, \"token\": null, \"list\": [\"y\"] }";
+  CHECK(seal::open_json(key, seal::seal_json(key, spaced, test_nonce), out) == seal::Open::kOpened && out == spaced);
+}
+
 static void test_seal_values_and_json() {
   seal::Key key;
   for (std::size_t i = 0; i < 32; ++i) key[i] = static_cast<std::uint8_t>(i * 5 + 1);
@@ -803,6 +842,8 @@ int main() {
   test_sessions();
   test_login_throttle();
   test_seal_cipher_vectors();
+  test_a_password_that_begins_like_a_sealed_value();
+  test_the_edges_of_base64_and_of_the_secret_names();
   test_seal_values_and_json();
   test_seal_key_record_and_steps();
   test_seal_migration();

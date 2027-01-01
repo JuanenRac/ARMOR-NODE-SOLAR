@@ -582,7 +582,7 @@ inline std::string rejected_json(const std::string& node_id, std::uint64_t times
 // Why a node goes quiet on purpose. The order is the priority: when several are on at once, the first one is what the node says.
 enum class Reason { kRestart, kStandby, kPause, kUpdate, kUpload, kOperator };
 constexpr int kReasonCount = 6;
-constexpr std::uint32_t kExpectedMaxS = 3600;          // the contract's limit for `expected_s`
+constexpr std::uint32_t kExpectedMaxS = kMaintenanceMaxS;   // the contract's limit for `expected_s`: a maintenance window is announced whole
 constexpr std::uint32_t kRestartBootAllowanceS = 60;   // the time a restarting node is given to come back, on top of the wait before it goes
 
 inline const char* reason_name(Reason reason) {
@@ -710,7 +710,7 @@ class MaintenanceSignal {
   bool booted_ = false;
 };
 
-// The message the node publishes retained on armor/control/<node>/maintenance (the contract's `node_maintenance`). The expected time is only given with an active signal and kept in 1..3600.
+// The message the node publishes retained on armor/control/<node>/maintenance (the contract's `node_maintenance`). The expected time is only given with an active signal and kept in 1..28800.
 inline std::string maintenance_json(const std::string& node_id, std::uint64_t timestamp_ms, const Signal& signal, const std::string& firmware) {
   json::Writer w;
   w.begin_object().field("kind", "node_maintenance").field("node_id", node_id).key("timestamp_ms").integer(static_cast<long long>(timestamp_ms));
@@ -837,14 +837,14 @@ inline Signal follow_order(MaintenanceSignal& signal, const Reply& reply, const 
     case Operation::kRestart: keep(signal.raise(Reason::kRestart, reply.restart_in_s + kRestartBootAllowanceS, now_ms, reply.requested_by)); break;
     case Operation::kPause: {
       const long long left = machine.pause_left_s(now_ms);
-      keep(signal.raise(Reason::kPause, left > 0 ? static_cast<std::uint32_t>(left > 3600 ? 3600 : left) : 1u, now_ms, reply.requested_by));
+      keep(signal.raise(Reason::kPause, left > 0 ? static_cast<std::uint32_t>(left) : 1u, now_ms, reply.requested_by));
       break;
     }
     case Operation::kStandby: keep(signal.raise(Reason::kStandby, 0, now_ms, reply.requested_by)); keep(signal.lower(Reason::kPause, now_ms)); break;
     case Operation::kResume: keep(signal.lower(Reason::kStandby, now_ms)); keep(signal.lower(Reason::kPause, now_ms)); break;
     case Operation::kMaintenanceOn: {
       const long long left = machine.maintenance_left_s(now_ms);
-      keep(signal.raise(Reason::kOperator, left > 0 ? static_cast<std::uint32_t>(left > 3600 ? 3600 : left) : 1u, now_ms, reply.requested_by));
+      keep(signal.raise(Reason::kOperator, left > 0 ? static_cast<std::uint32_t>(left) : 1u, now_ms, reply.requested_by));
       break;
     }
     case Operation::kMaintenanceOff: keep(signal.lower(Reason::kOperator, now_ms)); break;

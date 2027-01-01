@@ -204,6 +204,13 @@ static std::vector<Wrong> read_from(const std::string& text, Setup& s) {
   return wrong;
 }
 
+static void test_a_new_address_drops_the_token() {
+  Setup out;
+  out.url = "https://one.example"; out.token = kToken;
+  CHECK(read_from("{\"firmware_store\":{\"url\":\"https://one.example\"}}", out).empty() && out.token == kToken);
+  CHECK(read_from("{\"firmware_store\":{\"url\":\"https://two.example\"}}", out).empty() && out.token.empty());
+}
+
 static void test_setup() {
   Setup s;
   CHECK(!s.check && s.url.empty() && s.token.empty());                 // off by default, nothing set
@@ -284,6 +291,7 @@ int main() {
   test_notice();
   test_url();
   test_token();
+  test_a_new_address_drops_the_token();
   test_setup();
   test_write();
   test_ready();

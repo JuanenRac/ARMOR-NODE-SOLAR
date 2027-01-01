@@ -213,6 +213,14 @@ inline bool decrypt(const Key& key, const std::uint8_t nonce[kNonceBytes], std::
 
 inline bool is_sealed(std::string_view text) { return text.size() > sizeof(kPrefix) - 1 && text.substr(0, sizeof(kPrefix) - 1) == kPrefix; }
 
+// The prefix AND the shape of a sealed value (base64 of at least a nonce and a tag). The members of a settings document are what a person types: a password that merely begins with "enc1:" is an
+// ordinary text there, sealed and read like any other.
+inline bool looks_sealed(std::string_view text) {
+  if (!is_sealed(text)) return false;
+  std::string bytes;
+  return detail::unbase64(text.substr(sizeof(kPrefix) - 1), bytes) && bytes.size() >= kNonceBytes + kTagBytes;
+}
+
 // "enc1:" + base64(nonce, cipher text, tag).
 inline std::string seal_value(const Key& key, const std::uint8_t nonce[kNonceBytes], std::string_view aad, std::string_view plain) {
   std::string bytes(reinterpret_cast<const char*>(nonce), kNonceBytes);
@@ -286,7 +294,7 @@ inline std::string seal_json(const Key& key, std::string_view json, Nonce&& fill
   struct Span { std::string name; std::size_t begin, end; };
   std::vector<Span> spans;
   if (!detail::each_member_string(json, [&](std::string_view name, std::size_t begin, std::size_t end) {
-        if (end > begin && secret_name(name) && !is_sealed(json.substr(begin, end - begin))) spans.push_back({std::string(name), begin, end});
+        if (end > begin && secret_name(name) && !looks_sealed(json.substr(begin, end - begin))) spans.push_back({std::string(name), begin, end});
       })) return std::string(json);
   std::string out;
   std::size_t at = 0;
@@ -307,7 +315,7 @@ inline Open open_json(const Key& key, std::string_view json, std::string& out) {
   struct Span { std::string name; std::size_t begin, end; };
   std::vector<Span> spans;
   if (!detail::each_member_string(json, [&](std::string_view name, std::size_t begin, std::size_t end) {
-        if (is_sealed(json.substr(begin, end - begin))) spans.push_back({std::string(name), begin, end});
+        if (looks_sealed(json.substr(begin, end - begin))) spans.push_back({std::string(name), begin, end});
       })) { out.assign(json); return Open::kPlain; }
   if (spans.empty()) { out.assign(json); return Open::kPlain; }
   std::string result;
@@ -327,7 +335,7 @@ inline Open open_json(const Key& key, std::string_view json, std::string& out) {
 // Whether a stored JSON document holds a sealed value.
 inline bool json_has_sealed(std::string_view json) {
   bool found = false;
-  detail::each_member_string(json, [&](std::string_view, std::size_t begin, std::size_t end) { if (is_sealed(json.substr(begin, end - begin))) found = true; });
+  detail::each_member_string(json, [&](std::string_view, std::size_t begin, std::size_t end) { if (looks_sealed(json.substr(begin, end - begin))) found = true; });
   return found;
 }
 

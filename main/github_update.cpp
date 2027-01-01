@@ -96,13 +96,17 @@ void keep_record(const esp_partition_t* slot, const slots::Record& record) {
 
 std::string to_hex(const std::uint8_t* data, std::size_t size);
 
+// Memory asked of the heap itself: a failed `new`, nothrow or not, runs the handler of the node guard, which restarts; these places answer `no_memory` instead.
+using Buffer = std::unique_ptr<std::uint8_t[], decltype(&heap_caps_free)>;
+Buffer buffer_of(std::size_t bytes) { return Buffer(static_cast<std::uint8_t*>(heap_caps_malloc(bytes, MALLOC_CAP_8BIT)), &heap_caps_free); }
+
 // The SHA-256 of the whole image in a slot, as the file it was written from; "" when it holds no whole image.
 std::string slot_hash(const esp_partition_t* slot) {
   const esp_partition_pos_t where{slot->address, slot->size};
   esp_image_metadata_t image{};
   if (esp_image_get_metadata(&where, &image) != ESP_OK || image.image_len == 0 || image.image_len > slot->size) return "";
   constexpr std::size_t kPiece = 2048;
-  std::unique_ptr<std::uint8_t[]> piece(new (std::nothrow) std::uint8_t[kPiece]);
+  Buffer piece = buffer_of(kPiece);
   if (!piece) return "";
   mbedtls_sha256_context sha;
   mbedtls_sha256_init(&sha);
@@ -330,7 +334,7 @@ InstallResult install(const CheckResult& offer) {
   mbedtls_sha256_context sha;
   mbedtls_sha256_init(&sha);
   mbedtls_sha256_starts(&sha, 0);
-  std::unique_ptr<std::uint8_t[]> buffer(new (std::nothrow) std::uint8_t[2048]);
+  Buffer buffer = buffer_of(2048);
   if (!buffer) { result.error = "no_memory"; esp_ota_abort(handle); esp_http_client_close(client); esp_http_client_cleanup(client); return result; }
   std::uint8_t* const chunk = buffer.get();
   constexpr std::size_t kChunk = 2048;
@@ -421,7 +425,7 @@ InstallResult install_stream(const std::string& board, const std::string& signat
   ++g_generation;
   if (esp_ota_begin(target, OTA_WITH_SEQUENTIAL_WRITES, &handle) != ESP_OK) { result.error = "ota_begin"; return result; }
   SlotWrite written(target);
-  std::unique_ptr<std::uint8_t[]> buffer(new (std::nothrow) std::uint8_t[4096]);
+  Buffer buffer = buffer_of(4096);
   if (!buffer) { esp_ota_abort(handle); result.error = "no_memory"; return result; }
   mbedtls_sha256_context sha;
   mbedtls_sha256_init(&sha);
@@ -691,7 +695,7 @@ const char* copy_slot(const esp_partition_t* from, const esp_partition_t* to, st
   if (esp_ota_begin(to, OTA_WITH_SEQUENTIAL_WRITES, &handle) != ESP_OK) return "ota_begin";
   SlotWrite written(to);
   constexpr std::size_t kChunk = 4096;
-  std::unique_ptr<std::uint8_t[]> buffer(new (std::nothrow) std::uint8_t[kChunk]);
+  Buffer buffer = buffer_of(kChunk);
   if (!buffer) { esp_ota_abort(handle); return "no_memory"; }
   for (std::size_t offset = 0; offset < total;) {
     const std::size_t n = total - offset < kChunk ? total - offset : kChunk;
