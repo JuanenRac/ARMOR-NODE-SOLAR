@@ -174,16 +174,6 @@ static void test_url() {
   CHECK(base_url("ftp://x").empty());
 }
 
-static void test_a_new_address_drops_the_token() {
-  Setup out;
-  out.url = "https://one.example"; out.token = kToken;
-  auto read = [&out](const char* document) { armor::json::Value value; CHECK(armor::json::parse(document, value)); read_setup(value, out, [](const std::string&, const char*) {}); };
-  read("{\"firmware_store\":{\"url\":\"https://one.example\"}}");
-  CHECK(out.token == kToken);
-  read("{\"firmware_store\":{\"url\":\"https://two.example\"}}");
-  CHECK(out.token.empty());
-}
-
 static void test_token() {
   CHECK(token_is_valid(kToken));
   CHECK(!token_is_valid("short"));
@@ -212,6 +202,13 @@ static std::vector<Wrong> read_from(const std::string& text, Setup& s) {
   CHECK(json::parse(text, doc));
   read_setup(doc, s, [&](const std::string& path, const char* code) { wrong.push_back({path, code}); });
   return wrong;
+}
+
+static void test_a_new_address_drops_the_token() {
+  Setup out;
+  out.url = "https://one.example"; out.token = kToken;
+  CHECK(read_from("{\"firmware_store\":{\"url\":\"https://one.example\"}}", out).empty() && out.token == kToken);
+  CHECK(read_from("{\"firmware_store\":{\"url\":\"https://two.example\"}}", out).empty() && out.token.empty());
 }
 
 static void test_setup() {
