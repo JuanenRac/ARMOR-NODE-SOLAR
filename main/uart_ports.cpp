@@ -216,8 +216,7 @@ class SoftPort final : public Port {
   std::size_t read(std::uint8_t* out, std::size_t capacity, unsigned wait_ms) override {
     const std::uint64_t deadline = static_cast<std::uint64_t>(esp_timer_get_time()) + static_cast<std::uint64_t>(wait_ms) * 1000ULL;
     for (;;) {
-      drain();
-      receiver_.poll(static_cast<std::uint64_t>(esp_timer_get_time()), bytes_);
+      softuart::decode_round(receiver_, [] { return static_cast<std::uint64_t>(esp_timer_get_time()); }, [this] { drain(); }, bytes_);
       if (!bytes_.empty() || static_cast<std::uint64_t>(esp_timer_get_time()) >= deadline) break;
       vTaskDelay(1);
     }

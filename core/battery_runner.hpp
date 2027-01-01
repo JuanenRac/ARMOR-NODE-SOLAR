@@ -129,7 +129,7 @@ class Runner {
     for (const Step& s : plan_.steps) if (s.secret_in_send) return true;
     return false;
   }
-  const Step& step() const { return plan_.steps[index_]; }
+  const Step& step() const { return recovering_ ? plan_.after_failure[recovery_at_] : plan_.steps[index_]; }
   void append_rx(char c) { if (rx_.size() < kMaxAnswer) rx_ += c; else result_.truncated = true; }
 
   void note(const std::string& line) {
@@ -139,8 +139,9 @@ class Runner {
   }
 
   std::vector<std::uint8_t> begin_step(std::uint64_t now_ms) {
-    if (cancel_requested_ && can_cancel()) { fail("cancelled"); return {}; }
-    if (index_ >= plan_.steps.size()) { complete(); return {}; }
+    if (recovering_ && recovery_at_ >= plan_.after_failure.size()) { finish_failed(); return {}; }
+    if (!recovering_ && cancel_requested_ && can_cancel()) { fail("cancelled"); return {}; }
+    if (!recovering_ && index_ >= plan_.steps.size()) { complete(); return {}; }
     const Step& s = step();
     step_started_ms_ = now_ms;
     if (!carry_.empty() && !s.send.empty()) carry_.clear();
@@ -185,6 +186,7 @@ class Runner {
     if (contains(rx_, "Test result:fail")) { capture(s, answer); fail("step_failed:" + s.label); return; }
     for (const std::string& need : s.must_contain) if (rx_.find(need) == std::string::npos) { capture(s, answer); fail("step_failed:" + s.label); return; }
     capture(s, answer);
+    if (s.check) { const std::string why = s.check(rx_); if (!why.empty()) { fail(why); return; } }
     if (s.label == "info" && s.phase == kPhasePreflight && plan_.expected.valid && !same_battery(parse_info(rx_))) { fail(refusal::kBatteryChanged); return; }
     step_ok(now_ms);
   }
@@ -199,6 +201,7 @@ class Runner {
 
   void step_ok(std::uint64_t now_ms) {
     const Step& s = step();
+    if (recovering_) { ++recovery_at_; state_ = State::kNext; return; }
     if (s.write) ++result_.writes_done;
     ++result_.steps_done;
     ++index_;
@@ -227,6 +230,7 @@ class Runner {
     std::string problem;
     if (plan_.verify) problem = plan_.verify(captures_);
     if (problem.empty()) { result_.outcome = "ok"; result_.code = ""; }
+    else if (problem == "sent_unverified") { result_.outcome = "partial"; result_.code = problem; }   // sent, and nothing reads it back: not "ok", and not known to have failed
     else { result_.outcome = "failed"; result_.code = "verify:" + problem; }
     state_ = State::kDone;
   }
@@ -237,7 +241,14 @@ class Runner {
     state_ = State::kDone;
   }
 
+  // The readings after a failure are over (or failed too): the run ends with what it had already decided.
+  void finish_failed() {
+    snapshots();
+    state_ = State::kDone;
+  }
+
   void fail(const std::string& code) {
+    if (recovering_) { finish_failed(); return; }
     snapshots();
     const Step* s = index_ < plan_.steps.size() ? &plan_.steps[index_] : nullptr;
     const bool verifying = s != nullptr && s->phase == kPhaseVerify;
@@ -251,6 +262,7 @@ class Runner {
     else { result_.outcome = "failed"; if (code == "timeout") shown = "timeout_after_write"; }
     result_.code = shown;
     state_ = State::kDone;
+    if (result_.wrote && code != "timeout" && !plan_.after_failure.empty()) { recovering_ = true; state_ = State::kNext; }
   }
 
   const Plan& plan_;
@@ -263,6 +275,8 @@ class Runner {
   RunResult result_;
   bool cancel_requested_ = false;
   bool seen_bootloader_ = false;
+  bool recovering_ = false;
+  std::size_t recovery_at_ = 0;
 };
 
 }  // namespace armor::solar::battery

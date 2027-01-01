@@ -6,7 +6,18 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- The date the inverter tells (QT) must be a day that exists: 31 February, 29 February of a common year and the like are refused, as on the wall screen.
 - README: 80 host test programs, counting each one registered in a CMake loop.
+- A battery that stops answering keeps its alerts and raises `battery_silent`; low cells and the battery's own alarm raise an alert; a slow port is no longer taken for a silent one.
+- Ratings, energy and settings that stop answering are dropped instead of being shown as current; the answer to an earlier console command is no longer taken for the one that was asked.
+- Battery writes: the values are checked against the chemistry and cells of the port, the battery is asked for its current again just before writing, a value that did not take is `value_not_read_back`, an order nothing reads back is `partial` (`sent_unverified`) instead of `ok`, and a group of limits is one operation that reads the settings again if it fails.
+- A Daly current whose sign contradicts the state of the battery is flagged (`CurrentSignDiff`).
+- A battery service session knows the batteries that had no serial number; leaving service is not announced while the broker cannot be reached.
+- A firmware update is confirmed only after a minute reachable over the network: the rescue access point no longer counts.
+- The emulated serial ports no longer lose a byte when the task is stopped while reading, and a direct question (console, maintenance, history) waits for the line to fall silent.
+- The HTTPS panel respects the memory gate of the node.
+- Panel: the limits of the port's chemistry are always used, a cell that was not read no longer counts as 0 V in the whole-system figures, a lost node is said with the time of what is shown, maintenance offers only ports that take orders, and narrow screens keep the language and sign-out controls.
+- Documentation and the architecture picture say what has been read on a board.
 
 ### Changed
 

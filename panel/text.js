@@ -55,6 +55,7 @@ const L = {
   language: ["Language", "Idioma", "Sprache", "Langue", "Lingua", "言語", "语言", "Idioma"],
   signOut: ["Sign out", "Cerrar sesión", "Abmelden", "Se déconnecter", "Esci", "サインアウト", "退出登录", "Terminar sessão"],
   loading: ["Loading…", "Cargando…", "Wird geladen…", "Chargement…", "Caricamento…", "読み込み中…", "加载中…", "A carregar…"],
+  lastReadingAt: ["What is shown is from {0}.", "Lo que se ve es de las {0}.", "Die Anzeige ist von {0}.", "L'affichage date de {0}.", "I dati mostrati sono delle {0}.", "表示は {0} 時点のものです。", "显示的数据来自 {0}。", "O que se vê é das {0}."],
   unreachable: ["The node does not answer.", "El nodo no responde.", "Der Knoten antwortet nicht.", "Le nœud ne répond pas.", "Il nodo non risponde.", "ノードが応答しません。", "节点没有响应。", "O nó não responde."],
   // ---- login and setup
   signIn: ["Sign in", "Iniciar sesión", "Anmelden", "Connexion", "Accedi", "サインイン", "登录", "Iniciar sessão"],

@@ -53,6 +53,7 @@ extern "C" {
 #include "mqtt_link.hpp"
 #include "api_shared.hpp"
 #include "battery_maintenance.hpp"
+#include "core/battery_ops.hpp"
 #include "can_link.hpp"
 #include "core/equipment_backup.hpp"
 #include "clock_sync.hpp"
@@ -1288,8 +1289,10 @@ esp_err_t get_battery(httpd_req_t* r) {
     w.begin_object().field("https", false).field("enabled", enabled).field("password", password).end_object();
     return send_json(r, 200, w.str());
   }
+  const long port = query_port(r);
+  if (port < 1 || port > armor::solar::battery::Guard::kPorts) return send_error(r, 422, "invalid_port");
   const memory::ExternalScope in_psram;
-  return send_json(r, 200, maintenance::panel_state(static_cast<int>(query_port(r)), session_mark(who)));
+  return send_json(r, 200, maintenance::panel_state(static_cast<int>(port), session_mark(who)));
 }
 
 esp_err_t get_battery_audit(httpd_req_t* r) {
@@ -1543,6 +1546,12 @@ TlsStatus tls_status() {
   return s;
 }
 
+// The HTTPS server calls its `open_fn` after the handshake and ignores what it returns, so the memory gate closes the new session instead.
+esp_err_t https_open_gate(httpd_handle_t server, int socket_fd) {
+  if (!nodeguard::accept_gate_open()) httpd_sess_trigger_close(server, socket_fd);
+  return ESP_OK;
+}
+
 bool start(const config::Settings& settings) {
   g_started_with = settings;
   reqwatch::start();
@@ -1558,7 +1567,7 @@ bool start(const config::Settings& settings) {
       ssl.httpd.max_open_sockets = 4;
       ssl.httpd.lru_purge_enable = true;
       keep_connections_checked(ssl.httpd);
-      ssl.httpd.open_fn = nodeguard::http_open_gate;   // no new connection while the internal memory is short (the guard)
+      ssl.httpd.open_fn = https_open_gate;   // no new connection while the internal memory is short (the guard)
       ssl.httpd.recv_wait_timeout = 10;
       ssl.httpd.send_wait_timeout = 10;
       ssl.httpd.ctrl_port = 32769;   // the plain server keeps the default control port

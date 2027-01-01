@@ -160,7 +160,32 @@ static void test_a_larger_ring_rides_out_a_longer_stall() {
   CHECK(large.overruns == 0 && large.got == sent);
 }
 
+// The task is stopped between emptying the ring and decoding, in one turn out of ten: no byte may be lost to edges that were still waiting.
+static void test_a_pause_between_the_drain_and_the_decoding() {
+  for (const unsigned baud : {9600u, 19200u}) {
+    const std::vector<std::uint8_t> sent = traffic(700);
+    std::uint64_t end = 0;
+    const std::vector<Edge> edges = edges_of(sent, baud, 1000, 0, 1, end);
+    softuart::Receiver receiver(baud);
+    std::vector<std::uint8_t> got;
+    std::size_t next = 0;
+    std::uint64_t now = 0;
+    for (unsigned turn = 0; now <= end + 200000; ++turn) {
+      softuart::decode_round(
+          receiver, [&] { return now; },
+          [&] {
+            while (next < edges.size() && edges[next].time_us <= now) { receiver.edge(edges[next].time_us, edges[next].level); ++next; }
+            if (turn % 10 == 9) now += 800;   // the pause
+          },
+          got);
+      now += 300;
+    }
+    CHECK(got == sent && receiver.framing_errors() == 0);
+  }
+}
+
 int main() {
+  test_a_pause_between_the_drain_and_the_decoding();
   test_the_budget_arithmetic();
   test_a_stream_is_whole_through_flash_writes();
   test_the_edges_of_a_busy_interrupt();

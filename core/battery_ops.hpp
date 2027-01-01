@@ -24,6 +24,7 @@
 #include "auth.hpp"
 #include "battery_info.hpp"
 #include "json.hpp"
+#include "pylontech.hpp"
 
 namespace armor::solar::battery {
 
@@ -61,7 +62,7 @@ inline const std::vector<OpInfo>& catalog() {
       {Op::kMosfailTest, "mosfail_test", Risk::kMedium, true, false, false, true},
       {Op::kSocReset, "soc_reset", Risk::kIrreversible, true, false, true, true},
       {Op::kPcbSetup, "pcb_setup", Risk::kIrreversible, true, false, true, true},
-      {Op::kLimitsSet, "limits_set", Risk::kHigh, true, false, false, true},
+      {Op::kLimitsSet, "limits_set", Risk::kHigh, true, false, true, true},   // the lines of a group are never cut in half
       {Op::kLimitsDefault, "limits_default", Risk::kHigh, true, false, false, true},
       {Op::kProtectionsSet, "protections_set", Risk::kHigh, true, false, false, true},
       {Op::kProtectionsDefault, "protections_default", Risk::kHigh, true, false, false, true},
@@ -164,6 +165,7 @@ struct Step {
   bool listen = false;                     // send nothing, only wait for the prompt (the battery restarts by itself)
   std::uint32_t timeout_ms = 5'000;
   std::uint32_t settle_ms = 0;             // wait after it before the next line
+  std::function<std::string(const std::string&)> check;   // looks at the answer before anything else is sent: "" goes on, else why the run ends here
 };
 
 struct Capture { std::string label; int phase; std::string text; };
@@ -174,6 +176,7 @@ struct Plan {
   std::vector<Step> steps;
   std::string summary;                     // one line for the person
   bool atomic = false;
+  std::vector<Step> after_failure;         // readings made when a run that has written does not end well, so that the answer carries the state the battery is left in
   bool uses_image = false;
   Identity expected;                       // the battery the arm step read: the first info of the run must show the same one (invalid = nothing to compare)
   std::size_t image_size = 0;
@@ -297,6 +300,8 @@ struct Request {
   ExpertMode expert_mode = ExpertMode::kStrict;      // battery.expert_mode of the node
   int local_year = 0, local_month = 0, local_day = 0, local_hour = 0, local_minute = 0, local_second = 0;   // the time to write, for set_clock / pcb_setup
   bool resume = false;                     // firmware_update only: the battery is in its bootloader after a failed try (see FailedUpdate)
+  std::string chemistry = "lfp";           // what the port says its cells are: the ranges a limit may be written in
+  int cells = 0;                           // cells in series (0: not said)
 };
 
 // Words that change what the battery keeps or what it does. In "strict" a line may not hold one even after a reading word.
@@ -372,6 +377,57 @@ inline std::string expert_first_word(const std::string& line) {
 
 inline std::string two(int v) { char b[8]; std::snprintf(b, sizeof b, "%02d", v); return b; }
 
+// ---- reading back ---------------------------------------------------------------------------------------------------------------------------
+// The layout of the console's `config` and `prot` answers is not known, so only a line that names the setting is judged: it must hold the value as a whole word.
+enum class ReadBack { kSame, kDiffers, kNotShown };
+inline ReadBack read_back(const std::string& text, std::string_view key, std::string_view value) {
+  const auto lower = [](std::string s) { for (char& c : s) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a'); return s; };
+  const std::string wanted_key = lower(std::string(key)), wanted = lower(std::string(value));
+  bool named = false;
+  std::size_t at = 0;
+  while (at < text.size()) {
+    std::size_t end = text.find('\n', at);
+    if (end == std::string::npos) end = text.size();
+    std::vector<std::string> words;
+    std::string word;
+    for (std::size_t i = at; i <= end; ++i) {
+      const char c = i < end ? text[i] : ' ';
+      if (c == ' ' || c == '\t' || c == '\r' || c == ':' || c == '=' || c == ',') { if (!word.empty()) words.push_back(lower(word)); word.clear(); }
+      else word += c;
+    }
+    at = end + 1;
+    if (words.size() < 2 || words[0] != wanted_key) continue;   // the setting is named at the start of its line; the echo of `config <name> <value>` is not one
+    named = true;
+    for (std::size_t i = 1; i < words.size(); ++i) if (words[i] == wanted) return ReadBack::kSame;
+  }
+  return named ? ReadBack::kDiffers : ReadBack::kNotShown;
+}
+
+// What `pwr` says a moment before a write: the battery is at rest and quiet, as it was when the order was armed.
+inline std::string check_idle_now(const std::string& answer) {
+  std::vector<pylontech::Module> modules;
+  pylontech::parse_pwr(answer, modules);
+  if (modules.empty()) {   // the console of another battery of a stack answers with the sheet of that battery
+    const pylontech::SlaveSheet sheet = pylontech::read_slave_sheet(answer);
+    if (sheet.place > 0 && sheet.current_known) return sheet.current_ma > 1000 || sheet.current_ma < -1000 ? "not_idle" : sheet.quiet ? "" : "critical_alarm";
+  }
+  bool any = false;
+  for (const pylontech::Module& m : modules) {
+    if (!m.present) continue;
+    any = true;
+    if (!m.has_current || m.current_a > 1.0 || m.current_a < -1.0) return "not_idle";
+  }
+  if (!any) return "not_idle";   // a current that cannot be read is not taken for an idle battery
+  return pylontech::summarise(modules).alarm ? "critical_alarm" : "";
+}
+
+// The ranges a limit of a cell may be written in, in milli-volts, by chemistry. Outside them only with `accept_risk`.
+inline void cell_range_mv(std::string_view chemistry, long& lowest, long& highest) {
+  if (chemistry == "li-ion") { lowest = 2500; highest = 4300; }
+  else if (chemistry == "lto") { lowest = 1500; highest = 2900; }
+  else { lowest = 1800; highest = 3800; }   // lithium iron phosphate
+}
+
 // Builds the plan for a request, or says why not (`why` is one of refusal::*). The identity of the battery must already be known (`request.identity`).
 inline bool build_plan(const Request& request, Plan& plan, std::string& why) {
   using namespace detail;
@@ -391,8 +447,8 @@ inline bool build_plan(const Request& request, Plan& plan, std::string& why) {
   steps.push_back(read_step("time", "time", kPhasePreflight, true));
   steps.push_back(read_step("totalcoul", "totalcoul", kPhasePreflight, true));
   const auto bad = [&](const char* code) { why = code; return false; };
-  const auto verify_ok = [](const std::vector<Capture>&) { return std::string(); };
-  plan.verify = verify_ok;
+  // An operation whose effect cannot be read back is never answered with "ok": it was sent, and that is all that is known.
+  plan.verify = [](const std::vector<Capture>&) { return std::string("sent_unverified"); };
   const std::string serial = id.serial;
 
   switch (request.op) {
@@ -521,6 +577,13 @@ inline bool build_plan(const Request& request, Plan& plan, std::string& why) {
         if (!known || !item.is_number() || item.number != static_cast<double>(static_cast<long>(item.number))) return bad(refusal::kInvalidParams);
         const long n = static_cast<long>(item.number);
         if (n < group->lowest || n > group->highest) return bad(refusal::kInvalidParams);
+        if (!p.bool_or("accept_risk", false)) {   // what protects a cell of this chemistry
+          long low = 0, high = 0;
+          cell_range_mv(request.chemistry, low, high);
+          if (group_name == "module_voltage") { low *= request.cells > 0 ? request.cells : 15; high = (high + 100) * (request.cells > 0 ? request.cells : 16); }
+          else if (group_name == "temperature") { low = -30000; high = 80000; }
+          if (n < low || n > high) return bad(refusal::kInvalidParams);
+        }
         v[values->names[i]] = n;
       }
       if (v.size() != group->keys.size()) return bad(refusal::kInvalidParams);
@@ -530,18 +593,31 @@ inline bool build_plan(const Request& request, Plan& plan, std::string& why) {
         steps.push_back(write_step("write", std::string("config ") + k.wire + " " + std::to_string(v[k.key])));
         canon += std::string(" ") + k.key + "=" + std::to_string(v[k.key]);
       }
+      std::vector<std::pair<std::string, std::string>> wanted;
+      for (const Limit& k : group->keys) wanted.emplace_back(k.wire, std::to_string(v[k.key]));
+      Step checked = read_step("config_check", "config", kPhaseWrite);   // read before `config save`: a value that did not take is not saved
+      checked.must_contain.clear();
+      checked.check = [wanted](const std::string& answer) {
+        for (const auto& w : wanted) if (read_back(answer, w.first, w.second) == ReadBack::kDiffers) return "verify:value_not_read_back:" + w.second;
+        return std::string();
+      };
+      steps.push_back(checked);
       steps.push_back(write_step("save", "config save"));
       steps.push_back(read_step("config", "config", kPhaseVerify));
       steps.back().must_contain.clear();
+      plan.after_failure = {steps.back()};
       plan.canonical = canon;
       plan.summary = std::string("write the ") + group->name + " limits";
-      std::vector<std::string> wanted;
-      for (const Limit& k : group->keys) wanted.push_back(std::to_string(v[k.key]));
       plan.verify = [wanted](const std::vector<Capture>& caps) {
         const Capture* c = find_capture(caps, "config", kPhaseVerify);
         if (c == nullptr || c->text.size() < 8) return std::string("no_readback");
-        for (const std::string& w : wanted) if (!contains(c->text, w)) return std::string("value_not_read_back:" + w);
-        return std::string();
+        bool shown = true;
+        for (const auto& w : wanted) {
+          const ReadBack r = read_back(c->text, w.first, w.second);
+          if (r == ReadBack::kDiffers) return "value_not_read_back:" + w.second;
+          if (r == ReadBack::kNotShown) shown = false;
+        }
+        return std::string(shown ? "" : "sent_unverified");
       };
       break;
     }
@@ -567,6 +643,17 @@ inline bool build_plan(const Request& request, Plan& plan, std::string& why) {
       steps.push_back(show);
       plan.canonical = canon;
       plan.summary = "enable or disable protections";
+      plan.verify = [list](const std::vector<Capture>& caps) {
+        const Capture* c = find_capture(caps, "prot", kPhaseVerify);
+        if (c == nullptr) return std::string("no_readback");
+        bool shown = true;
+        for (const auto& item : list) {
+          const ReadBack r = read_back(c->text, item.first, item.second);
+          if (r == ReadBack::kDiffers) return "value_not_read_back:" + item.first;
+          if (r == ReadBack::kNotShown) shown = false;
+        }
+        return std::string(shown ? "" : "sent_unverified");
+      };
       break;
     }
     case Op::kProtectionsDefault: steps.push_back(write_step("write", "prot default")); steps.push_back(read_step("prot", "prot", kPhaseVerify)); steps.back().must_contain.clear(); plan.canonical = "protections_default"; plan.summary = "put every protection back to the factory setting"; break;
@@ -683,9 +770,24 @@ inline bool build_plan(const Request& request, Plan& plan, std::string& why) {
       steps.push_back(s);
       plan.canonical = "expert_command " + line;
       plan.summary = "send the command '" + line + "' to the console";
+      if (expert_reading_word(expert_first_word(line))) plan.verify = [](const std::vector<Capture>&) { return std::string(); };   // a reading: its answer is the result
       break;
     }
     case Op::kPreflight: break;
+  }
+  if (info->needs_idle && !request.resume) {   // the current and the alarms are asked again just before the first write: the readings of the port may be old
+    for (std::size_t i = 0; i < steps.size(); ++i) {
+      if (!steps[i].write) continue;
+      Step rest = read_step("pwr", "pwr", kPhasePreflight);
+      rest.must_contain.clear();
+      const bool off = request.op == Op::kOutputSet && p.string_or("state", "") == "off";
+      rest.check = [off](const std::string& answer) {
+        const std::string why = check_idle_now(answer);
+        return off && why == "critical_alarm" ? std::string() : why;
+      };
+      steps.insert(steps.begin() + static_cast<std::ptrdiff_t>(i), rest);
+      break;
+    }
   }
   return true;
 }

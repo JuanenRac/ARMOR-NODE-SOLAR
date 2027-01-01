@@ -631,6 +631,21 @@ static void test_pylontech_late_answer() {
   CHECK(next() == "stat 1\r");
 }
 
+// An answer headed by the echo of another question came too late: it is dropped and the right one is still awaited.
+static void test_pylontech_echo_of_another_question() {
+  Poller poller(armor::config::Kind::kPylontech, "solar-1", "bank-1", 5, 1);
+  std::uint64_t now = 1000;
+  const auto feed = [&](const std::string& text) { poller.on_rx(reinterpret_cast<const std::uint8_t*>(text.data()), text.size(), now); };
+  const auto next = [&]() { const std::vector<std::uint8_t> tx = poller.next_tx(now); return std::string(tx.begin(), tx.end()); };
+  CHECK(next().find("pwr") != std::string::npos);
+  feed("pylon>pwr\r\n" + sheet_answer("pwr", 0, false));
+  CHECK(next() == "bat 1\r");
+  feed("bat 2\r\n" + sheet_answer("bat 1", 0, false));   // what module 2 answered, late
+  CHECK(next().empty());
+  feed("bat 1\r\n" + sheet_answer("bat 1", 0, false));
+  CHECK(next() == "info 1\r");
+}
+
 // `pwrsys`. The capture is the one published by guybw/PylontechToESPHome (MIT, Copyright (c) 2023-2026 guybw), tests/fixtures/pwrsys.txt: eight modules, taken in its debug mode.
 static const char* kPwrsys =
     "pwrsys\r\n@\r\n Power System Information\r\n ---------------------------------\r\n System is discharging\r\n Total Num                : 8\r\n Present Num              : 8\r\n Sleep Num                : 0\r\n"
@@ -1484,7 +1499,19 @@ static void test_rs485_port() {
 
 #include "solar_view_tests.inc"
 
+// A question of another origin waits for the line to fall silent: the rest of the answer under way is not taken as its own.
+static void test_the_line_settles_before_another_question() {
+  std::vector<std::size_t> late = {40, 12};   // the end of the answer to the poller's question, still arriving
+  std::size_t reads = 0, discards = 0;
+  armor::solar::settle_line([&] { const std::size_t n = reads < late.size() ? late[reads] : 0; ++reads; return n; }, [&] { ++discards; });
+  CHECK(reads == 3 && discards == 1);
+  reads = 0;
+  armor::solar::settle_line([&] { ++reads; return std::size_t{1}; }, [&] { ++discards; });   // a line that never stops
+  CHECK(reads == 25 && discards == 2);
+}
+
 int main() {
+  test_the_line_settles_before_another_question();
   test_grid_direction();
   test_solar_view();
   test_rs485_port();
@@ -1509,6 +1536,7 @@ int main() {
   test_pylontech_remaining_capacity();
   test_pylontech_missing_sheets();
   test_pylontech_late_answer();
+  test_pylontech_echo_of_another_question();
   test_pylontech_slow_module();
   test_port_diagnosis();
   test_pylontech_real_logs();

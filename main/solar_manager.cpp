@@ -99,7 +99,7 @@ void note_absence(const Slot& slot, solar::Poller& poller) {
 
 // ---- the summary of the whole system and the alerts of the node (core/solar_system.hpp) -----------------------------------------------------------
 // Off until the settings turn on the message or the alerts: with both off nothing here takes a lock. Every reading that a port takes is noted; once a second one of the tasks decides the
-// alerts again (a battery that stopped answering clears its own), lights the slow blink of the port LEDs and sends the message when it is due.
+// alerts again (a battery that stopped answering keeps its own and raises battery_silent), lights the slow blink of the port LEDs and sends the message when it is due.
 std::mutex g_summary_lock;
 solar::SystemSummary g_summary;
 std::string g_summary_node;
@@ -647,9 +647,13 @@ void port_task(void* argument) {
       continue;
     }
     if (slot.forget_requested.exchange(false)) poller.forget_absent(uptime_ms());
+    if (slot.settings_requested.load() || slot.console_requested.load() || slot.history_requested.load() || slot.battery_requested.load()) {
+      poller.abort(uptime_ms());
+      solar::settle_line([&] { return port->read(buffer, sizeof buffer, 150); }, [&] { port->discard(); });
+    }
     if (slot.settings_requested.exchange(false)) run_bms_settings(slot, *port);
     if (slot.console_requested.exchange(false)) run_console(slot, *port);
-    if (slot.history_requested.exchange(false)) { poller.abort(uptime_ms()); run_history(slot, *port, history_items(poller), [beat_id] { nodeguard::beat(beat_id); }); }
+    if (slot.history_requested.exchange(false)) { run_history(slot, *port, history_items(poller), [beat_id] { nodeguard::beat(beat_id); }); }
     if (slot.battery_requested.exchange(false)) run_battery(slot, *port);
     const std::uint64_t now = uptime_ms();
     const std::vector<std::uint8_t> request = poller.next_tx(now);
@@ -906,7 +910,10 @@ void start(const config::Settings& settings, Publish publish) {
   {
     std::lock_guard<std::mutex> guard(g_summary_lock);
     g_summary.configure(settings.summary);
-    for (std::size_t i = 0; i < config::kSlotCount; ++i) g_summary.set_port_limits(i, config::alert_limits(settings, i));   // each port's chemistry
+    for (std::size_t i = 0; i < config::kSlotCount; ++i) {
+      g_summary.set_port_limits(i, config::alert_limits(settings, i));   // each port's chemistry
+      if (i < settings.ports.size()) g_summary.set_port_poll(i, settings.ports[i].poll_s);
+    }
     g_summary_node = settings.node_id;
   }
   g_summary_wanted.store(settings.summary.publish || settings.summary.alerts);
@@ -1072,6 +1079,8 @@ BatteryPortFacts battery_port_facts(std::size_t index) {
   Slot& slot = g_slots[index];
   std::lock_guard<std::mutex> guard(slot.lock);
   facts = slot.facts;
+  facts.chemistry = slot.config.chemistry;
+  facts.cells = slot.config.cells;
   facts.pylontech = slot.status.enabled && slot.status.kind == "pylontech" && !slot.status.rs485_frames;
   return facts;
 }

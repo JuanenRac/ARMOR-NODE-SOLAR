@@ -39,7 +39,7 @@ Studio / phone -> server -> armor/solar/<node>/maintenance/command -> node -> co
 * **The plan** is a list of console lines, each with the prompt it waits for and what its answer must contain (`Command completed successfully`, `Test result:pass`). A line the battery refuses
   (`Invalid command or fail to excute.`, `Unknown command`) ends the run. Before the writes the plan reads the battery; after them it reads back what it wrote and compares.
 * **The result** is one of: `ok` (written and read back as written), `failed` (a step failed before anything was written, or the read-back differs: the answer carries the real state), `partial`
-  (a sequence that writes stopped midway: the transcript says where), `retry` (the battery did not answer and nothing was written).
+  (a sequence that writes stopped midway: the transcript says where; or, with the code `sent_unverified`, the order was sent and nothing the battery answers shows it took), `retry` (the battery did not answer and nothing was written).
 
 ## What is checked before anything is written
 
@@ -48,7 +48,7 @@ Studio / phone -> server -> armor/solar/<node>/maintenance/command -> node -> co
 | The port is set up for a Pylontech battery and a module answers on it | `not_pylontech`, `no_battery` |
 | The model is one the node knows and the battery says its firmware | `unknown_model`, `unknown_firmware` |
 | The serial number typed is the one the battery reports (a battery with none: `NOSERIAL`, only for the operations that allow it) | `serial_mismatch`, `serial_unreadable` |
-| The current is near zero (1 A), for the operations that change how the battery measures or protects | `not_idle` |
+| The current is near zero (1 A), for the operations that change how the battery measures or protects; asked again with `pwr` just before the first write | `not_idle` |
 | No protection is active, except for the recoveries (restart, shutdown, clearing a fuse fault, switching an output **off**) | `critical_alarm` |
 | One operation at a time per port, and 30 seconds after a write | `busy`, `cooldown` |
 | Three wrong tokens in ten minutes lock every order for five | `locked` |
@@ -70,7 +70,7 @@ been sent; the others can be stopped between two lines.
 | `mosfail_test` | `ctrl mostest on`, read back with `ctrl mostest` | A step of the maker's procedure after a board replacement |
 | `soc_reset` | `setlowcfg`, `eepe 0`, `trst`, `login`, `totalcoul <Ah>`, `tbar <serial>`, then reads | The sequence the maker's tool runs to reset the charge level. The serial number is read first and written back |
 | `pcb_setup` | `totalcoul`, `ctrl mostest on`, `time ...`, `tbar <serial>` | The steps the maker gives after a board replacement; the serial number is the one on the label |
-| `limits_set` | `config <name> <value>` for every value of a group, then `config save`, read back with `config` | A group is sent **whole** (module voltages, cell voltages or temperatures), in milli-volts or milli-degrees, inside the ranges the maker's tool states and in the order it states (the over-voltage protection above the high-voltage alarm ...). The current limits are not offered: the maker's file gives two of them the same console name |
+| `limits_set` | `config <name> <value>` for every value of a group, then `config save`, read back with `config` | A group is sent **whole** (module voltages, cell voltages or temperatures), in milli-volts or milli-degrees, inside the ranges the maker's tool states and in the order it states (the over-voltage protection above the high-voltage alarm ...), and inside what the chemistry and the number of cells of the port allow (a risk the user accepts skips that last check). The group is one operation: `config` is read before `config save`, and a run that fails after writing reads the settings again. The current limits are not offered: the maker's file gives two of them the same console name |
 | `limits_default`, `protections_default` | `config default` + `config save`, `prot default` | |
 | `protections_set` | `prot <name> en|dis` | Disabling one needs `accept_risk` |
 | `output_set` | `ctrl cfet|dfet|buzz|heat on|off`, read back with `ctrl <name>` | Can be put back from the state read before |

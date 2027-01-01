@@ -394,6 +394,7 @@ void arm(const Context& ctx, bat::Op op, const json::Value& in) {
     if (pre != bat::refusal::kNone) { reject(ctx, pre.c_str()); return; }
     bat::Request request;
     request.op = op; request.params = params; request.identity = result.identity; request.expert_mode = g_expert_mode;
+    request.chemistry = now_facts.chemistry; request.cells = now_facts.cells;
     if (needs_clock(op) && !fill_local_time(request)) { reject(ctx, bat::refusal::kClockNotSet); return; }
     bat::Plan plan;
     std::string why;
@@ -441,6 +442,8 @@ void execute(const Context& ctx, bat::Op op, const json::Value& in) {
     const bool resume = op == bat::Op::kFirmwareUpdate && params.bool_or("resume", false);
     bat::Request request;
     request.op = op; request.params = params; request.identity = armed.identity; request.expert_mode = g_expert_mode; request.resume = resume;
+    const manager::BatteryPortFacts port_facts = manager::battery_port_facts(static_cast<std::size_t>(ctx.port - 1));
+    request.chemistry = port_facts.chemistry; request.cells = port_facts.cells;
     std::string why;
     // the conditions of the arm step are checked again: the battery may have started to move current or raised an alarm since
     if (resume) {

@@ -129,6 +129,36 @@ int main(int argc, char** argv) {
     states = sim.tell();
     CHECK(states.size() == 1 && field(states[0], "phase") == "cancelled");
   }
+  {
+    // a session that ends with the broker away is kept and told when it is back
+    Sim sim;
+    sim.node.known_port("bank");
+    sim.read(group({"M1", "M2"}));
+    CHECK(sim.refusal(order("2000000000000001", "start", ",\"case\":\"add\"")) == "none");
+    sim.tell();
+    CHECK(sim.refusal(order("2000000000000002", "cancel", ",\"reason\":\"no\"")) == "none");
+    CHECK(sim.node.states("solar-1", sim.now + 1000, 1, false).empty() && sim.node.machine.sessions().size() == 1);
+    CHECK(sim.node.take_unsaved() && !sim.node.take_unsaved());
+    Sim again;
+    again.node.known_port("bank");
+    CHECK(again.node.load(sim.node.save(sim.now), 500));   // and across a restart
+    const auto states = again.tell();
+    CHECK(states.size() == 1 && field(states[0], "phase") == "cancelled" && again.node.machine.sessions().empty());
+  }
+  {
+    // batteries that tell no serial: the ones that were there coming back close the session
+    Sim sim;
+    sim.node.known_port("bank");
+    sim.read(group({"", "", ""}));
+    CHECK(sim.refusal(order("3000000000000001", "start", ",\"case\":\"short\",\"position\":2")) == "none");
+    CHECK(sim.refusal(order("3000000000000002", "step", ",\"to\":\"group_off\"")) == "none");
+    CHECK(sim.refusal(order("3000000000000003", "step", ",\"to\":\"removed\"")) == "none");
+    CHECK(sim.refusal(order("3000000000000004", "step", ",\"to\":\"group_on\"")) == "none");
+    sim.read(group({"", "", ""}));
+    sim.read(group({"", "", ""}));
+    const auto states = sim.tell();
+    CHECK(states.size() == 1 && field(states[0], "phase") == "closed" && field(states[0], "outcome") == "reinstated");
+  }
   if (argc == 3 && std::string(argv[1]) == "--emit") {
     int n = 0;
     for (const auto& [kind, message] : g_said) std::ofstream(std::string(argv[2]) + "/" + std::to_string(1000 + n++) + "_" + kind + ".json") << message;

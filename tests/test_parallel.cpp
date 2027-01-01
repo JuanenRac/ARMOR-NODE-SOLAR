@@ -359,6 +359,27 @@ static void test_a_unit_that_does_not_know_them() {
   CHECK(cut.count("QPIRI") == 2 && parse(cut.messages[0]).get("ratings") == nullptr);
 }
 
+// Ratings and energy that were answered once are asked again after any number of misses, and are not told for ever without a new answer.
+static void test_answers_that_stop_and_come_back() {
+  Bench b("pi30", false, 0);
+  b.poller.set_identity(true);
+  b.standard();
+  b.answers["QPIRI"] = reply(kQpiri);
+  b.answers["QET"] = reply("00012345");
+  b.run(20000);
+  b.answers.erase("QET");
+  b.run(11 * 60 * 1000 + 30000);   // two paces without an answer
+  CHECK(b.count("QET") == 3);
+  b.answers["QET"] = reply("00012400");
+  b.run(16 * 60 * 1000 + 30000);
+  CHECK(b.count("QET") == 4 && parse(b.messages.back()).get("pv_energy_total_wh")->number == 12400);
+  b.answers.erase("QET");
+  b.answers.erase("QPIRI");
+  b.run(62 * 60 * 1000);
+  const json::Value old = parse(b.messages.back());
+  CHECK(old.get("pv_energy_total_wh") == nullptr && old.get("ratings") == nullptr && old.get("pv_w") != nullptr);
+}
+
 static void test_identity_only_in_the_standard_dialect() {
   Bench revo("revo", false, 0);
   revo.poller.set_identity(true);
@@ -445,6 +466,8 @@ static void test_extended_edges() {
   CHECK(doc.get("defaults")->get("battery_type") == nullptr && doc.get("energy")->get("day") == nullptr && doc.get("energy")->get("load_total_wh")->number == 5);
   CHECK(doc.get("ac_charge_current_options_a") != nullptr && doc.get("options_on") == nullptr);
   std::string day;
+  CHECK(voltronic::parse_qt("20240229000000", day) && voltronic::parse_qt("20261231235959", day) && voltronic::parse_qt("20210726122606", day));
+  CHECK(!voltronic::parse_qt("20260231000000", day) && !voltronic::parse_qt("20260229000000", day) && !voltronic::parse_qt("20260431000000", day) && !voltronic::parse_qt("20261131000000", day) && day == "20210726");
   CHECK(!voltronic::parse_qt("19991231000000", day) && !voltronic::parse_qt("20210026000000", day) && !voltronic::parse_qt("20210700000000", day) && !voltronic::parse_qt("20210732000000", day));
   std::vector<const char*> on, off;
   CHECK(!voltronic::parse_qflag("", on, off) && !voltronic::parse_qflag("DaE", on, off) && !voltronic::parse_qflag("E" + std::string(40, 'a') + "D", on, off));
@@ -489,6 +512,7 @@ int main() {
   test_identity_parsers();
   test_identity_in_the_message();
   test_a_unit_that_does_not_know_them();
+  test_answers_that_stop_and_come_back();
   test_identity_only_in_the_standard_dialect();
   test_extended_parsers();
   test_extended_in_the_message();

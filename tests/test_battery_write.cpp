@@ -580,19 +580,19 @@ static void test_the_rest_of_the_writes() {
   RunResult r;
   bench::Battery b;
   run_plan(plan_of(Op::kClearStats, "{}", b), b, r);
-  CHECK(r.outcome == "ok" && wrote_line(b, "statc") && b.stat_cycles == 0);
+  CHECK(r.outcome == "partial" && r.code == "sent_unverified" && wrote_line(b, "statc") && b.stat_cycles == 0);
   run_plan(plan_of(Op::kClearLog, "{}", b), b, r);
-  CHECK(r.outcome == "ok" && wrote_line(b, "logc"));
+  CHECK(r.outcome == "partial" && r.code == "sent_unverified" && wrote_line(b, "logc"));
   run_plan(plan_of(Op::kClearData, "{\"which\":\"history\"}", b), b, r);
-  CHECK(r.outcome == "ok" && wrote_line(b, "datac history"));
+  CHECK(r.outcome == "partial" && r.code == "sent_unverified" && wrote_line(b, "datac history"));
   // restart: the prompt comes back to the user mode and the run ends there
   bench::Battery rb;
   run_plan(plan_of(Op::kRestart, "{}", rb), rb, r);
-  CHECK(r.outcome == "ok" && rb.resets == 1 && !rb.debug_mode);
+  CHECK(r.outcome == "partial" && r.code == "sent_unverified" && rb.resets == 1 && !rb.debug_mode);
   // shutdown: the battery goes silent, which is the expected answer
   bench::Battery sd;
   run_plan(plan_of(Op::kShutdown, "{}", sd), sd, r);
-  CHECK(r.outcome == "ok" && sd.off && wrote_line(sd, "shut"));
+  CHECK(r.outcome == "partial" && r.code == "sent_unverified" && sd.off && wrote_line(sd, "shut"));
   // outputs, read back
   bench::Battery o;
   run_plan(plan_of(Op::kOutputSet, "{\"output\":\"cfet\",\"state\":\"off\"}", o), o, r);
@@ -602,20 +602,20 @@ static void test_the_rest_of_the_writes() {
   run_plan(plan_of(Op::kOutputSet, "{\"output\":\"heat\",\"state\":\"on\"}", o), o, r);
   CHECK(r.outcome == "ok" && o.outputs["heat"] == "ON");
   run_plan(plan_of(Op::kFaultClear, "{}", o), o, r);
-  CHECK(r.outcome == "ok" && wrote_line(o, "ctrl afuse off"));
+  CHECK(r.outcome == "partial" && r.code == "sent_unverified" && wrote_line(o, "ctrl afuse off"));
   // limits: every line, then the save, then the read-back that shows the values
   bench::Battery l;
   const std::string good_temp = "{\"group\":\"temperature\",\"values\":{\"cot\":60000,\"cotr\":55000,\"cht\":50000,\"chtr\":45000,\"clt\":5000,\"cltr\":8000,\"cut\":-5000,\"cutr\":-2000}}";
   run_plan(plan_of(Op::kLimitsSet, good_temp, l), l, r);
   CHECK(r.outcome == "ok" && l.config.size() == 8 && l.config["bot"] == "60000" && l.config["but"] == "-5000" && wrote_line(l, "config save"));
   run_plan(plan_of(Op::kLimitsDefault, "{}", l), l, r);
-  CHECK(r.outcome == "ok" && l.config.empty());
+  CHECK(r.outcome == "partial" && r.code == "sent_unverified" && l.config.empty());
   // protections
   bench::Battery p;
   run_plan(plan_of(Op::kProtectionsSet, "{\"items\":{\"bov\":\"en\",\"doc\":\"dis\"},\"accept_risk\":true}", p), p, r);
   CHECK(r.outcome == "ok" && p.prot["bov"] == "en" && p.prot["doc"] == "dis");
   run_plan(plan_of(Op::kProtectionsDefault, "{}", p), p, r);
-  CHECK(r.outcome == "ok" && p.prot.empty());
+  CHECK(r.outcome == "partial" && r.code == "sent_unverified" && p.prot.empty());
   // the serial number
   bench::Battery s;
   s.serial.clear();
@@ -641,7 +641,7 @@ static void test_the_rest_of_the_writes() {
     wide.expert_mode = ExpertMode::kOff;
     CHECK(build_plan(wide, open, why));
     run_plan(open, x, r);
-    CHECK(r.outcome == "ok" && x.outputs["dfet"] == "OFF");
+    CHECK(r.outcome == "partial" && r.code == "sent_unverified" && x.outputs["dfet"] == "OFF");
   }
   {
     Plan open; std::string why;
@@ -649,8 +649,51 @@ static void test_the_rest_of_the_writes() {
     unknown.expert_mode = ExpertMode::kOff;
     CHECK(build_plan(unknown, open, why));
     run_plan(open, x, r);
-    CHECK(r.outcome == "ok" && r.transcript.find("Invalid command") != std::string::npos);
+    CHECK(r.outcome == "partial" && r.code == "sent_unverified" && r.transcript.find("Invalid command") != std::string::npos);
   }
+}
+
+// A battery that says yes and keeps its old values is never answered "ok", and a limit that did not take is not saved; the battery is asked again at the moment of the write.
+static void test_writes_that_do_not_take() {
+  const std::string good_temp = "{\"group\":\"temperature\",\"values\":{\"cot\":60000,\"cotr\":55000,\"cht\":50000,\"chtr\":45000,\"clt\":5000,\"cltr\":8000,\"cut\":-5000,\"cutr\":-2000}}";
+  RunResult r;
+  bench::Battery k;
+  k.keeps_old_values = true;
+  k.config = {{"bot", "53000"}, {"botr", "60000"}};   // "60000" is there, under another name
+  run_plan(plan_of(Op::kLimitsSet, good_temp, k), k, r);
+  CHECK(r.outcome == "partial" && r.code.rfind("verify:value_not_read_back", 0) == 0 && !wrote_line(k, "config save"));
+  CHECK(r.after.find("53000") != std::string::npos);   // the state the battery is left in is in the answer
+  // a layout that does not name the settings: saved, and said to be unverified
+  bench::Battery u;
+  u.keeps_old_values = true;
+  u.config = {{"limit table", "not in this layout"}};
+  run_plan(plan_of(Op::kLimitsSet, good_temp, u), u, r);
+  CHECK(r.outcome == "partial" && r.code == "sent_unverified" && wrote_line(u, "config save"));
+  bench::Battery q;
+  q.keeps_old_values = true;
+  q.prot = {{"bov", "dis"}};
+  run_plan(plan_of(Op::kProtectionsSet, "{\"items\":{\"bov\":\"en\"},\"accept_risk\":true}", q), q, r);
+  CHECK(r.outcome == "failed" && r.code == "verify:value_not_read_back:bov");
+  // armed at rest, moving current by the time of the write: nothing is written
+  bench::Battery m;
+  const Plan plan = plan_of(Op::kLimitsSet, good_temp, m);
+  m.pwr_current_ma = 20000;
+  run_plan(plan, m, r);
+  CHECK(r.outcome == "failed" && r.code == "not_idle" && r.writes_done == 0 && !r.wrote);
+  bench::Battery a;
+  a.pwr_state = "OverVolt";
+  run_plan(plan_of(Op::kSocCapacity, "{}", a), a, r);
+  CHECK(r.code == "critical_alarm" && !r.wrote);
+  // the ranges of a cell of lithium iron phosphate
+  const std::string high_cell = "{\"group\":\"cell_voltage\",\"values\":{\"bov\":4200,\"bovr\":4100,\"bhv\":4000,\"bhvr\":3900,\"blv\":3100,\"blvr\":3200,\"buv\":2900,\"buvr\":3000,\"bslp\":2700}}";
+  const Identity id = identity_of(m);
+  Plan built; std::string why;
+  CHECK(!build_plan(request(Op::kLimitsSet, high_cell, id), built, why) && why == refusal::kInvalidParams);
+  Request other = request(Op::kLimitsSet, high_cell, id);
+  other.chemistry = "li-ion";
+  CHECK(build_plan(other, built, why));
+  const std::string zeros = "{\"group\":\"cell_voltage\",\"values\":{\"bov\":0,\"bovr\":0,\"bhv\":0,\"bhvr\":0,\"blv\":0,\"blvr\":0,\"buv\":0,\"buvr\":0,\"bslp\":0}}";
+  CHECK(!build_plan(request(Op::kLimitsSet, zeros, id), built, why));
 }
 
 // ---- the firmware ------------------------------------------------------------------------------------------------------------------------------------
@@ -850,6 +893,7 @@ int main() {
   test_the_password_is_never_shown();
   test_soc_operations();
   test_cancel_rules();
+  test_writes_that_do_not_take();
   test_the_rest_of_the_writes();
   test_firmware();
   test_update_rules_from_the_real_logs();

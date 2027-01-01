@@ -1231,13 +1231,11 @@ const chemistryCells = (chemistry, nominal) => ((CHEMISTRIES[chemistry] || CHEMI
 const lim = key => { const own = S.cfg && S.cfg.cell_limits; return own && isNum(own[key]) ? own[key] : LIMIT_DEFAULTS[key]; };
 const portSetting = portNo => (S.cfg && S.cfg.ports ? S.cfg.ports[portNo - 1] : undefined);
 const limGetter = portNo => { const p = portSetting(portNo), own = p && p.cell_limits; return key => (own && isNum(own[key]) ? own[key] : lim(key)); };
-const NMC_LIMITS = [3.0, 3.3, 4.18, 4.25];
-// The cell limits of a battery in volts [low alarm, low warning, high warning, high alarm], with the getter of the others and the cells in series of the pack (0: not said). A lithium iron
-// phosphate port whose cells go above 3.8 V is another chemistry that was not set: it is judged with the lithium-ion ones, as before.
-function cellLimits(m, portNo) {
+// The cell limits of a battery in volts [low alarm, low warning, high warning, high alarm], with the getter of the others and the cells in series of the pack (0: not said). The chemistry is the one of the port:
+// cells high for it are an alarm, never a reason to assume another chemistry.
+function cellLimits(portNo) {
   const p = portSetting(portNo), get = limGetter(portNo), chemistry = (p && p.chemistry) || "lfp";
-  const guessed = chemistry === "lfp" && (m.stack || []).some(x => (x.cells_v || []).some(v => v > 3.8));
-  const limits = guessed ? NMC_LIMITS.slice() : [get("low_alarm_mv"), get("low_warn_mv"), get("high_warn_mv"), get("high_alarm_mv")].map(mv => mv / 1000);
+  const limits = [get("low_alarm_mv"), get("low_warn_mv"), get("high_warn_mv"), get("high_alarm_mv")].map(mv => mv / 1000);
   limits.get = get;
   limits.cells = p ? (p.cells || chemistryCells(chemistry, p.nominal_v)) : 0;
   return limits;
@@ -1362,7 +1360,7 @@ function moduleCard(x, limits, key, console_) {
 
 const stale = port => port.state !== "reporting";
 const staleNote = port => (stale(port) ? el("span", { class: "pill warn" }, t("rv_stale")) : null);
-const stackAlarm = (m, portNo) => !!m.alarm || !!m.protecting || (m.stack || []).some(x => x.present && moduleHealth(x, cellLimits(m, portNo)).level === 2);
+const stackAlarm = (m, portNo) => !!m.alarm || !!m.protecting || (m.stack || []).some(x => x.present && moduleHealth(x, cellLimits(portNo)).level === 2);
 
 // The full capacity of a stack is an estimate when a battery that is there has not told its own: it is counted as the others.
 const aboutFull = m => ((m.stack || []).some(x => x.present && x.full_capacity_ah === undefined) ? "≈ " : "");
@@ -1386,7 +1384,7 @@ function counterChips(m) {
 }
 
 function batterySection(port, m) {
-  const limits = cellLimits(m, port.port), alarm = stackAlarm(m, port.port), fault = (m.stack || []).some(x => x.present && bmsFault(x));
+  const limits = cellLimits(port.port), alarm = stackAlarm(m, port.port), fault = (m.stack || []).some(x => x.present && bmsFault(x));
   const head = el("header", { class: "rv-head" },
     el("div", {}, el("h2", {}, m.device), el("p", { class: "muted" }, t("portN", port.port) + " · " + t("rd_battery_stack") + (m.model ? " · " + m.model : "") + (m.manufacturer ? " · " + makerText(m) : "") + " · " + t("rv_batteries", m.modules))),
     el("div", { class: "rv-pills" }, staleNote(port), psPill(port.state), m.protecting ? el("span", { class: "pill bad" }, t("rv_protect")) : null,
@@ -1493,7 +1491,11 @@ function bankSummary(list) {
   const power = sum(banks, m => (isNum(m.power_w) ? m.power_w : m.voltage_v * m.current_a));
   const low = Math.min(...banks.map(m => m.cell_min_v)), high = Math.max(...banks.map(m => m.cell_max_v));
   // the spread that matters is the one inside a battery: two banks at different voltages are not a fault
-  const delta = Math.max(0, ...banks.flatMap(m => (m.stack || []).filter(x => x.present && x.cells_v && x.cells_v.length).map(x => Math.round((Math.max(...x.cells_v) - Math.min(...x.cells_v)) * 1000))));
+  // only the cells that were read, each battery judged by the limits of its own port
+  const spreads = list.filter(r => r.m.kind === "battery").flatMap(r => (r.m.stack || []).filter(x => x.present && readCells(x).length)
+    .map(x => ({ mv: Math.round((Math.max(...readCells(x)) - Math.min(...readCells(x))) * 1000), get: limGetter(r.port.port) })));
+  const delta = Math.max(0, ...spreads.map(s => s.mv));
+  const deltaWorst = Math.max(0, ...spreads.map(s => deltaLevel(s.mv, s.get)));
   const alarms = list.filter(r => r.m.kind === "battery" && r.m.modules > 0 && !stale(r.port) && stackAlarm(r.m, r.port.port)).length + inverters.filter(m => m.mode === "fault").length;
   const section = el("section", { class: "rv-section rv-bank" },
     el("header", { class: "rv-head" }, el("div", {}, el("h2", {}, t("rv_bank")), el("p", { class: "muted" }, t("rv_bankNote"))),
@@ -1501,7 +1503,7 @@ function bankSummary(list) {
     el("div", { class: "rv-summary" }, banks.length ? ring(soc) : null,
       el("div", { class: "rv-chips" },
         banks.length ? [chip(t("rv_batteriesLabel"), String(modules)), chip(t("rd_voltage"), num(sum(banks, m => m.voltage_v * m.modules) / modules, 2) + " V · " + num(sum(banks, m => m.current_a), 1) + " A"),
-          chip(t("rv_power"), watts(power)), chip(t("rv_cellRange"), num(low, 3) + " – " + num(high, 3) + " V"), chip(t("rv_worstDelta"), String(delta), deltaLevel(delta)),
+          chip(t("rv_power"), watts(power)), chip(t("rv_cellRange"), num(low, 3) + " – " + num(high, 3) + " V"), chip(t("rv_worstDelta"), String(delta), deltaWorst),
           chip(t("rd_temp"), num(Math.min(...banks.map(m => m.temperature_min_c)), 1) + " – " + num(Math.max(...banks.map(m => m.temperature_max_c)), 1) + " °C"),
           known ? chip(t("rd_capacity"), (banks.some(aboutFull) ? "≈ " : "") + num(sum(banks, m => m.capacity_ah), 0) + " / " + num(sum(banks, m => m.full_capacity_ah), 0) + " Ah · " + num(sum(banks, m => m.energy_kwh), 2) + " kWh") : null] : null,
         inverters.length ? [chip(t("rd_pv"), watts(sum(inverters, m => m.pv_w))), chip(t("rd_load"), watts(sum(inverters, m => m.out_w)))] : null)));
@@ -1785,7 +1787,8 @@ async function setClockFromBrowser() {
 // One request after another (the node has few connections and little memory), and the readings only while their page is shown.
 async function refreshLive() {
   const status = await api("GET", "status");
-  if (status.ok) S.status = status.data;
+  if (status.ok) { S.status = status.data; S.lost = 0; S.seenAt = Date.now(); }
+  else S.lost = (S.lost || 0) + 1;
   const ports = await api("GET", "ports");
   if (ports.ok) { S.catalog = ports.data.catalog; S.ports = ports.data.ports; }
   if (S.page === "readings") await refreshReadings();
@@ -1799,11 +1802,17 @@ async function refreshLog() {
   if (box) { const bottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 30; box.textContent = S.log.text; if (bottom) box.scrollTop = box.scrollHeight; }
 }
 
+// Two polls in a row without an answer: what the page shows is old.
+const isStale = () => (S.lost || 0) >= 2;
+const contactNote = () => (isStale() ? el("p", { class: "note bad", role: "alert" }, t("unreachable") + (S.seenAt ? " " + t("lastReadingAt", new Date(S.seenAt).toLocaleTimeString()) : "")) : null);
 let pollTimer = null;
 async function poll() {
   if (!S.session || !S.session.authenticated || S.rebooting || S.polling || document.hidden) return;
   S.polling = true;
+  const wasStale = isStale();
   try { await refreshLive(); } finally { S.polling = false; }
+  // the page is drawn again when contact is lost or comes back (not while something is being typed)
+  if (isStale() !== wasStale) render(false);
   if (S.page === "overview" || (S.page === "readings" && S.readingsDrawn !== readingsSignature())) render(false);
   else if (isPortsPage()) {
     patchLive();
@@ -1850,9 +1859,9 @@ function shell(content) {
   barNode = el("div", { class: "bar", hidden: true });
   const view = el("div", { class: "shell" },
     el("aside", { class: "side" }, el("div", { class: "brand" }, el("div", { class: "brand-mark" }, "A"), el("div", {}, el("strong", {}, "A.R.M.O.R."), el("small", {}, S.session.node_id))), nav,
-      el("div", { class: "side-foot" }, el("div", {}, el("span", { class: "dot " + (S.status && S.status.network.has_ip ? "ok" : "bad") }), S.session.user + " · " + (S.session.role === "admin" ? t("roleAdmin") : t("roleViewer"))),
+      el("div", { class: "side-foot" }, el("div", {}, el("span", { class: "dot " + (!isStale() && S.status && S.status.network.has_ip ? "ok" : "bad") }), S.session.user + " · " + (S.session.role === "admin" ? t("roleAdmin") : t("roleViewer"))),
         langSelect, el("button", { class: "b", tip: "signOut", onclick: async () => { await api("POST", "logout", {}); S.session.authenticated = false; start(); } }, t("signOut")))),
-    el("main", {}, el("header", { class: "top" }, el("div", {}, el("p", { class: "eyebrow" }, t(page.group)), el("h1", {}, t(page.label))), el("div", { class: "pills", id: "pills" })), content),
+    el("main", {}, el("header", { class: "top" }, el("div", {}, el("p", { class: "eyebrow" }, t(page.group)), el("h1", {}, t(page.label))), el("div", { class: "pills", id: "pills" })), contactNote(), content),
     barNode);
   return view;
 }

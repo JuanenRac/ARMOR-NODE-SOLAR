@@ -37,6 +37,8 @@ struct BatteryPortFacts {
   bool slave = false;          // the console answered with the sheet of one battery of a stack
   bool critical_alarm = false;
   long current_ma = 0;
+  std::string chemistry = "lfp";   // of the port's settings: the ranges a limit may be written in
+  int cells = 0;
 };
 BatteryPortFacts battery_port_facts(std::size_t index);
 // Hands a job to the port (0 to 9). Returns "" when it was accepted, or why not: no_port, not_pylontech, busy.

@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "../core/probation.hpp"
 #include "../core/poller.hpp"
 #include "../core/port_leds.hpp"
 #include "../core/solar_config.hpp"
@@ -199,8 +200,41 @@ static void test_soc_alert_and_hysteresis() {
   const std::vector<Alert> raised = s.evaluate(5000);
   const std::string m = s.json("solar-1", 1, 5000, raised);
   CHECK(has_text(m, "\"alerts\":[{\"code\":\"soc_low\",\"device\":\"us3000-1\"}]"));
-  // a battery that stopped answering raises nothing from its old numbers
-  CHECK(s.evaluate(5000 + SystemSummary::kStaleMs + 1).empty());
+  // a battery that stopped answering keeps the alert it had, and says it is silent; only the first goes in the message (the contract has no word for the other)
+  const std::vector<Alert> silent = s.evaluate(5000 + SystemSummary::kStaleMs + 1);
+  CHECK(silent.size() == 2 && has_alert(silent, "soc_low", "us3000-1") && has_alert(silent, "battery_silent", "us3000-1"));
+  CHECK(s.due(5000 + SystemSummary::kStaleMs + 1));
+  CHECK(!has_text(s.json("solar-1", 1, 5000 + SystemSummary::kStaleMs + 1, silent), "battery_silent"));
+  s.note_battery(0, "us3000-1", stack(80), 200000);
+  const std::vector<Alert> back = s.evaluate(200000);
+  CHECK(!has_alert(back, "battery_silent", "us3000-1") && !has_alert(back, "soc_low", "us3000-1"));
+}
+
+static void test_silence_and_slow_polls() {
+  SystemSummary s;
+  s.configure(on(true, true));
+  s.set_port_poll(2, 120);
+  s.note_battery(2, "slow", stack(80), 0);
+  CHECK(s.totals(90000).batteries == 1 && s.evaluate(90000).empty());   // polled every two minutes: 90 s old is not old
+  CHECK(s.totals(360001).batteries == 0 && has_alert(s.evaluate(360001), "battery_silent", "slow"));
+  // a stack whose every battery was counted out is silent too
+  s.note_battery(2, "slow", std::vector<pylontech::Module>{}, 400000);
+  CHECK(has_alert(s.evaluate(400000), "battery_silent", "slow"));
+}
+
+static void test_low_cell_and_bms_alarm() {
+  SystemSummary s;
+  s.configure(on(true, true));
+  std::vector<pylontech::Module> low = stack(80);
+  low[0].cell_low_v = 2.700;
+  s.note_battery(0, "b", low, 0);
+  CHECK(has_alert(s.evaluate(0), "cell_under_voltage", "b"));
+  std::vector<pylontech::Module> guarded = stack(80);
+  guarded[0].protecting = true;
+  s.note_battery(0, "b", guarded, 1000);
+  const std::vector<Alert> a = s.evaluate(1000);
+  CHECK(has_alert(a, "bms_alarm", "b") && !has_alert(a, "cell_under_voltage", "b"));
+  CHECK(!has_text(s.json("solar-1", 1, 1000, a), "bms_alarm"));
 }
 
 static void test_cell_and_temperature_alerts() {
@@ -520,7 +554,18 @@ static void test_gateway_rescue() {
   CHECK(!armor::config::load("{\"system\":{\"gateway_rescue_after_s\":30}}", defaults, refused, problems) && has(problems, "system.gateway_rescue_after_s", "range"));
 }
 
+// An update that loses the network leaves only the rescue access point: the image goes back after five minutes.
+static void test_firmware_probation() {
+  using namespace armor::probation;
+  CHECK(!reachable(false, true, true, true));    // the rescue access point of a configured node
+  CHECK(reachable(false, true, true, false));    // the setup access point of a new one
+  CHECK(reachable(false, true, false, true) && reachable(true, false, false, true) && !reachable(false, false, false, true));
+  CHECK(decide(30, true) == Decision::kWait && decide(60, true) == Decision::kConfirm);
+  CHECK(decide(299, false) == Decision::kWait && decide(300, false) == Decision::kRollBack && decide(305, true) == Decision::kConfirm);
+}
+
 int main() {
+  test_firmware_probation();
   test_web_recovery();
   test_gateway_rescue();
   test_totals_and_message();
@@ -529,6 +574,8 @@ int main() {
   test_alerts_off_by_default();
   test_soc_alert_and_hysteresis();
   test_cell_and_temperature_alerts();
+  test_silence_and_slow_polls();
+  test_low_cell_and_bms_alarm();
   test_alert_list_is_capped();
   test_led_alert();
   test_settings();

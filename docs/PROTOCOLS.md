@@ -1,7 +1,7 @@
 # The protocols: what is decoded, from where, and what is not
 
 Everything here is written from the public description of each device's protocol and tested on a computer with typical replies written by hand.
-**No inverter or battery has been connected.** A row moves from "decoded" to "verified" only with a capture from the real device (see the
+**On real hardware, only Pylontech batteries over the console and a 5 kW PI30 inverter have been read, on a board on the bench.** A row moves from "decoded" to "verified" only with a capture from the real device (see the
 capability matrix in ARMOR-DOCS).
 
 | Device | Port and speed | Decoded | Not decoded |
@@ -11,7 +11,7 @@ capability matrix in ARMOR-DOCS).
 | PI16 hybrids (`pi00`) | RS232, 2400 baud 8N1 | `QPIGS` with its dashes, `QMOD`, `QPIWS` | `QPIFS`, `QPIBI`, ratings and settings |
 | Voltronic / MPP Solar inverters (Axpert, PIP, InfiniSolar and clones) | RS232, 2400 baud 8N1 | `QPIGS` (status), `QMOD` (mode), `QPIWS` (warnings and faults), `QPIGS2` and `QPGS<n>` (second PV input, parallel units), `QPIRI`, `QID`, `QVFW`, `QET`, and one further question per cycle: `QFLAG`, `QDI`, `QMCHGCR`, `QMUCHGCR`, `QBMS`, `QT`, `QED`, `QEM`, `QEY`, `QLD`, `QLM`, `QLY`, `QLT` | Every setting command (`PCP`, `POP`, `PBT`...) on purpose |
 | Pylontech US2000, US3000, US5000 (and the C versions) | Console RS232 115200 8N1 | The table of `pwr`: every module's voltage, current, temperatures, cell range, state of charge and states; `bat` (cells), `info`, `stat`, `soh`, the newest `data event`, the sheet `pwr <n>` of a faulty module and `pwrsys` (the stack's totals and recommended limits) | The meaning of the numbers in the event and protection fields; the whole event log |
-| Pylontech, RS485 | RS485, 9600 or 115200 | The frame, and the decoding of two replies (analogue values 0x42, charge limits 0x92), checked on a computer with captures published by others | Asked only by a port set to the RS485 variant (off by default): 0x42 and 0x92, nothing else. No battery of this project has been read this way |
+| Pylontech, RS485 | RS485, 9600 or 115200 | The frame, and the decoding of two replies (analogue values 0x42, charge limits 0x92), checked on a computer with captures published by others | Asked only by a port set to the RS485 variant (off by default): 0x42 and 0x92, plus the further readings 0x44, 0x47, 0x51 and 0x93. No battery of this project has been read this way |
 | ANT-BMS (home-made batteries) | 3.3 V TTL UART, 19200 baud 8N1 | The status frame of both protocols (old and new): the cells, sensors, state of charge, current, capacities, MOSFET and balancer states, checked with frames captured on four real models | Every write command (on purpose), the settings registers, the device information, the Bluetooth link |
 
 ## The catalogue
@@ -51,8 +51,8 @@ by this node, except as the compatibility page says.
 A value the equipment does not give is left out of the message where the contract allows it (temperatures, cell range); the fields an inverter message requires are zero for a
 charge controller, which has no AC side.
 
-**Not implemented, and why:** PI00 (frames without a checksum), PI16 and PI17 (three-phase families whose fields do not fit the message; they need captures), DALY over CAN (the node
-has no CAN transceiver), the Bluetooth link to a JK BMS (its frames are decoded, see below; nothing opens the link yet), the hexadecimal mode of VE.Direct (configuration; the text mode gives the readings), EASun SMT III (only reverse-engineered notes without a documented checksum).
+**Not implemented, and why:** the three-phase values beyond phase R of PI17 and the further commands of PI16 (they need captures), DALY over CAN (the CAN
+decoder below reads the Pylontech-style frames only), the Bluetooth link to a JK BMS (its frames are decoded, see below; nothing opens the link yet), the hexadecimal mode of VE.Direct (configuration; the text mode gives the readings), EASun SMT III (only reverse-engineered notes without a documented checksum).
 
 **JK BMS over Bluetooth LE (decoder only).** `core/jk_ble.hpp` puts together and decodes the frames that a JK BMS of software version 11 or later sends on its Bluetooth service: 300 bytes, cut in pieces by the packet size, starting with `55 AA EB 90`, with the sum of the other bytes at the end. It tells the three kinds apart (settings, cell information, device information), drops the text and the acknowledgements the module sends on its own, discards a frame whose checksum is wrong and turns the cell information into the same battery reading as the other BMS (the cells, the voltage, the current with its sign, the temperatures, the state of charge, the capacities, the cycles, the health and the battery's own errors). It never builds a command and it does not read the passcodes or the serial number of the device information. The layout is written from the public description of the protocol by the esphome-jk-bms project (Apache-2.0) and its places were checked once against a capture published there; boards with an older software version have the same frames with other places and are not decoded. There is no port setting for it yet: the node would need the Bluetooth stack in the central role, which costs memory that the configuration mode already uses. Not tried on a battery.
 

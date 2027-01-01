@@ -17,7 +17,7 @@ const panel = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "pan
 const read = name => readFileSync(path.join(panel, name), "utf8");
 
 class Node {
-  constructor(tag) { this.tag = tag; this.kids = []; this.listeners = {}; this.attrs = {}; this.style = { setProperty() {} }; this.className = ""; this.title = ""; this.value = ""; this.disabled = false; this.onclick = null; }
+  constructor(tag) { this.tag = tag; this.kids = []; this.listeners = {}; this.attrs = {}; this.style = { setProperty() {} }; this.classList = { add: () => {} }; this.className = ""; this.title = ""; this.value = ""; this.disabled = false; this.onclick = null; }
   append(...kids) { this.kids.push(...kids); }
   replaceChildren(...kids) { this.kids = kids; }
   addEventListener(name, fn) { this.listeners[name] = fn; }
@@ -52,7 +52,7 @@ const sandbox = {
 };
 sandbox.addEventListener = () => {};
 vm.createContext(sandbox);
-vm.runInContext(read("text.js") + "\n" + read("app.js") + "\n" + read("maintenance.js") + "\nthis.T = { S, B, supplyOf, batterySection, inverterSection, batteryPage, bmRefresh, bmOrder, L, setLang: n => { lang = n; }, say: t };", sandbox);
+vm.runInContext(read("text.js") + "\n" + read("app.js") + "\n" + read("maintenance.js") + "\nthis.T = { S, B, moduleHealth, cellLimits, bankSummary, refreshLive, isStale, contactNote, supplyOf, batterySection, inverterSection, batteryPage, bmRefresh, bmOrder, L, setLang: n => { lang = n; }, say: t };", sandbox);
 const T = sandbox.T;
 const wait = () => new Promise(resolve => setImmediate(resolve));
 
@@ -136,7 +136,40 @@ check("both panel inputs, the day, the supply and the priority", [T.say("rd_pv")
 const none = T.inverterSection(port, { device: "mppt", mode: "unknown", warnings: [], pv_w: 100, pv_v: 90, pv_a: 1.1, grid_v: 0, grid_hz: 0, out_v: 0, out_hz: 0 }).textContent;
 check("no AC side is not zero volts", !none.includes(" 0 V") && !none.includes(T.say("rd_pv") + " 2"), none);
 
+// only a port whose battery takes orders is offered: 1 to 10, on the console dialect
+T.S.cfg = { ports: [{}, { dialect: "auto" }, { dialect: "rs485" }, { dialect: "growatt-bms" }] };
+T.S.ports = [2, 3, 4, 12].map(n => ({ port: n, enabled: true, kind: "pylontech", name: "p" + n }));
+T.B.port = 2;
+const offered = (await show({ ...base })).all("option").map(o => o.value).filter(v => ["2", "3", "4", "12"].includes(String(v))).map(String);
+check("maintenance offers only console ports 1 to 10", offered.join() === "2", offered.join());
+
+// cells far above the limits of the port's chemistry are an alarm, not another chemistry guessed
+T.S.cfg = { ports: [] };
+const high = { n: 1, present: true, cells_v: Array(16).fill(3.9) };
+check("16 cells at 3.9 V on lithium iron phosphate", T.moduleHealth(high, T.cellLimits(1)).level === 2);
+
+// a cell that was not read is not 0 V in the summary of the whole system
+T.S.ports = [{ port: 1, enabled: true, kind: "pylontech", state: "reporting" }];
+const bank = { kind: "battery", modules: 1, voltage_v: 50, current_a: 0, cell_min_v: 3.33, cell_max_v: 3.33, temperature_min_c: 20, temperature_max_c: 21,
+  stack: [{ n: 1, present: true, cells_v: [...Array(15).fill(3.33), 0], cells_unread: [15] }] };
+const summary = T.bankSummary([{ port: T.S.ports[0], m: bank }]).textContent;
+check("the spread ignores unread cells", summary.includes(T.say("rv_worstDelta") + " 0"), summary);
+
+// the node stops answering: after two polls the page says so, and from when the readings are
+answer = url => (url.endsWith("status") ? { network: { has_ip: true } } : { catalog: [], ports: [] });
+await T.refreshLive();
+check("in contact", !T.isStale() && T.contactNote() === null);
+const realFetch = sandbox.fetch;
+sandbox.fetch = async () => ({ ok: false, status: 0, json: async () => ({}) });
+await T.refreshLive();
+check("one lost poll is not stale yet", !T.isStale());
+await T.refreshLive();
+check("two lost polls are", T.isStale() && T.contactNote().textContent.includes(T.say("unreachable")));
+sandbox.fetch = realFetch;
+
 // an order carries the password once; it is then forgotten
+T.S.cfg = {};
+T.S.ports = [{ port: 2, enabled: true, kind: "pylontech", name: "stack" }];
 T.setLang(0);
 await show(base);
 T.B.password = "a person's password";

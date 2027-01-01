@@ -107,6 +107,9 @@ class DalyDriver final : public Driver {
         module_.charge_mos = d[1] != 0 ? 1 : 0;      // the charge and discharge MOSFETs: 1 on, 0 off
         module_.discharge_mos = d[2] != 0 ? 1 : 0;
         module_.capacity_ah = detail::bounded(detail::be32(d + 4) * 0.001, 0, 100000);
+        // The sign of the 0x90 current is not confirmed on real hardware: say so when it contradicts the state the board itself reports.
+        if (((d[0] == 1 && module_.current_a < -0.5) || (d[0] == 2 && module_.current_a > 0.5)) && module_.cell_flags.size() < 8)
+          module_.cell_flags.push_back(pylontech::CellFlag{-1, "system", "CurrentSignDiff"});
         break;
       case 0x94:
         cells_ = d[0] <= 32 ? d[0] : 32;

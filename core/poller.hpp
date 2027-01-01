@@ -220,6 +220,7 @@ class Poller {
   static constexpr std::uint64_t kExtendedEveryMs = 5ULL * 60ULL * 1000ULL;      // counters and the battery as the inverter sees it
   static constexpr std::uint64_t kExtendedRarelyMs = 30ULL * 60ULL * 1000ULL;    // flags, defaults and the current lists; also how long a refused `pwrsys` is left alone
   static constexpr int kExtendedTries = 2;
+  static constexpr std::uint64_t kStalePaces = 3;   // a figure asked now and then is told no longer than this many paces without a new answer
   // Where the requests this poller sends (tx = true) and the bytes it hears are copied, for the capture of the traffic (core/frame_capture.hpp); empty = nowhere. Only the polling goes through here.
   using CaptureSink = std::function<void(bool tx, const std::uint8_t* data, std::size_t length)>;
   void set_capture(CaptureSink sink) { capture_ = std::move(sink); }
@@ -420,7 +421,30 @@ class Poller {
     return out;
   }
 
+  // Whether what arrived is headed by the echo of another question: an answer that came too late, which would be taken as the one of this question. Only a whole "verb number"
+  // of our own questions counts; a console that does not echo, or an echo broken on the line, is judged by the rest of the answer as before.
+  bool echo_of_another(const std::string& text) const {
+    const std::size_t at = text.find('@');
+    if (at == std::string::npos) return false;
+    std::size_t end = text.find_last_not_of(" \r\n\t", at == 0 ? 0 : at - 1);
+    if (at == 0 || end == std::string::npos || end >= at) return false;
+    std::size_t begin = text.find_last_of("\r\n>", end);
+    begin = begin == std::string::npos ? 0 : begin + 1;
+    const std::string echo = text.substr(begin, end + 1 - begin);
+    if (echo == console_command_) return false;
+    for (const char* verb : {"pwrsys", "pwr", "bat", "info", "stat", "soh", "data event"}) {
+      const std::size_t length = std::char_traits<char>::length(verb);
+      if (echo.compare(0, length, verb) != 0) continue;
+      if (echo.size() == length) return true;
+      if (echo[length] == ' ' && echo.size() > length + 1 && echo.find_first_not_of("0123456789", length + 1) == std::string::npos) return true;
+    }
+    return false;
+  }
+
   void send(std::string_view text, std::uint64_t now_ms, std::uint64_t timeout_ms) {
+    std::string_view line = text;
+    while (!line.empty() && line.front() == '\r') line.remove_prefix(1);   // the wake of a console sends an Enter first
+    console_command_.assign(line.substr(0, line.find('\r')));
     pending_.assign(text.begin(), text.end());
     console_timeout_ms_ = timeout_ms;
     deadline_ms_ = now_ms + timeout_ms;
@@ -436,6 +460,7 @@ class Poller {
   const char* dialect_name() const { return dialect_ == Dialect::kPi18 ? "pi18" : dialect_ == Dialect::kRevo ? "revo" : dialect_ == Dialect::kPi41 ? "pi41" : dialect_ == Dialect::kPi34 ? "pi34" : dialect_ == Dialect::kPi00 ? "pi00" : dialect_ == Dialect::kPi17 ? "pi17" : "pi30"; }
 
   void begin_cycle(std::uint64_t now_ms) {
+    drop_old_answers(now_ms);
     cycle_started_ms_ = now_ms;
     buffer_.clear();
     framer_ = voltronic::ReplyFramer();
@@ -691,6 +716,19 @@ class Poller {
     finish(now_ms);
   }
 
+  // What the unit said and has not said again in three of the paces it is asked at is told no longer: a figure that stopped changing is not a reading.
+  void drop_old_answers(std::uint64_t now_ms) {
+    if (have_ratings_ && now_ms - ratings_good_ms_ > kStalePaces * kRatingsEveryMs) have_ratings_ = false;
+    if (have_energy_ && now_ms - energy_good_ms_ > kStalePaces * kEnergyEveryMs) have_energy_ = false;
+    const auto old = [&](More which, std::uint64_t every) { const Asked& a = asked_[static_cast<std::size_t>(which)]; return a.good_ms != 0 && now_ms - a.good_ms > kStalePaces * every; };
+    if (old(More::kQflag, kExtendedRarelyMs)) more_.has_flags = false;
+    if (old(More::kQdi, kExtendedRarelyMs)) more_.has_defaults = false;
+    if (old(More::kQmchgcr, kExtendedRarelyMs)) more_.charge_options.clear();
+    if (old(More::kQmuchgcr, kExtendedRarelyMs)) more_.ac_charge_options.clear();
+    if (old(More::kQbms, kExtendedEveryMs)) more_.has_bms = false;
+    for (std::size_t i = 0; i < 6; ++i) if (old(static_cast<More>(static_cast<std::size_t>(More::kQed) + i), kExtendedEveryMs)) more_.energy_wh[i] = -1;
+  }
+
   // ---- the optional readings (standard dialect only) ----
   bool want_pv2() const { return pv2_wanted_ && !pv2_absent_ && dialect_ == Dialect::kPi30 && known_; }
   // The three readings that make the message are in: the second PV input and the parallel units are asked if they are wanted, and the reading goes out either way.
@@ -709,18 +747,19 @@ class Poller {
     send_query(("QPGS" + std::to_string(unit_at_)).c_str(), now_ms);
   }
   // What the unit says about itself, asked after the readings and never at the cost of them (standard dialect only): its serial number and firmware once, its ratings and settings every
-  // ten minutes (QPIRI), and the energy the panels have made in all every five (QET). A question that gets no good answer twice in a row is dropped, and the reading goes out either way.
+  // ten minutes (QPIRI), and the energy the panels have made in all every five (QET). A question that was never answered is dropped after two tries; one that has been answered is asked
+  // again at its usual pace, and its figures are told no longer than three of those paces without a new answer. The reading goes out either way.
   bool is_identity_step() const { return step_ == Step::kQid || step_ == Step::kQvfw || step_ == Step::kQpiri || step_ == Step::kQet; }
   void next_identity(std::uint64_t now_ms) {
     if ((dialect_ != Dialect::kPi30 && dialect_ != Dialect::kPi00) || !known_) { finish(now_ms); return; }
     if (!identity_wanted_) { next_extended(now_ms); return; }
     if (serial_.empty() && qid_tries_ < kIdentityTries) { step_ = Step::kQid; send_query("QID", now_ms); return; }
     if (firmware_.empty() && qvfw_tries_ < kIdentityTries) { step_ = Step::kQvfw; send_query("QVFW", now_ms); return; }
-    if (qpiri_tries_ < kIdentityTries && (!have_ratings_ || now_ms - ratings_at_ms_ >= kRatingsEveryMs)) { step_ = Step::kQpiri; send_query("QPIRI", now_ms); return; }
-    if (qet_tries_ < kIdentityTries && (!have_energy_ || now_ms - energy_at_ms_ >= kEnergyEveryMs)) { step_ = Step::kQet; send_query("QET", now_ms); return; }
+    if (ratings_ever_ ? now_ms - ratings_at_ms_ >= kRatingsEveryMs : qpiri_tries_ < kIdentityTries) { step_ = Step::kQpiri; send_query("QPIRI", now_ms); return; }
+    if (energy_ever_ ? now_ms - energy_at_ms_ >= kEnergyEveryMs : qet_tries_ < kIdentityTries) { step_ = Step::kQet; send_query("QET", now_ms); return; }
     next_extended(now_ms);
   }
-  // One extra question per cycle, the first one that is due: the cycle grows by one exchange at most. A question that gets no good answer twice in a row is not asked again.
+  // One extra question per cycle, the first one that is due: the cycle grows by one exchange at most. A question that was never answered is not asked again after two tries.
   void next_extended(std::uint64_t now_ms) {
     if (!extended_wanted_ || dialect_ != Dialect::kPi30) { finish(now_ms); return; }
     static constexpr const char* kNames[] = {"QFLAG", "QDI", "QMCHGCR", "QMUCHGCR", "QBMS", "QT", "QED", "QEM", "QEY", "QLD", "QLM", "QLY", "QLT", "QSID", "QMN", "QGMN", "QVFW3", "QBEQI"};
@@ -728,7 +767,7 @@ class Poller {
     for (std::size_t i = 0; i < static_cast<std::size_t>(More::kCount); ++i) {
       Asked& a = asked_[i];
       const std::uint64_t every = i <= static_cast<std::size_t>(More::kQmuchgcr) || i >= static_cast<std::size_t>(More::kQsid) ? kExtendedRarelyMs : kExtendedEveryMs;
-      if (a.misses >= kExtendedTries || (a.at_ms != 0 && now_ms - a.at_ms < every)) continue;
+      if ((a.misses >= kExtendedTries && a.good_ms == 0) || (a.at_ms != 0 && now_ms - a.at_ms < every)) continue;
       if (kDatePart[i] != 0 && more_.day.empty()) continue;
       more_at_ = i;
       step_ = Step::kExtended;
@@ -739,7 +778,7 @@ class Poller {
   }
   void extended_missed(std::uint64_t now_ms) {
     Asked& a = asked_[more_at_];
-    ++a.misses;
+    if (a.misses < kExtendedTries) ++a.misses;
     a.at_ms = a.misses >= kExtendedTries ? now_ms : 0;   // the second try comes in the next cycle
   }
   void on_extended(bool crc_ok, const std::string& text, std::uint64_t now_ms) {
@@ -764,7 +803,7 @@ class Poller {
       } else good = voltronic::parse_qet(text, more_.energy_wh[more_at_ - static_cast<std::size_t>(More::kQed)]);
     }
     if (good) book_.put(asking(), text);
-    if (good) { ++stats_.replies_ok; asked_[more_at_].misses = 0; asked_[more_at_].at_ms = now_ms == 0 ? 1 : now_ms; }
+    if (good) { ++stats_.replies_ok; asked_[more_at_].misses = 0; asked_[more_at_].at_ms = asked_[more_at_].good_ms = now_ms == 0 ? 1 : now_ms; }
     else extended_missed(now_ms);
     finish(now_ms);
   }
@@ -779,14 +818,14 @@ class Poller {
     if (good) {
       if (step_ == Step::kQid) { good = voltronic::parse_qid(text, serial_); }
       else if (step_ == Step::kQvfw) { good = voltronic::parse_qvfw(text, firmware_); }
-      else if (step_ == Step::kQpiri) { good = voltronic::parse_qpiri(text, ratings_); if (good) { have_ratings_ = true; ratings_at_ms_ = now_ms; qpiri_tries_ = 0; } }
-      else if (step_ == Step::kQet) { good = voltronic::parse_qet(text, energy_wh_); if (good) { have_energy_ = true; energy_at_ms_ = now_ms; qet_tries_ = 0; } }
+      else if (step_ == Step::kQpiri) { good = voltronic::parse_qpiri(text, ratings_); if (good) { have_ratings_ = ratings_ever_ = true; ratings_at_ms_ = ratings_good_ms_ = now_ms; qpiri_tries_ = 0; } }
+      else if (step_ == Step::kQet) { good = voltronic::parse_qet(text, energy_wh_); if (good) { have_energy_ = energy_ever_ = true; energy_at_ms_ = energy_good_ms_ = now_ms; qet_tries_ = 0; } }
     }
     if (good) { ++stats_.replies_ok; book_.put(asking(), text); }
     else identity_missed();
     // a refresh that failed is tried again at the next due time, not at every cycle
-    if (!good && step_ == Step::kQpiri && have_ratings_) ratings_at_ms_ = now_ms;
-    if (!good && step_ == Step::kQet && have_energy_) energy_at_ms_ = now_ms;
+    if (!good && step_ == Step::kQpiri && ratings_ever_) ratings_at_ms_ = now_ms;
+    if (!good && step_ == Step::kQet && energy_ever_) energy_at_ms_ = now_ms;
     next_identity(now_ms);
   }
   void miss_pv2(std::uint64_t now_ms) {
@@ -961,6 +1000,7 @@ class Poller {
     if (step_ == Step::kIdle || !pending_.empty()) return;   // the next question has not gone out yet: what arrives is not its answer
     for (std::size_t i = 0; i < length; ++i) if (buffer_.size() < 8192) buffer_ += static_cast<char>(data[i]);
     if (!console_done(buffer_)) return;
+    if (echo_of_another(buffer_)) { ++stats_.replies_bad; stats_.last_error = "late answer dropped"; buffer_.clear(); return; }   // the right one is still to come
     if (step_ == Step::kPwr) {
       wake_ = false;
       std::vector<pylontech::Module> found;
@@ -1236,7 +1276,7 @@ class Poller {
     if (step_ == Step::kQpiws && !warnings_ever_ && ++warnings_misses_ >= kGiveUpTries) { stats_.last_error = "timeout"; warnings_.clear(); after_main_readings(now_ms); return; }
     if (step_ == Step::kQpigs2) { miss_pv2(now_ms); return; }
     if (step_ == Step::kQpgs) { ++unit_at_; ask_unit(now_ms); return; }
-    if (is_identity_step()) { identity_missed(); if (step_ == Step::kQpiri && have_ratings_) ratings_at_ms_ = now_ms; if (step_ == Step::kQet && have_energy_) energy_at_ms_ = now_ms; next_identity(now_ms); return; }
+    if (is_identity_step()) { identity_missed(); if (step_ == Step::kQpiri && ratings_ever_) ratings_at_ms_ = now_ms; if (step_ == Step::kQet && energy_ever_) energy_at_ms_ = now_ms; next_identity(now_ms); return; }
     if (step_ == Step::kInfo) { absence_.missed(modules_[module_at_].number); ask_stat(now_ms); return; }
     if (step_ == Step::kStat) { absence_.missed(modules_[module_at_].number); ask_event_or_end(now_ms); return; }
     if (step_ == Step::kEvent) { ask_soh(now_ms); return; }
@@ -1307,7 +1347,10 @@ class Poller {
   double energy_wh_ = 0;                                // QET
   std::uint64_t ratings_at_ms_ = 0, energy_at_ms_ = 0;
   bool identity_wanted_ = false;
-  struct Asked { std::uint64_t at_ms = 0; int misses = 0; };
+  struct Asked { std::uint64_t at_ms = 0; int misses = 0; std::uint64_t good_ms = 0; };   // good_ms 0: never answered
+  std::string console_command_;   // the last line sent to a console, without its Enter
+  bool ratings_ever_ = false, energy_ever_ = false;
+  std::uint64_t ratings_good_ms_ = 0, energy_good_ms_ = 0;
   bool extended_wanted_ = false;
   voltronic::Extended more_;
   std::array<Asked, static_cast<std::size_t>(More::kCount)> asked_{};
@@ -1355,5 +1398,15 @@ class Poller {
   RawLog raw_;
   CaptureSink capture_;
 };
+
+// Before a question that is not the poller's (a console command, a maintenance or history read): what is still arriving for the exchange that was under way is read and dropped, until a read
+// brings nothing, so the end of that answer and its prompt are not taken as the answer to the new question. A line that never falls silent is given up after a bounded number of reads.
+template <class Read, class Discard>
+void settle_line(Read&& read, Discard&& discard) {
+  for (int reads = 0; reads < 25; ++reads) {
+    if (read() == 0) break;
+  }
+  discard();
+}
 
 }  // namespace armor::solar

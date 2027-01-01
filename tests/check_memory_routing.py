@@ -48,6 +48,8 @@ def problems() -> list:
         found.append("get_readings must send the readings in chunks, one port at a time, without joining them")
     if '"psram_new.cpp"' not in build:
         found.append("main/CMakeLists.txt does not build psram_new.cpp")
+    if "ssl.httpd.open_fn = https_open_gate;" not in web or "httpd_sess_trigger_close" not in body(web, "esp_err_t https_open_gate("):
+        found.append("the HTTPS server ignores what open_fn returns: its memory gate must close the session")
     return found
 
 

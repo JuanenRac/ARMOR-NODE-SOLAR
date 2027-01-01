@@ -49,6 +49,8 @@ def check_help_and_frames(table, problems):
     css = (ROOT / "panel" / "style.css").read_text(encoding="utf-8")
     if ".kv.framed dd" not in css:
         problems.append("style.css has no .kv.framed rule")
+    if ".side-foot { display: grid" not in (ROOT / "panel" / "readings.css").read_text(encoding="utf-8"):
+        problems.append("readings.css does not bring back the language and sign-out controls on narrow screens")
 
 
 def check_panel_features(table, problems):

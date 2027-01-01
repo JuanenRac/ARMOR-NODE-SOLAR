@@ -2,7 +2,7 @@
   "repo": "ARMOR-NODE-SOLAR",
   "ecosystem": "armor",
   "tagline": "Reads the inverter and the batteries of a solar installation and says what they say, never writing to the inverter, and to a battery only behind three locks.",
-  "description": "The firmware of ARMOR-NODE-SOLAR talks to Voltronic inverters, Pylontech batteries and ANT-BMS batteries through ten serial ports, turns what they say into the messages ARMOR-COMMON accepts and serves a web panel. It has never run on a board and no inverter or battery has been connected.",
+  "description": "The firmware of ARMOR-NODE-SOLAR talks to Voltronic inverters, Pylontech batteries and ANT-BMS batteries through ten serial ports, turns what they say into the messages ARMOR-COMMON accepts and serves a web panel. On a board on the bench it has read Pylontech batteries and a 5 kW PI30 inverter; no other equipment has been connected.",
   "columns": [
     "WHAT IS CONNECTED",
     "THIS FIRMWARE",
@@ -17,7 +17,7 @@
       "lines": [
         "Voltronic RS232 2400, Pylontech",
         "console 115200, ANT-BMS 19200;",
-        "none has been connected"
+        "two types tried on a board"
       ]
     },
     {
@@ -116,7 +116,7 @@
       "lines": [
         "signed updates with rollback;",
         "Bluetooth set-up with a PIN;",
-        "never run on a board"
+        "tried on a bench board"
       ],
       "code": [
         "main/github_update.cpp",
