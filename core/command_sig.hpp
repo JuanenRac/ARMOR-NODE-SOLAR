@@ -21,7 +21,7 @@ inline constexpr std::string_view kPrefix = "armor-command-v2|";
 inline constexpr std::string_view kEndingStart = ",\"sig\":\"";
 inline constexpr std::size_t kSigHex = 64;
 inline constexpr std::size_t kNonceHex = 16;
-inline constexpr std::size_t kNonceMemory = 64;
+inline constexpr std::size_t kNonceMemory = 32;
 /// How far the timestamp of a command may be from the time of the node, in milliseconds, when the node has a valid clock.
 inline constexpr std::int64_t kFreshMs = 120'000;
 

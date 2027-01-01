@@ -442,6 +442,8 @@ static void test_login_throttle() {
 #ifdef SHARED_NETWORK_RULES
 static void test_topic_filters() {
   using armor::mqtt::topic_matches;
+  for (const char* good : {"a", "z", "0", "9", "-", "_"}) CHECK(!armor::mqtt::will_topic(good).empty());
+  for (const char* bad : {"`", "{", "/", ":", ".", "A", "^"}) CHECK(armor::mqtt::will_topic(bad).empty());
   CHECK(armor::mqtt::is_retained_order("armor/control/radar-1/command", true));
   CHECK(!armor::mqtt::is_retained_order("armor/control/radar-1/command", false));
   CHECK(!armor::mqtt::is_retained_order("armor/health/radar-1", true) && !armor::mqtt::is_retained_order("command", true));
@@ -643,6 +645,25 @@ static void test_a_password_that_begins_like_a_sealed_value() {
   CHECK(!seal::looks_sealed(std::string("enc2:") + std::string(40, 'A')) && seal::looks_sealed(std::string("enc1:") + std::string(40, 'A')));
 }
 
+static void test_the_edges_of_base64_and_of_the_secret_names() {
+  std::string out;
+  CHECK(seal::detail::unbase64("AZaz09+/", out) && out.size() == 6);
+  for (const char* bad : {"@AAA", "[AAA", "`AAA", "{AAA", ":AAA", "*AAA", ",AAA", ".AAA", "=AAA", "A"}) CHECK(!seal::detail::unbase64(bad, out));
+  CHECK(seal::secret_name("WiFi_PSK") && seal::secret_name("SALT") && seal::secret_name("Hash") && !seal::secret_name("Z_@[") && !seal::secret_name("ssid"));
+  seal::Key key{};
+  for (const char* tiny : {"{\"password\":\"1\"}", "{\"password\":\"12\"}", "{\"password\":\"123\"}"}) {
+    const std::string sealed = seal::seal_json(key, tiny, test_nonce);
+    CHECK(sealed != tiny && seal::json_has_sealed(sealed) && seal::open_json(key, sealed, out) == seal::Open::kOpened && out == tiny);
+  }
+  for (const char* broken : {"{\"password\":\"never closed", "{\"password\":\"ends in an escape\\"}) {
+    CHECK(seal::seal_json(key, broken, test_nonce) == broken);
+    CHECK(seal::open_json(key, broken, out) == seal::Open::kPlain && out == broken);
+    CHECK(!seal::json_has_sealed(broken));
+  }
+  const std::string spaced = "{ \"password\" \t\r\n: \t\r\n\"x\" , \"pin\": 1, \"token\": null, \"list\": [\"y\"] }";
+  CHECK(seal::open_json(key, seal::seal_json(key, spaced, test_nonce), out) == seal::Open::kOpened && out == spaced);
+}
+
 static void test_seal_values_and_json() {
   seal::Key key;
   for (std::size_t i = 0; i < 32; ++i) key[i] = static_cast<std::uint8_t>(i * 5 + 1);
@@ -822,6 +843,7 @@ int main() {
   test_login_throttle();
   test_seal_cipher_vectors();
   test_a_password_that_begins_like_a_sealed_value();
+  test_the_edges_of_base64_and_of_the_secret_names();
   test_seal_values_and_json();
   test_seal_key_record_and_steps();
   test_seal_migration();

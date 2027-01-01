@@ -216,8 +216,7 @@ inline bool is_sealed(std::string_view text) { return text.size() > sizeof(kPref
 // The prefix AND the shape of a sealed value (base64 of at least a nonce and a tag). The members of a settings document are what a person types: a password that merely begins with "enc1:" is an
 // ordinary text there, sealed and read like any other.
 inline bool looks_sealed(std::string_view text) {
-  constexpr std::size_t kShortest = (kNonceBytes + kTagBytes + 2) / 3 * 4;
-  if (text.size() < sizeof(kPrefix) - 1 + kShortest || text.substr(0, sizeof(kPrefix) - 1) != kPrefix) return false;
+  if (!is_sealed(text)) return false;
   std::string bytes;
   return detail::unbase64(text.substr(sizeof(kPrefix) - 1), bytes) && bytes.size() >= kNonceBytes + kTagBytes;
 }

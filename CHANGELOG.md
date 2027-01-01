@@ -7,7 +7,7 @@ All notable changes to this project are documented here.
 ### Fixed
 
 - A retained order found on the broker is ignored instead of being carried out again at every connection.
-- A signed order that has been pushed out of the memory of nonces (now 64 orders) is no longer taken again while the node runs.
+- A signed order that has been pushed out of the memory of nonces is no longer taken again while the node runs.
 - A password that merely begins with `enc1:` is kept as the text it is.
 - A new address of the firmware store drops the access token given for the old one.
 - A maintenance window of up to eight hours is announced whole, not cut to one hour.
