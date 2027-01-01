@@ -62,7 +62,7 @@ inline const std::vector<OpInfo>& catalog() {
       {Op::kMosfailTest, "mosfail_test", Risk::kMedium, true, false, false, true},
       {Op::kSocReset, "soc_reset", Risk::kIrreversible, true, false, true, true},
       {Op::kPcbSetup, "pcb_setup", Risk::kIrreversible, true, false, true, true},
-      {Op::kLimitsSet, "limits_set", Risk::kHigh, true, false, true, true},   // the lines of a group are never cut in half
+      {Op::kLimitsSet, "limits_set", Risk::kHigh, true, false, false, true},
       {Op::kLimitsDefault, "limits_default", Risk::kHigh, true, false, false, true},
       {Op::kProtectionsSet, "protections_set", Risk::kHigh, true, false, false, true},
       {Op::kProtectionsDefault, "protections_default", Risk::kHigh, true, false, false, true},
@@ -435,7 +435,7 @@ inline bool build_plan(const Request& request, Plan& plan, std::string& why) {
   plan.op = request.op;
   const OpInfo* info = op_info(request.op);
   if (info == nullptr || request.op == Op::kPreflight) { why = refusal::kUnknownOp; return false; }
-  plan.atomic = info->atomic;
+  plan.atomic = info->atomic || request.op == Op::kLimitsSet;   // the lines of a group are never cut in half (the shared list of operations does not mark it)
   const Identity& id = request.identity;
   plan.expected = id;
   const json::Value& p = request.params;
