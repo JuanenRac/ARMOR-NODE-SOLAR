@@ -609,7 +609,10 @@ inline bool parse_qt(const std::string& text, std::string& day) {
   if (text.size() != 14) return false;
   for (const char c : text) if (c < '0' || c > '9') return false;
   const int year = std::stoi(text.substr(0, 4)), month = std::stoi(text.substr(4, 2)), date = std::stoi(text.substr(6, 2));
-  if (year < 2000 || year > 2099 || month < 1 || month > 12 || date < 1 || date > 31) return false;
+  if (year < 2000 || year > 2099 || month < 1 || month > 12 || date < 1) return false;
+  static constexpr int kDaysOfMonth[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+  const bool leap = year % 4 == 0;   // 2000..2099: every fourth year, 2000 included
+  if (date > kDaysOfMonth[month - 1] + (month == 2 && leap ? 1 : 0)) return false;
   day = text.substr(0, 8);
   return true;
 }

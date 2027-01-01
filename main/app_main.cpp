@@ -4,8 +4,8 @@
  * Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
  *
  * The hardware-independent core under core/ (the protocols, the settings, the poller, the emulated UART's arithmetic) is built and tested on a computer
- * (tests/); the files beside this one are built with ESP-IDF 5.5.5 (tools/build_node.sh does it in a container). None of it has run on a board yet, and no
- * inverter or battery has been connected: docs/NODE_FIRMWARE.md has the bench checklist.
+ * (tests/); the files beside this one are built with ESP-IDF 5.5.5 (tools/build_node.sh does it in a container). On a bench board it has read Pylontech batteries and a 5 kW PI30
+ * inverter; no other equipment has been connected: docs/NODE_FIRMWARE.md has the bench checklist.
  *
  * What a node is, in one paragraph: everything that differs from node to node (its identity, its Wi-Fi, its broker and what is on each of its ten serial
  * ports) is one settings document in flash, edited from the node's own web panel, so the same firmware image serves every node and no password is compiled
@@ -31,6 +31,7 @@ extern "C" {
 #include "service_mode.hpp"
 #include "core/image_board.hpp"
 #include "core/netplan.hpp"
+#include "core/probation.hpp"
 #include "log_buffer.hpp"
 #include "psram_mem.hpp"
 #include "improv_serial.hpp"
@@ -108,18 +109,17 @@ void confirm_firmware_task(void* argument) {
       ESP_LOGE(kTag, "the new firmware could not start its panel: going back to the previous one");
       esp_ota_mark_app_invalid_rollback_and_reboot();
     }
-    vTaskDelay(pdMS_TO_TICKS(30000));
-    // A panel that is up is not enough: a node that cannot be reached (no address from the network, no access point of its own) would stay that way and need a cable to be rescued. The image
-    // is confirmed once the node can be reached, and goes back to the previous one when five minutes pass without.
-    bool reachable = false;
-    for (int waited = 0; waited < 300 && !reachable; waited += 5) {
+    // A panel that is up is not enough: a node that cannot be reached would stay that way and need a cable to be rescued. The image is confirmed after a minute up and reachable (the rescue access
+    // point does not count), and goes back to the previous one when five minutes pass without.
+    for (std::uint32_t waited = 0;; waited += 5) {
       const armor::network::Status link = armor::network::status();
-      reachable = link.has_ip || link.ap_active;
-      if (!reachable) vTaskDelay(pdMS_TO_TICKS(5000));
-    }
-    if (!reachable) {
-      ESP_LOGE(kTag, "the new firmware could not be reached on any network: going back to the previous one");
-      esp_ota_mark_app_invalid_rollback_and_reboot();
+      const auto decision = armor::probation::decide(waited, armor::probation::reachable(link.has_ip, link.ap_active, link.ap_setup, !armor::store::users_empty()));
+      if (decision == armor::probation::Decision::kConfirm) break;
+      if (decision == armor::probation::Decision::kRollBack) {
+        ESP_LOGE(kTag, "the new firmware could not be reached on any network: going back to the previous one");
+        esp_ota_mark_app_invalid_rollback_and_reboot();
+      }
+      vTaskDelay(pdMS_TO_TICKS(5000));
     }
     esp_ota_mark_app_valid_cancel_rollback();
     ESP_LOGI(kTag, "the new firmware is confirmed");

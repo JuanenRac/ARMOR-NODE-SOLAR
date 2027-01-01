@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <deque>
 #include <map>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -58,11 +59,16 @@ class Node {
     return out;
   }
 
-  // The states to publish now: of every session that changed or has been silent for a minute, and one last time of each that ended (which is then forgotten).
-  std::vector<std::string> states(const std::string& node_id, std::int64_t now, std::int64_t wall_ms) {
+  // The states to publish now: of every session that changed or has been silent for a minute, and one last time of each that ended (which is then forgotten). While there is no
+  // link to the broker nothing is told and nothing forgotten, so the end of a session is not lost: it goes out when the link is back.
+  std::vector<std::string> states(const std::string& node_id, std::int64_t now, std::int64_t wall_ms, bool link_up = true) {
     std::vector<std::string> out;
     std::vector<std::string> done;
     for (const Session& s : machine.sessions()) {
+      if (!link_up) {
+        if (is_final(s.phase) && held_.insert(s.id).second) unsaved_ = true;
+        continue;
+      }
       const std::string body = state(s, node_id, 0, 0);
       auto& [said, at] = told_[s.id];
       if (body != said || now - at >= kStateEveryMs) {
@@ -75,9 +81,13 @@ class Node {
     for (const std::string& id : done) {
       machine.dismiss(id);
       told_.erase(id);
+      held_.erase(id);
     }
     return out;
   }
+
+  // Whether a session ended with no link since this was last asked: it has to be kept in flash until it is told.
+  bool take_unsaved() { const bool was = unsaved_; unsaved_ = false; return was; }
 
   // What is kept across a restart. The orders of the machine's outbox are for a screen that has no server; a node answers the server itself, so they are dropped.
   std::string save(std::int64_t now) {
@@ -213,6 +223,8 @@ class Node {
     return w.str();
   }
 
+  std::set<std::string> held_;
+  bool unsaved_ = false;
   std::map<std::string, GroupView> views_;
   std::map<std::string, std::pair<std::string, std::int64_t>> told_;
   std::deque<std::pair<std::string, std::string>> remembered_;

@@ -19,7 +19,21 @@ def node_table(text):
             for m in re.finditer(r'\{"([a-z0-9-]+)", "([a-z]+)", "([a-z0-9-]*)", (\d+), "(inverter|battery)"\}', text)}
 
 
+def claims_nothing_connected() -> list:
+    """The README says what was read on a board; no other page of this repository may say that nothing ever was."""
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    if "have been read on a board" not in readme:
+        return []
+    stale = ("No inverter or battery has been connected", "no inverter or battery has been connected", "It has never run on a board and no")
+    pages = ("docs/PROTOCOLS.md", "docs/architecture.json", "main/app_main.cpp")
+    return [f"{page} says that nothing has been connected, the README says equipment was read on a board" for page in pages if any(words in (ROOT / page).read_text(encoding="utf-8") for words in stale)]
+
+
 def main() -> int:
+    for problem in (found := claims_nothing_connected()):
+        print("PROTOCOLS=FAIL " + problem)
+    if found:
+        return 1
     table = node_table((ROOT / "core" / "solar_protocols.hpp").read_text(encoding="utf-8"))
     if len(table) < 10:
         print("PROTOCOLS=FAIL the table of core/solar_protocols.hpp could not be read")

@@ -45,6 +45,9 @@ class Battery {
   bool silent = false;                                 // never answers
   bool refuse_totalcoul = false;                       // answers "Unknown command" (an older firmware)
   bool wrong_clock_format = false;                     // takes `time` but keeps another value
+  bool keeps_old_values = false;                       // says yes to `config` and `prot` and keeps what it had
+  long pwr_current_ma = 0;                             // what `pwr` says of the current now
+  std::string pwr_state = "Normal";
   int nak_first_packets = 0;                           // answer NAK to the first N packets
   int cancel_at_packet = 0;                            // answer CAN CAN at this packet number (1-based)
   bool never_ask_crc = false;                          // the bootloader does not send 'C'
@@ -121,6 +124,10 @@ class Battery {
     }
     if (c == "logout") { if (debug_mode) { debug_mode = false; out_ += crlf(echo + "\n@\n$$\n" + prompt()); } else unknown(echo, "logout"); return; }
     if (c == "info") { reply(echo, info_text()); return; }
+    if (c == "pwr" && w.size() == 1) {
+      reply(echo, "Power Volt Curr Tempr Tlow Thigh Vlow Vhigh Base.St Volt.St Curr.St Temp.St Coulomb Time B.V.St B.T.St\n1 49872 " + std::to_string(pwr_current_ma) + " 22000 20000 25000 3330 3348 Idle " + pwr_state + " Normal Normal 88% 2025-03-09 19:01:42 Normal Normal\n");
+      return;
+    }
     if (c == "stat") { reply(echo, "Device address           1\nData Items      :     1689\nCYCLE Times     :     " + std::to_string(stat_cycles) + "\nPwr Percent     :       89\nPwr Coulomb     : 237095460\n"); return; }
     if (c == "time" && w.size() == 1) { reply(echo, "Time            : " + clock + "\n"); return; }
     if (c == "totalcoul" && refuse_totalcoul) { unknown(echo, "totalcoul"); return; }
@@ -161,9 +168,9 @@ class Battery {
       reply(echo, "");
       return;
     }
-    if (c == "config" && w.size() == 3) { writes.push_back(line); config[w[1]] = w[2]; reply(echo, ""); return; }
+    if (c == "config" && w.size() == 3) { writes.push_back(line); if (!keeps_old_values) config[w[1]] = w[2]; reply(echo, ""); return; }
     if (c == "config" && w.size() == 2 && (w[1] == "save" || w[1] == "default")) { writes.push_back(line); if (w[1] == "default") config.clear(); reply(echo, ""); return; }
-    if (c == "prot" && w.size() == 3 && (w[2] == "en" || w[2] == "dis")) { writes.push_back(line); prot[w[1]] = w[2]; reply(echo, ""); return; }
+    if (c == "prot" && w.size() == 3 && (w[2] == "en" || w[2] == "dis")) { writes.push_back(line); if (!keeps_old_values) prot[w[1]] = w[2]; reply(echo, ""); return; }
     if (c == "prot" && w.size() == 2 && w[1] == "default") { writes.push_back(line); prot.clear(); reply(echo, ""); return; }
     if (c == "updata") {
       writes.push_back(line);

@@ -118,4 +118,13 @@ class Receiver {
   std::uint32_t start_glitches_ = 0;
 };
 
+// One turn of the task that reads an emulated port. The time is taken before the ring is emptied: a task stopped between the two (a busier task, the radio) must not decide a byte from edges that
+// are still waiting in the ring, or it drops it as a framing error.
+template <class Clock, class Drain>
+void decode_round(Receiver& receiver, Clock&& clock, Drain&& drain, std::vector<std::uint8_t>& out) {
+  const std::uint64_t at = clock();
+  drain();
+  receiver.poll(at, out);
+}
+
 }  // namespace armor::softuart

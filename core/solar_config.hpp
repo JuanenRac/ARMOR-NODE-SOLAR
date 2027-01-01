@@ -460,12 +460,13 @@ struct Settings {
 
 // The limits of the node's own alerts for the battery of port `index`: a lithium iron phosphate port keeps the node-wide ones of `summary`, as the node always did; a port of another
 // chemistry uses its own limits (its highest cell, its coldest and its hottest temperature), so a lithium titanate or a 14S lithium-ion pack does not raise false alerts.
-struct AlertLimits { int cell_over_mv = 3650, temperature_high_c = 50, temperature_low_c = 0; };
+struct AlertLimits { int cell_over_mv = 3650, temperature_high_c = 50, temperature_low_c = 0, cell_under_mv = 2800; };
 inline AlertLimits alert_limits(const Settings& s, std::size_t index) {
-  AlertLimits a{s.summary.cell_over_mv, s.summary.temperature_high_c, s.summary.temperature_low_c};
+  AlertLimits a{s.summary.cell_over_mv, s.summary.temperature_high_c, s.summary.temperature_low_c, s.cell_limits.low_alarm_mv};
+  if (index < s.ports.size()) a.cell_under_mv = s.ports[index].limits.low_alarm_mv;
   if (index >= s.ports.size() || s.ports[index].chemistry == "lfp") return a;
   const CellLimits& l = s.ports[index].limits;
-  return AlertLimits{l.high_alarm_mv, l.temp_high_c, l.temp_low_c};
+  return AlertLimits{l.high_alarm_mv, l.temp_high_c, l.temp_low_c, l.low_alarm_mv};
 }
 
 struct Problem {

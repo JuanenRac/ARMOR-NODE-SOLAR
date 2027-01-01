@@ -54,7 +54,8 @@ void run(void*) {
         if (!said.empty()) { results.push_back(std::move(said)); changed = true; }
       }
       g_node->machine.tick(now);
-      states = g_node->states(g_id, now, wall);
+      states = g_node->states(g_id, now, wall, mqtt_link::connected());
+      if (g_node->take_unsaved()) changed = true;
       if (changed || !states.empty()) keep = g_node->save(now);
     }
     if (!keep.empty() && !store::blob_write(kStoreKey, keep)) ESP_LOGW(kTag, "the service sessions could not be kept in flash");

@@ -149,6 +149,7 @@ struct Session {
   std::string by = "screen";
   std::string origin = "screen";
   std::vector<std::string> expected;   // the serials the group had when the session opened
+  int unnamed = 0;                     // and how many batteries it had that tell no serial
   std::vector<Seen> seen;              // what it said at the last look
   std::vector<Warning> warnings;
   int voltage_delta_mv = 0;
@@ -234,9 +235,10 @@ inline Verdict evaluate(const Session& s, const std::vector<Seen>& seen, std::in
   // what the group should hold
   std::vector<std::string> target = s.expected;
   if ((detail::ends_without_it(s.kase) || s.kase == Case::kSwap) && !s.battery.empty()) detail::erase_value(target, s.battery);
-  std::size_t target_count = s.expected.size();   // short: all of them back; swap: one out, one in
-  if (detail::ends_without_it(s.kase)) target_count = s.expected.empty() ? 0 : s.expected.size() - 1;
-  if (s.kase == Case::kAdd || s.kase == Case::kMoveIn) target_count = s.expected.size() + 1;
+  const std::size_t had = s.expected.size() + static_cast<std::size_t>(s.unnamed);   // batteries the group had, with or without a serial
+  std::size_t target_count = had;   // short: all of them back; swap: one out, one in
+  if (detail::ends_without_it(s.kase)) target_count = had == 0 ? 0 : had - 1;
+  if (s.kase == Case::kAdd || s.kase == Case::kMoveIn) target_count = had + 1;
   // the batteries seen that nobody expected, and the ones expected that are not seen
   std::vector<std::string> fresh;
   for (const std::string& serial : serials) {
@@ -248,7 +250,7 @@ inline Verdict evaluate(const Session& s, const std::vector<Seen>& seen, std::in
     if (!detail::has(serials, serial)) missing.push_back(serial);
   const std::size_t seen_count = seen.size();
   const bool old_back = !s.battery.empty() && detail::has(serials, s.battery);
-  if (old_back && detail::ends_without_it(s.kase)) target_count = s.expected.size();   // it was put back
+  if (old_back && detail::ends_without_it(s.kase)) target_count = had;   // it was put back
 
   // the battery that rejoined or arrived, for the voltage and for the outcome
   std::string subject;
@@ -447,6 +449,7 @@ class Machine {
     s.expected_ms = static_cast<std::int64_t>(std::clamp(r.minutes, 1, 43200)) * 60000;
     for (const Seen& m : view.seen) {
       if (!m.serial.empty()) s.expected.push_back(m.serial);
+      else ++s.unnamed;
       if (m.n == s.position && detail::removes(r.kase)) {
         if (!s.battery.empty() && !m.serial.empty() && m.serial != s.battery) return "battery_not_in_slot";   // the QR of another battery than the one the group has there
         if (s.battery.empty()) s.battery = m.serial;   // the one the group has in that slot
@@ -529,7 +532,7 @@ class Machine {
     }
     // a cut in the chain: addresses after the gap are not read
     if (s->phase == Phase::kGroupOn || s->phase == Phase::kVerifying || s->phase == Phase::kAwaitingAnswer) {
-      std::size_t want = s->expected.size();
+      std::size_t want = s->expected.size() + static_cast<std::size_t>(s->unnamed);
       if (detail::ends_without_it(s->kase) && want > 0) --want;
       if (s->kase == Case::kAdd || s->kase == Case::kMoveIn) ++want;
       if (view.seen.size() < want) {
@@ -818,6 +821,7 @@ class Machine {
     w.field("missing_accepted", s.missing_accepted).field("voltage_delta_mv", s.voltage_delta_mv);
     w.field("expected_ms", static_cast<long long>(s.expected_ms)).field("acc_ms", static_cast<long long>(s.acc_ms)).field("phase_ms", static_cast<long long>(s.phase_ms));
     w.field("reminded_ms", static_cast<long long>(s.reminded_ms));
+    w.field("unnamed", s.unnamed);
     w.key("expected").begin_array();
     for (const std::string& e : s.expected) w.string(e);
     w.end_array().key("seen").begin_array();
@@ -865,6 +869,7 @@ class Machine {
     s.acc_ms = d.integer_or("acc_ms", 0, 0, 1LL << 50);
     s.phase_ms = d.integer_or("phase_ms", 0, 0, 1LL << 50);
     s.reminded_ms = d.integer_or("reminded_ms", -1, -1, 1LL << 50);
+    s.unnamed = static_cast<int>(d.integer_or("unnamed", 0, 0, kMaxModules));
     if (const json::Value* list = d.get("expected"); list != nullptr && list->is_array())
       for (const json::Value& e : list->items)
         if (e.is_string() && s.expected.size() < kMaxModules) s.expected.push_back(e.text);

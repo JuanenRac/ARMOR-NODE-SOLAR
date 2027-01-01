@@ -84,6 +84,26 @@ static void test_daly_names_and_temperatures() {
   for (const bms_faults::DalySingle& s : bms_faults::kDalySingles) CHECK(std::string(s.name).size() <= 16);
 }
 
+// The 0x90 current sign is checked against the 0x93 state: a contradiction is said, agreement is not.
+static void test_daly_current_sign_against_state() {
+  const auto flags_for = [](int low_current, int state) {
+    drivers::DalyDriver d;
+    Bytes request = d.begin(), next;
+    give(d, daly_frame(0x90, {0x02, 0x08, 0, 0, 0x75, low_current, 0x02, 0xBC}), next);   // 0x7530 = 30000 = 0 A, in 0.1 A
+    give(d, daly_frame(0x93, {state, 1, 1, 0, 0, 0, 0xC3, 0x50}), next);
+    give(d, daly_frame(0x94, {0, 0, 0, 0}), next);
+    give(d, daly_frame(0x98, {0, 0, 0, 0, 0, 0, 0}), next);
+    d.timeout(next);
+    d.timeout(next);
+    return d.out().modules.empty() ? false : flagged(d.out().modules.front(), "CurrentSignDiff");
+  };
+  CHECK(flags_for(0x30 + 100, 2));    // +10 A while the board says discharging
+  CHECK(flags_for(0x30 - 40, 1));     // -4 A while it says charging
+  CHECK(!flags_for(0x30 + 100, 1));   // +10 A charging
+  CHECK(!flags_for(0x30 - 40, 2));    // -4 A discharging
+  CHECK(!flags_for(0x30, 2));         // no current, nothing to judge
+}
+
 // ---- JBD and JK ------------------------------------------------------------------------------------------------------------------------
 
 static Bytes jbd_frame(std::uint8_t command, const Bytes& data) {
@@ -398,6 +418,7 @@ static void test_driver_defaults() {
 int main() {
   test_driver_defaults();
   test_daly_names_and_temperatures();
+  test_daly_current_sign_against_state();
   test_jbd_date();
   test_jk_identity();
   test_seplos_alarms_and_packs();
