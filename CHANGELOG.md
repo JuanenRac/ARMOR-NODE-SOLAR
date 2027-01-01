@@ -6,6 +6,12 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- A retained order found on the broker is ignored instead of being carried out again at every connection.
+- A signed order that has been pushed out of the memory of nonces (now 64 orders) is no longer taken again while the node runs.
+- A password that merely begins with `enc1:` is kept as the text it is.
+- A new address of the firmware store drops the access token given for the old one.
+- A maintenance window of up to eight hours is announced whole, not cut to one hour.
+- An update or a diagnostics download with too little memory answers `no_memory` instead of restarting the node.
 - The date the inverter tells (QT) must be a day that exists: 31 February, 29 February of a common year and the like are refused, as on the wall screen.
 - A settings answer too long for Bluetooth is now answered with `too_long` instead of nothing.
 - A restart ordered while it has to wait is looked at again before it happens, and is reported as rejected when it is no longer wanted.

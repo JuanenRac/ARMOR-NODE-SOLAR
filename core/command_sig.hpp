@@ -21,7 +21,7 @@ inline constexpr std::string_view kPrefix = "armor-command-v2|";
 inline constexpr std::string_view kEndingStart = ",\"sig\":\"";
 inline constexpr std::size_t kSigHex = 64;
 inline constexpr std::size_t kNonceHex = 16;
-inline constexpr std::size_t kNonceMemory = 32;
+inline constexpr std::size_t kNonceMemory = 64;
 /// How far the timestamp of a command may be from the time of the node, in milliseconds, when the node has a valid clock.
 inline constexpr std::int64_t kFreshMs = 120'000;
 
@@ -47,14 +47,20 @@ class NonceCache {
     for (const std::string& item : items_) if (item == nonce) return true;
     return false;
   }
-  void remember(std::string_view nonce) {
+  /// The newest timestamp of a command whose nonce was pushed out: an order not newer than it can no longer be told from a repeat.
+  std::int64_t floor_ms() const { return floor_ms_; }
+  void remember(std::string_view nonce, std::int64_t stamp_ms = 0) {
+    if (!items_[next_].empty() && stamps_[next_] > floor_ms_) floor_ms_ = stamps_[next_];
+    stamps_[next_] = stamp_ms;
     items_[next_] = std::string(nonce);
     next_ = (next_ + 1) % items_.size();
   }
-  void clear() { for (std::string& item : items_) item.clear(); next_ = 0; }
+  void clear() { for (std::string& item : items_) item.clear(); stamps_.fill(0); floor_ms_ = 0; next_ = 0; }
 
  private:
   std::array<std::string, kNonceMemory> items_{};
+  std::array<std::int64_t, kNonceMemory> stamps_{};
+  std::int64_t floor_ms_ = 0;
   std::size_t next_ = 0;
 };
 
@@ -139,9 +145,10 @@ inline Verdict verify(std::string_view payload, std::string_view key_hex, NonceC
     const std::int64_t stamp = timestamp_of(body);
     const std::int64_t gap = stamp < 0 ? kFreshMs + 1 : (stamp > wall_ms ? stamp - wall_ms : wall_ms - stamp);
     if (gap > kFreshMs) return Verdict::kStale;
+    if (cache.floor_ms() > 0 && stamp <= cache.floor_ms()) return Verdict::kStale;
   }
   if (floor_ms > 0 && timestamp_of(body) <= floor_ms) return Verdict::kStale;
-  cache.remember(nonce);
+  cache.remember(nonce, wall_ms > 0 ? timestamp_of(body) : 0);
   return Verdict::kOk;
 }
 

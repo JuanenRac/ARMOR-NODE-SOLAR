@@ -130,7 +130,10 @@ inline void read_setup(const json::Value& document, Setup& out, Bad&& bad) {
   if (const json::Value* url = section->get("url")) {
     if (!url->is_string()) bad(std::string(kSection) + ".url", "invalid");
     else if (url->text.size() > kMaxUrl) bad(std::string(kSection) + ".url", "too_long");
-    else out.url = url->text;
+    else {
+      if (url->text != out.url) out.token.clear();   // a token belongs to the store it was given for: it is not sent to another address
+      out.url = url->text;
+    }
   }
   if (section->bool_or("token_clear", false)) {
     out.token.clear();

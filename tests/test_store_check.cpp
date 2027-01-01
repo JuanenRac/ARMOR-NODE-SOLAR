@@ -174,6 +174,16 @@ static void test_url() {
   CHECK(base_url("ftp://x").empty());
 }
 
+static void test_a_new_address_drops_the_token() {
+  Setup out;
+  out.url = "https://one.example"; out.token = kToken;
+  auto read = [&out](const char* document) { armor::json::Value value; CHECK(armor::json::parse(document, value)); read_setup(value, out, [](const std::string&, const char*) {}); };
+  read("{\"firmware_store\":{\"url\":\"https://one.example\"}}");
+  CHECK(out.token == kToken);
+  read("{\"firmware_store\":{\"url\":\"https://two.example\"}}");
+  CHECK(out.token.empty());
+}
+
 static void test_token() {
   CHECK(token_is_valid(kToken));
   CHECK(!token_is_valid("short"));
@@ -284,6 +294,7 @@ int main() {
   test_notice();
   test_url();
   test_token();
+  test_a_new_address_drops_the_token();
   test_setup();
   test_write();
   test_ready();

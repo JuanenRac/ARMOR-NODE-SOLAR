@@ -947,11 +947,11 @@ static void test_the_maintenance_message_is_the_one_of_the_vectors(const std::st
   over.reason = Reason::kRestart;
   over.by = "ana";
   CHECK(same_json(parsed(control::maintenance_json(kMine, 9500, over, "0.7.7")), payload_of("the window is over")));
-  // the message of a window that ends never carries a time, and the time never leaves 1..3600
+  // the message of a window that ends never carries a time, and the time never leaves 1..28800, the longest maintenance window
   over.expected_s = 90;
   CHECK(parsed(control::maintenance_json(kMine, 9500, over, "0.7.7")).get("expected_s") == nullptr);
   restart.expected_s = 99999;
-  CHECK(parsed(control::maintenance_json(kMine, 9500, restart, "0.7.7")).number_or("expected_s", 0) == 3600);
+  CHECK(parsed(control::maintenance_json(kMine, 9500, restart, "0.7.7")).number_or("expected_s", 0) == 28800);
   // every reason the node can say is a word of the vectors' list, and the topic is the node's own
   for (int i = 0; i < control::kReasonCount; ++i) {
     Reason back;
@@ -1048,16 +1048,16 @@ static void test_the_operator_window_follows_the_flag() {
   control::Reply reply = give(node, "maintenance_on", t, ",\"duration_s\":1800");
   control::Signal said = control::follow_order(signal, reply, node.machine(), t + 500);
   CHECK(said.publish && said.active && said.reason == Reason::kOperator && said.expected_s == 1800);
-  // a window longer than the contract allows is said as an hour (the server keeps the operator's own length)
+  // the longest window an order may ask for is said whole
   reply = give(node, "maintenance_off", t + 5000);
   said = control::follow_order(signal, reply, node.machine(), t + 5500);
   CHECK(said.publish && !said.active);
   reply = give(node, "maintenance_on", t + 10000, ",\"duration_s\":28800");
   said = control::follow_order(signal, reply, node.machine(), t + 10500);
-  CHECK(said.active && said.expected_s == 3600);
-  // the flag ends by itself (28800 s): the window ended long before, by its own time
+  CHECK(said.active && said.expected_s == 28800);
+  // an hour later the window is still the announced one
   said = control::follow_tick(signal, node.machine(), node.tick(t + 10500 + 3600000), t + 10500 + 3600000, Busy::kNone);
-  CHECK(node.machine().maintenance() && said.publish && !said.active);
+  CHECK(node.machine().maintenance() && !said.publish && signal.active());
   reply = give(node, "maintenance_off", t + 3700000);
   control::follow_order(signal, reply, node.machine(), t + 3700500);
   // and when the flag goes the window goes with it
@@ -1092,7 +1092,7 @@ static void test_an_update_or_an_upload_announces_and_clears() {
   CHECK(!signal.lower(Reason::kUpdate, t + 31000).publish && !signal.lower(Reason::kUpload, t + 31000).publish);
   // an upload, and the time asked for is held to the contract's range
   said = signal.raise(Reason::kUpload, 99999, t, "");
-  CHECK(said.expected_s == 3600);
+  CHECK(said.expected_s == 28800);
   said = signal.raise(Reason::kUpload, 0, t, "");
   CHECK(said.expected_s == 1);
   said = signal.raise(Reason::kUpload, 300, t, "");
@@ -1169,6 +1169,20 @@ static void test_the_orders_to_the_node_take_the_signature_when_asked() {
   }
 }
 
+static void test_an_order_pushed_out_of_the_nonce_memory_is_not_taken_again() {
+  std::string plain;
+  command_sig::NonceCache cache;
+  const std::string first = signed_order("standby", "0000000000000000", kSigKey);
+  CHECK(command_sig::control_authorized(true, kSigKey, first, cache, 1000500, plain));
+  for (std::size_t i = 1; i <= command_sig::kNonceMemory; ++i) {
+    char nonce[17];
+    std::snprintf(nonce, sizeof nonce, "%016x", static_cast<unsigned>(i));
+    cache.remember(nonce, 1000000 + static_cast<std::int64_t>(i));
+  }
+  CHECK(!cache.seen("0000000000000000"));
+  CHECK(!command_sig::control_authorized(true, kSigKey, first, cache, 1000600, plain));
+}
+
 void test_a_restart_that_waited_is_looked_at_again() {
   CHECK(control::restart_still_wanted(Busy::kNone, Busy::kNone));
   CHECK(!control::restart_still_wanted(Busy::kNone, Busy::kGuarding));   // the alarm was armed during the wait
@@ -1188,6 +1202,7 @@ void test_a_restart_that_waited_is_looked_at_again() {
 int main(int argc, char** argv) {
   const std::string dir = argc > 1 ? argv[1] : "";
   test_the_orders_to_the_node_take_the_signature_when_asked();
+  test_an_order_pushed_out_of_the_nonce_memory_is_not_taken_again();
   test_the_order_is_read_strictly();
   test_rolling_delay_slot_and_duration_rules();
   test_there_is_no_way_to_say_factory_reset();
