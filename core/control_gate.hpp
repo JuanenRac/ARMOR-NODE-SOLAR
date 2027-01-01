@@ -837,14 +837,14 @@ inline Signal follow_order(MaintenanceSignal& signal, const Reply& reply, const 
     case Operation::kRestart: keep(signal.raise(Reason::kRestart, reply.restart_in_s + kRestartBootAllowanceS, now_ms, reply.requested_by)); break;
     case Operation::kPause: {
       const long long left = machine.pause_left_s(now_ms);
-      keep(signal.raise(Reason::kPause, left > 0 ? static_cast<std::uint32_t>(left > static_cast<long long>(kExpectedMaxS) ? kExpectedMaxS : left) : 1u, now_ms, reply.requested_by));
+      keep(signal.raise(Reason::kPause, left > 0 ? static_cast<std::uint32_t>(left) : 1u, now_ms, reply.requested_by));
       break;
     }
     case Operation::kStandby: keep(signal.raise(Reason::kStandby, 0, now_ms, reply.requested_by)); keep(signal.lower(Reason::kPause, now_ms)); break;
     case Operation::kResume: keep(signal.lower(Reason::kStandby, now_ms)); keep(signal.lower(Reason::kPause, now_ms)); break;
     case Operation::kMaintenanceOn: {
       const long long left = machine.maintenance_left_s(now_ms);
-      keep(signal.raise(Reason::kOperator, left > 0 ? static_cast<std::uint32_t>(left > static_cast<long long>(kExpectedMaxS) ? kExpectedMaxS : left) : 1u, now_ms, reply.requested_by));
+      keep(signal.raise(Reason::kOperator, left > 0 ? static_cast<std::uint32_t>(left) : 1u, now_ms, reply.requested_by));
       break;
     }
     case Operation::kMaintenanceOff: keep(signal.lower(Reason::kOperator, now_ms)); break;

@@ -1181,6 +1181,12 @@ static void test_an_order_pushed_out_of_the_nonce_memory_is_not_taken_again() {
   }
   CHECK(!cache.seen("0000000000000000"));
   CHECK(!command_sig::control_authorized(true, kSigKey, first, cache, 1000600, plain));
+  // an older stamp pushed out later does not lower the floor, and clearing the memory clears it
+  const std::int64_t floor = cache.floor_ms();
+  for (std::size_t i = 0; i < 2 * command_sig::kNonceMemory; ++i) cache.remember("ffffffffffffffff", 1);
+  CHECK(cache.floor_ms() >= floor && floor > 0);
+  cache.clear();
+  CHECK(cache.floor_ms() == 0);
 }
 
 void test_a_restart_that_waited_is_looked_at_again() {

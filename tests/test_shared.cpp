@@ -638,6 +638,9 @@ static void test_a_password_that_begins_like_a_sealed_value() {
   std::string out;
   CHECK(seal::open_json(key, sealed, out) == seal::Open::kOpened && out == doc);
   CHECK(seal::open_json(key, doc, out) == seal::Open::kPlain && out == doc);
+  // every shape that is not a sealed value: short, long with a character that is not base64, another prefix
+  CHECK(!seal::looks_sealed("enc1:") && !seal::looks_sealed("enc1:AAAA") && !seal::looks_sealed(std::string("enc1:") + std::string(40, '!')));
+  CHECK(!seal::looks_sealed(std::string("enc2:") + std::string(40, 'A')) && seal::looks_sealed(std::string("enc1:") + std::string(40, 'A')));
 }
 
 static void test_seal_values_and_json() {
