@@ -7,6 +7,9 @@ All notable changes to this project are documented here.
 ### Fixed
 
 - The date the inverter tells (QT) must be a day that exists: 31 February, 29 February of a common year and the like are refused, as on the wall screen.
+- A settings answer too long for Bluetooth is now answered with `too_long` instead of nothing.
+- A restart ordered while it has to wait is looked at again before it happens, and is reported as rejected when it is no longer wanted.
+- The footer of the panel stays on narrow screens.
 - README: 80 host test programs, counting each one registered in a CMake loop.
 - A battery that stops answering keeps its alerts and raises `battery_silent`; low cells and the battery's own alarm raise an alert; a slow port is no longer taken for a silent one.
 - Ratings, energy and settings that stop answering are dropped instead of being shown as current; the answer to an earlier console command is no longer taken for the one that was asked.

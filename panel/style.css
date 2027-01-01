@@ -113,7 +113,9 @@ pre.log { margin: 0; max-height: 380px; overflow: auto; padding: .7rem; border: 
   .shell { grid-template-columns: 1fr; }
   .side { position: static; height: auto; flex-direction: column; padding: .7rem; border-right: 0; border-bottom: 1px solid #193341; }
   .nav { display: flex; overflow-x: auto; gap: .35rem; } .nav-title { display: none; } .nav button { width: auto; white-space: nowrap; }
-  .side-foot { display: none; }
+  .side-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .4rem; margin-top: 0; padding: .5rem 0 0; }
+  .side-foot > div:first-child { margin-right: auto; }
+  .side-foot select, .side-foot button { width: auto; }
   main { padding: .8rem .7rem 5rem; }
   .bar { left: 0; }
   .grid.wide { grid-template-columns: 1fr; }

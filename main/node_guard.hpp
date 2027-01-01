@@ -52,5 +52,7 @@ void note_firmware_write(bool writing);
 bool accept_gate_open();
 // The `open_fn` of the HTTP servers: refuses a new connection (ESP_FAIL closes the socket) while the gate is closed, before anything is allocated for it.
 esp_err_t http_open_gate(httpd_handle_t server, int socket_fd);
+// The `open_fn` of the HTTPS server. It calls this once the TLS handshake is done and pays no attention to the answer, so the gate closes the new session itself: nothing is read from it.
+esp_err_t https_open_gate(httpd_handle_t server, int socket_fd);
 
 }  // namespace armor::nodeguard
