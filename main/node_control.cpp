@@ -39,6 +39,13 @@ std::mutex g_lock;
 std::atomic<int> g_uploads{0};
 std::atomic<bool> g_started{false};
 std::atomic<bool> g_restart_pending{false};
+struct Waiting {   // an accepted restart that has not gone yet (under g_lock)
+  bool on = false;
+  std::uint64_t due_ms = 0;
+  control::Busy at_order = control::Busy::kNone;
+  std::string order;   // the execute that asked for it, to answer it if it is called off
+};
+Waiting g_waiting;
 control::MaintenanceSignal g_signal;   // under g_lock
 bool g_was_connected = false;          // the tick task's own
 std::atomic<int> g_state{static_cast<int>(control::State::kRunning)};
@@ -165,9 +172,39 @@ void on_command(const std::string& topic, const std::string& payload) {
   if (reply.restart) {
     ESP_LOGW(kTag, "restarting in %u s, as the server asked", static_cast<unsigned>(reply.restart_in_s));
     g_restart_pending = true;
-    nodeguard::note_deliberate_restart();   // the next boot tells this restart from one of the guard's
-    web::restart_after(reply.restart_in_s * 1000u);   // the same clean restart the panel uses
+    const std::lock_guard<std::mutex> guard(g_lock);
+    g_waiting = {true, env.now_ms + static_cast<std::uint64_t>(reply.restart_in_s) * 1000ULL, env.busy, plain};
   }
+}
+
+// The wait of an accepted restart is over: it goes only if the node is still free to (an alarm may have been armed, an update or a battery operation started, many minutes later). A restart that is
+// called off is said (a rejection of the order, and the planned-maintenance signal is cleared).
+void restart_when_due() {
+  Waiting due;
+  {
+    const std::lock_guard<std::mutex> guard(g_lock);
+    if (!g_waiting.on || now_ms() < g_waiting.due_ms) return;
+    due = g_waiting;
+    g_waiting.on = false;
+  }
+  const control::Busy busy = busy_now();
+  if (control::restart_still_wanted(due.at_order, busy)) {
+    nodeguard::note_deliberate_restart();   // the next boot tells this restart from one of the guard's
+    web::restart_after(0);   // the same clean restart the panel uses
+    return;
+  }
+  ESP_LOGW(kTag, "the restart the server asked for is called off: the node is busy (%s)", control::refusal_name(control::refusal_for(busy)));
+  control::Signal signal;
+  {
+    const std::lock_guard<std::mutex> guard(g_lock);
+    g_controller.cancel_restart();
+    signal = g_signal.lower(control::Reason::kRestart, now_ms());
+  }
+  g_restart_pending = false;
+  control::Command command;
+  std::string why;
+  if (control::parse_command(due.order, command, &why)) answer(control::rejected_json(g_options.node_id, wall_ms() != 0 ? wall_ms() : now_ms(), command, control::refusal_for(busy)));
+  say(signal);
 }
 
 void tick_task(void*) {
@@ -191,6 +228,7 @@ void tick_task(void*) {
     g_was_connected = connected_now;
     act_on(change);
     say(signal);
+    restart_when_due();
   }
 }
 }  // namespace

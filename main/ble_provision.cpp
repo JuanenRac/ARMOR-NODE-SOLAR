@@ -127,11 +127,11 @@ void advertise();
 
 // Sends an answer to the phone that asked, and only to it: `generation` is the connection the request arrived in, and when that phone is gone (and perhaps another is here) the answer is dropped
 // at once, also halfway through - the next phone must never receive the rest of a message that was meant for the one before.
-void send_message(const std::string& json_text, unsigned generation) {
+void send_message(const std::string& json_text, long long id, unsigned generation) {
   const std::uint16_t connection = g_connection.load();
   if (connection == BLE_HS_CONN_HANDLE_NONE || generation != g_generation.load()) return;
-  const std::string framed = ble::frame(json_text);
-  if (framed.empty()) return;
+  if (json_text.size() > ble::kMaxMessage) ESP_LOGW(kTag, "an answer of %u bytes does not fit in one message: the phone is told too_long", static_cast<unsigned>(json_text.size()));
+  const std::string framed = ble::answer_frame(id, json_text);
   const std::size_t payload = ble_att_mtu(connection) > 3 ? ble_att_mtu(connection) - 3u : 20u;
   for (const std::string& piece : ble::chunks_of(framed, payload)) {
     for (int attempt = 0; attempt < 20; ++attempt) {
@@ -160,7 +160,7 @@ void worker_task(void*) {
     const BusyMark busy;
     if (pending->generation != g_generation.load()) continue;   // it came from a phone that is gone: nobody is waiting for the answer, and it must not act as the phone that is here now
     ble::Request request;
-    if (!ble::parse_request(pending->text, request)) { send_message(ble::error_response(0, "bad_request"), pending->generation); continue; }
+    if (!ble::parse_request(pending->text, request)) { send_message(ble::error_response(0, "bad_request"), 0, pending->generation); continue; }
     // The session is copied out, used for the (slow) request, and put back only if the same connection is still there: the host task clears it on every connect and disconnect.
     ble::Session session;
     { std::lock_guard<std::mutex> guard(g_session_lock); session = g_session; }
@@ -170,7 +170,7 @@ void worker_task(void*) {
       if (pending->generation != g_generation.load()) continue;
       g_session = session;
     }
-    send_message(reply, pending->generation);
+    send_message(reply, request.id, pending->generation);
   }
 }
 

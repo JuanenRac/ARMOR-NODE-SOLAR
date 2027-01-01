@@ -32,6 +32,9 @@ inline std::string frame(std::string_view json_text) {
   return out;
 }
 
+// The bytes of the answer to request `id`. An answer too long for one message (or empty) is not dropped in silence: the phone is told `too_long`, so it does not wait until its time runs out.
+inline std::string answer_frame(long long id, std::string_view reply);
+
 // The pieces a message is sent in: chunks of at most `chunk` bytes (an ATT payload), in order.
 inline std::vector<std::string> chunks_of(const std::string& framed, std::size_t chunk) {
   std::vector<std::string> out;
@@ -101,6 +104,11 @@ inline std::string error_response(long long id, std::string_view code, std::stri
   if (!detail_json.empty()) w.key("data").raw(detail_json);
   w.end_object();
   return w.str();
+}
+
+inline std::string answer_frame(long long id, std::string_view reply) {
+  std::string out = frame(reply);
+  return out.empty() ? frame(error_response(id, "too_long")) : out;
 }
 
 }  // namespace armor::ble

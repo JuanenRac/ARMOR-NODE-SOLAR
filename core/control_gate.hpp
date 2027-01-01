@@ -115,6 +115,10 @@ inline bool refused_while_busy(Operation operation) { return operation == Operat
 // A node that is guarding may restart (what was armed survives it) but not stop its watch: pause and standby are refused.
 inline bool refused_by(Operation operation, Busy busy) { return busy != Busy::kNone && refused_while_busy(operation) && !(busy == Busy::kGuarding && operation == Operation::kRestart); }
 
+// Whether a restart that was accepted may still go when its wait is over: not if something it would be refused for started meanwhile, and not if the node began guarding after the order was taken (an
+// order given to a node that was already guarding stays what the server asked for).
+inline bool restart_still_wanted(Busy at_order, Busy now) { return !refused_by(Operation::kRestart, now) && !(now == Busy::kGuarding && at_order != Busy::kGuarding); }
+
 // The seconds an operation lasts when the order names none, and the range the order may name (all zero: the operation takes no duration).
 struct Span { std::uint32_t low, high, fallback; };
 inline Span span_of(Operation operation) {
@@ -346,6 +350,7 @@ class Gate {
 
   bool armed() const { return !token_.empty(); }
   bool scheduled() const { return scheduled_; }
+  void cancel_restart() { scheduled_ = false; }   // the accepted restart was called off: orders are taken again
 
  private:
   std::string token_;
@@ -749,6 +754,7 @@ class Controller {
   Machine& machine() { return machine_; }
   const Machine& machine() const { return machine_; }
   const Gate& gate() const { return gate_; }
+  void cancel_restart() { gate_.cancel_restart(); }
 
   // One message that arrived on the node's own topic (`broadcast` false) or on the topic of every node (`broadcast` true). A message that is not a valid order for this node says nothing.
   Reply handle(const std::string& own_id, bool broadcast, std::string_view payload, const Env& env) {

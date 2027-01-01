@@ -1169,6 +1169,22 @@ static void test_the_orders_to_the_node_take_the_signature_when_asked() {
   }
 }
 
+void test_a_restart_that_waited_is_looked_at_again() {
+  CHECK(control::restart_still_wanted(Busy::kNone, Busy::kNone));
+  CHECK(!control::restart_still_wanted(Busy::kNone, Busy::kGuarding));   // the alarm was armed during the wait
+  CHECK(control::restart_still_wanted(Busy::kGuarding, Busy::kGuarding));   // it was already guarding when the order was taken
+  for (const Busy busy : {Busy::kUpdate, Busy::kUpload, Busy::kSlotCopy, Busy::kBattery}) CHECK(!control::restart_still_wanted(Busy::kNone, busy));
+
+  control::Gate gate;
+  const control::Gate::Armed armed = gate.arm(10000, kUp, Operation::kRestart, Busy::kNone, kRunning, kToken);
+  CHECK(gate.execute(10001, kUp, Operation::kRestart, Busy::kNone, kRunning, armed.token) == Refusal::kNone);
+  CHECK(gate.scheduled());
+  CHECK(gate.arm(200000, kUp, Operation::kPause, Busy::kNone, kRunning, kToken).refusal == Refusal::kUnavailable);
+  gate.cancel_restart();
+  CHECK(!gate.scheduled());
+  CHECK(gate.arm(300000, kUp, Operation::kPause, Busy::kNone, kRunning, kToken).refusal == Refusal::kNone);
+}
+
 int main(int argc, char** argv) {
   const std::string dir = argc > 1 ? argv[1] : "";
   test_the_orders_to_the_node_take_the_signature_when_asked();
@@ -1191,6 +1207,7 @@ int main(int argc, char** argv) {
   test_a_standby_has_no_end_and_survives_a_restart();
   test_maintenance_and_identify_windows();
   test_the_wait_of_a_restart();
+  test_a_restart_that_waited_is_looked_at_again();
   test_the_topics_and_the_nodes_that_can_be_controlled();
   test_a_node_follows_the_orders();
   test_busy_refusals_reach_the_answer();
