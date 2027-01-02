@@ -101,14 +101,14 @@ inline std::string printable(std::string_view text, std::size_t limit) {
   return out;
 }
 
-inline void walk(const json::Value& value, const std::string& path, std::size_t depth, std::vector<Entry>& kept, std::vector<std::string>& secrets, bool& truncated) {
+inline void walk(const json::Value& value, const std::string& path, std::size_t depth, std::vector<Entry>& kept, std::vector<std::string>& secrets, std::size_t& omitted) {
   if (depth > 8) return;
   if (value.is_object()) {
-    for (std::size_t i = 0; i < value.names.size(); ++i) walk(value.items[i], path.empty() ? value.names[i] : path + "." + value.names[i], depth + 1, kept, secrets, truncated);
+    for (std::size_t i = 0; i < value.names.size(); ++i) walk(value.items[i], path.empty() ? value.names[i] : path + "." + value.names[i], depth + 1, kept, secrets, omitted);
     return;
   }
   if (value.is_array()) {
-    for (std::size_t i = 0; i < value.items.size() && i < 16; ++i) walk(value.items[i], path + "." + std::to_string(i), depth + 1, kept, secrets, truncated);
+    for (std::size_t i = 0; i < value.items.size() && i < 16; ++i) walk(value.items[i], path + "." + std::to_string(i), depth + 1, kept, secrets, omitted);
     return;
   }
   const std::size_t dot = path.rfind('.');
@@ -137,11 +137,13 @@ inline void walk(const json::Value& value, const std::string& path, std::size_t 
         if (colon != std::string::npos && userinfo.size() - colon - 1 >= 4) secrets.push_back(userinfo.substr(colon + 1));
       }
     }
-    if (!safe.empty() && kept.size() < kMaxConfigEntries) kept.push_back({path.substr(0, path.size() - 3) + "uri_host", json::quote(safe)});
+    if (safe.empty()) return;
+    if (kept.size() < kMaxConfigEntries) kept.push_back({path.substr(0, path.size() - 3) + "uri_host", json::quote(safe)});
+    else ++omitted;
     return;
   }
   if (!allowed_leaf(leaf)) return;
-  if (kept.size() >= kMaxConfigEntries) { truncated = true; return; }
+  if (kept.size() >= kMaxConfigEntries) { ++omitted; return; }
   // every value is carried as short text ("true", "30", "station"): a console shows them, it does not compute with them
   if (value.is_bool()) kept.push_back({path, json::quote(value.boolean ? "true" : "false")});
   else if (value.is_number()) { json::Writer w; w.number(value.number); kept.push_back({path, json::quote(w.str())}); }
@@ -154,10 +156,12 @@ inline void walk(const json::Value& value, const std::string& path, std::size_t 
 inline bool collect(const std::string& full_settings_json, std::vector<Entry>& kept, std::vector<std::string>& secrets, bool* truncated = nullptr) {
   json::Value doc;
   if (!json::parse(full_settings_json, doc) || !doc.is_object()) return false;
-  bool cut = false;
-  detail::walk(doc, std::string(), 0, kept, secrets, cut);
+  std::size_t omitted = 0;
+  detail::walk(doc, std::string(), 0, kept, secrets, omitted);
   std::sort(kept.begin(), kept.end(), [](const Entry& a, const Entry& b) { return a.path < b.path; });
-  if (truncated != nullptr) *truncated = cut;
+  // what did not fit is said, never left out in silence
+  if (omitted != 0) kept.push_back({"omitted_entries", json::quote(std::to_string(omitted))});
+  if (truncated != nullptr) *truncated = omitted != 0;
   return true;
 }
 
@@ -184,6 +188,27 @@ inline std::string wash(std::string text, const std::vector<std::string>& secret
     }
   }
   return text;
+}
+
+// `wash` over a JSON text that leaves the names of its fields alone: a password or a user name that is an ordinary word ("node") must not turn "node_id" into something nobody reads.
+inline std::string wash_json(const std::string& text, const std::vector<std::string>& secrets) {
+  std::string out;
+  out.reserve(text.size());
+  std::size_t done = 0;
+  for (std::size_t i = 0; i < text.size(); ++i) {
+    if (text[i] != '"') continue;
+    std::size_t end = i + 1;
+    while (end < text.size() && text[end] != '"') end += text[end] == '\\' ? 2 : 1;
+    if (end >= text.size()) break;
+    if (end + 1 < text.size() && text[end + 1] == ':') {   // the name of a field
+      out += wash(text.substr(done, i - done), secrets);
+      out.append(text, i, end + 1 - i);
+      done = end + 1;
+    }
+    i = end;
+  }
+  out += wash(text.substr(done), secrets);
+  return out;
 }
 
 namespace detail {
@@ -374,7 +399,7 @@ inline std::string package_json(const Inputs& in, Detail detail) {
     const std::string log = sanitize_log(in.log, log_limit, secrets);
     w.field("log", log);
     w.field("truncated", cut || in.log.size() > log_limit).end_object();
-    return wash(w.str(), secrets);
+    return wash_json(w.str(), secrets);
   };
   std::size_t limit = kMaxLogBytes;
   std::string out = build(limit);

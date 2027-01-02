@@ -66,6 +66,9 @@ static void test_view_hardware_rules() {
   h = hardware::identify("US3000C", "PPTBH02400809154");   // the year digits are not where the rules look: nothing is told of the year
   CHECK(h.known && h.year == 0 && h.plant == 'P' && h.board == "MMCB_US04");
   CHECK(!hardware::identify("Turbo 2.4", "X21000000000").known);
+  // a chip that changes with the board revision is not named while the serial number that holds the revision is unread
+  CHECK(hardware::identify("US3000C", "").part.empty() && hardware::identify("US3000C", "PPTBH02400809154").part == "STM32F107");
+  CHECK(hardware::identify("US2000B", "").part == "TM4C123BH6PZI7");
   std::vector<hardware::Hardware> mix = {hardware::identify("UP2500", ""), hardware::identify("US2000C", "")};
   std::vector<std::string> notes = hardware::mix_notes(mix);
   CHECK(notes.size() == 3 && notes[0] == "cells_mismatch" && notes[1] == "master_older" && notes[2] == "voltage_mismatch");

@@ -548,7 +548,7 @@ static void test_collect_settings() {
   for (int i = 0; i < 70; ++i) many += "\"n" + std::to_string(i) + "\":{\"mode\":\"on\"},";
   many += "\"u\":{\"uri\":\"mqtt://h\"}}";
   cut = false;
-  CHECK(diag::collect(many, kept, secrets, &cut) && kept.size() == diag::kMaxConfigEntries && cut);
+  CHECK(diag::collect(many, kept, secrets, &cut) && kept.size() == diag::kMaxConfigEntries + 1 && kept.back().path == "omitted_entries" && cut);
   CHECK(diag::config_object(kept).front() == '{' && contains(diag::config_object(kept), "\"n0.mode\":\"on\""));
 }
 

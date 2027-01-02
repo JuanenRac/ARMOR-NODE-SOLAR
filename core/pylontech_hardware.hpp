@@ -165,7 +165,10 @@ inline Hardware identify(std::string_view model, std::string_view serial) {
   }
   if (m != nullptr) {
     h.board = detail::board_for(*m, h.revision);
-    h.part = detail::pick(m->parts_by_revision, h.revision);   // the part of that revision, or of the model with no revision ("=")
+    // a model whose chip changes with the revision names none until the serial number that holds the revision has been read
+    const std::string_view parts(m->parts_by_revision);
+    const bool unread = h.revision.empty() && serial.size() <= kRevisionOffset + 1 && parts.find(';') + 1 < parts.size();
+    if (!unread) h.part = detail::pick(m->parts_by_revision, h.revision);   // the part of that revision, or of the model with no revision ("=")
   }
   return h;
 }
