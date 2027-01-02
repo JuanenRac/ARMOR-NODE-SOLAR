@@ -147,7 +147,7 @@ static void test_a_long_answer_is_cut() {
   const std::vector<std::uint8_t> end = bytes("\r\n$$\r\npylon>");
   p.on_rx(end.data(), end.size(), 200);
   p.tick(9000);
-  CHECK(std::string(p.state()) == "error");    // the prompt came after the cut: the answer cannot be known whole, and the text is what was kept
+  CHECK(std::string(p.state()) == "done" && p.truncated() && p.text().size() == Probe::kMaxAnswer);   // it ended: what was kept is shown, said to be cut short
 }
 
 int main() {

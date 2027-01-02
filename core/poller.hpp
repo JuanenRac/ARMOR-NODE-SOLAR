@@ -214,7 +214,7 @@ class Poller {
   // usual address (the master at 2 of a Pylontech stack, the pack at 0 of a Seplos, at 1 of a PACE).
   void set_bus(const std::string& addresses, const std::string& profile) {
     std::vector<int> list;
-    if (addresses.empty() || !config::parse_addresses(addresses, list)) list.clear();
+    if (addresses.empty() || !config::parse_addresses(addresses, list, driver_ ? driver_->lowest_address() : 1)) list.clear();
     if (driver_) driver_->set_bus(list, profile == "dyness");
   }
   static constexpr std::uint64_t kExtendedEveryMs = 5ULL * 60ULL * 1000ULL;      // counters and the battery as the inverter sees it

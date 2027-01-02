@@ -25,6 +25,25 @@ struct Gate {
 };
 
 // "" when a request of the panel to write to a battery may go on, else why not. The password of the person is asked on top of this.
+// ---- what is done with an order of the panel (main/battery_maintenance.cpp asks here, so the rules run in the host tests) ---------------------
+
+// An order armed longer ago than the window is over.
+inline bool arm_lapsed(std::string_view stage, std::uint64_t armed_ms, std::uint64_t now_ms, std::uint64_t window_ms) { return stage == "armed" && now_ms - armed_ms > window_ms; }
+
+// Why an armed order is not executed, or "" when it may be. Only the session that armed it may execute it, once.
+inline std::string execute_refusal(std::string_view stage, bool has_token, std::string_view armed_by, std::string_view session) {
+  if (stage == "expired") return refusal::kExpired;
+  if (stage != "armed" || !has_token || armed_by != session) return refusal::kNotArmed;
+  return "";
+}
+
+// What "cancel" does to an order: an armed one is withdrawn; one that is running is asked to stop (the runner says whether it still can); there is nothing to cancel otherwise.
+enum class Cancel { kWithdraw, kStopRun, kNothing };
+inline Cancel cancel_action(std::string_view stage) {
+  if (stage == "armed") return Cancel::kWithdraw;
+  return stage == "starting" || stage == "started" || stage == "running" ? Cancel::kStopRun : Cancel::kNothing;
+}
+
 inline std::string gate_refusal(const Gate& g) {
   if (!g.admin) return "forbidden";
   if (!g.https) return "https_required";

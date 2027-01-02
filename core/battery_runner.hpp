@@ -197,7 +197,7 @@ class Runner {
     return now.valid && now.model == was.model && now.serial == was.serial && now.board == was.board && now.soft_version == was.soft_version;
   }
 
-  void capture(const Step& s, const std::string& answer) { captures_.push_back({s.label, s.phase, answer}); }
+  void capture(const Step& s, const std::string& answer) { captures_.push_back({s.label, s.phase, answer, answer == rx_ ? std::string() : rx_}); }
 
   void step_ok(std::uint64_t now_ms) {
     const Step& s = step();
@@ -221,14 +221,19 @@ class Runner {
     if (after.size() > kMaxSnapshot) after.resize(kMaxSnapshot);
     result_.before = before;
     result_.after = after;
-    for (const Capture& c : captures_) if (c.label == "info" && c.phase == kPhasePreflight) { result_.identity = parse_info(c.text); break; }
+    for (const Capture& c : captures_) if (c.label == "info" && c.phase == kPhasePreflight) { result_.identity = parse_info(c.raw.empty() ? c.text : c.raw); break; }
     result_.transcript = transcript_;
   }
 
   void complete() {
     snapshots();
     std::string problem;
-    if (plan_.verify) problem = plan_.verify(captures_);
+    if (plan_.verify) {
+      // a short password may be inside a number that was read: what was written is checked against the answers as they came, and only the redacted text is kept
+      std::vector<Capture> read = captures_;
+      for (Capture& c : read) if (!c.raw.empty()) c.text = c.raw;
+      problem = redact(plan_.verify(read), secret_);
+    }
     if (problem.empty()) { result_.outcome = "ok"; result_.code = ""; }
     else if (problem == "sent_unverified") { result_.outcome = "partial"; result_.code = problem; }   // sent, and nothing reads it back: not "ok", and not known to have failed
     else { result_.outcome = "failed"; result_.code = "verify:" + problem; }

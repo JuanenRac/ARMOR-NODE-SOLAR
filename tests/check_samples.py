@@ -9,6 +9,7 @@ Each line is a topic and a JSON payload. The firmware's serialiser is hand-writt
 (schemas, topic rules, ranges) accepts.
 """
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -29,6 +30,9 @@ else:
 
 def main() -> int:
     if validate_solar_message is None:
+        if os.environ.get("ARMOR_REQUIRE_SIBLINGS", "0") not in ("", "0"):
+            print(f"SOLAR_MESSAGES=FAIL {COMMON} cannot be used and ARMOR_REQUIRE_SIBLINGS is set")
+            return 1
         print(f"SOLAR_MESSAGES=SKIPPED no sibling {COMMON} checkout (this check only runs where ARMOR-COMMON is a sibling repo)")
         return 0
     checked = 0

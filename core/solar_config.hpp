@@ -201,7 +201,7 @@ inline int default_cells(std::string_view chemistry, int nominal_v) {
 
 // The addresses of the batteries a Pylontech RS485 port asks: "" is the master at address 2, as the node always asked; otherwise a list of numbers from 1 to 16 and ranges ("2-9",
 // "1,3,16"), sixteen at most. False for anything else.
-inline bool parse_addresses(std::string_view text, std::vector<int>& out) {
+inline bool parse_addresses(std::string_view text, std::vector<int>& out, int lowest = 1) {
   out.clear();
   if (text.empty()) { out.push_back(2); return true; }
   std::size_t at = 0;
@@ -209,7 +209,7 @@ inline bool parse_addresses(std::string_view text, std::vector<int>& out) {
     if (at >= text.size() || text[at] < '0' || text[at] > '9') return false;
     n = 0;
     while (at < text.size() && text[at] >= '0' && text[at] <= '9') { n = n * 10 + (text[at] - '0'); if (n > 99) return false; ++at; }
-    return n >= 1 && n <= 16;
+    return n >= lowest && n <= 16;
   };
   for (;;) {
     while (at < text.size() && text[at] == ' ') ++at;
@@ -1206,7 +1206,7 @@ inline Problems validate(const Settings& s) {
     if (port.cells < 0 || port.cells > 32) bad(problems, base + "cells", "range");
     detail::check_limits(port.limits, base + "cell_limits.", problems);
     std::vector<int> addresses;
-    if (!parse_addresses(port.addresses, addresses)) bad(problems, base + "addresses", "invalid");
+    if (!parse_addresses(port.addresses, addresses, port.kind == "seplos" && port.dialect != "v3" ? 0 : 1)) bad(problems, base + "addresses", "invalid");
     if (port.rs485_profile != "pylontech" && port.rs485_profile != "dyness") bad(problems, base + "rs485_profile", "invalid");
     for (const char ch : port.maker) if (static_cast<unsigned char>(ch) < 0x20) { bad(problems, base + "maker", "invalid"); break; }
     for (const char ch : port.model) if (static_cast<unsigned char>(ch) < 0x20) { bad(problems, base + "model", "invalid"); break; }
@@ -1282,6 +1282,21 @@ inline Problems validate(const Settings& s) {
   }
   store_check::check_setup(s.firmware_store, [&](const std::string& path, const char* code) { detail::bad(problems, path, code); });
   return problems;
+}
+
+// Whether these settings give a function to one GPIO (a port, a group of the multiplexer board, the LEDs, the CAN link): used before a pin is taken for something else, as the BOOT button is.
+inline bool uses_gpio(const Settings& s, int gpio) {
+  const bool mux = profile_is_mux(s.profile);
+  for (std::size_t i = 0; i < s.ports.size(); ++i) {
+    const PortConfig& port = s.ports[i];
+    if (port.enabled && (port.rx == gpio || port.tx == gpio || port.de == gpio)) return true;
+  }
+  if (mux) {
+    for (const MuxGroup& group : s.mux) if (group.tx == gpio || group.rx == gpio || group.s0 == gpio || group.s1 == gpio) return true;
+    if (s.leds.data == gpio || s.leds.clock == gpio || s.leds.latch == gpio || s.leds.led9 == gpio || s.leds.led10 == gpio) return true;
+  }
+  if (s.status_led.enabled && s.status_led.pin == gpio) return true;
+  return s.can.enabled && (s.can.tx == gpio || s.can.rx == gpio || s.can.silent == gpio);
 }
 
 // ---- writing -------------------------------------------------------------------------------------------------------------------

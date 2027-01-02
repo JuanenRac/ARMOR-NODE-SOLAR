@@ -213,11 +213,14 @@ function loadCaFile(file) {
 
 async function save(restartAfter) {
   S.busy = true; S.message = { kind: "warn", text: t("working") }; refreshBar();
+  const sent = JSON.stringify(S.cfg);
   const r = await api("PUT", "config", S.cfg);
   S.busy = false;
   if (r.ok) {
     S.problems = {};
+    const typed = JSON.stringify(S.cfg);
     await loadConfig();
+    if (typed !== sent) S.cfg = JSON.parse(typed);   // changed while the node was saving: it stays, not saved yet
     S.restartNeeded = S.restartNeeded || !!r.data.restart_required;
     S.message = { kind: "ok", text: r.data.restart_required ? t("savedRestart") : t("saved") };
     if (restartAfter && S.restartNeeded) { reboot(); return; }
@@ -231,6 +234,7 @@ async function save(restartAfter) {
 
 async function loadConfig() {
   const r = await api("GET", "config");
+  S.cfgError = r.ok ? "" : String((r.data && r.data.error) || "network");
   if (!r.ok) return;
   S.cfg = r.data.config; S.saved = JSON.stringify(S.cfg); S.channelAuto = r.data.channel_auto; S.firmware = r.data.firmware;
 }
@@ -244,7 +248,8 @@ async function toggleBlePin() {
 }
 
 async function reboot() {
-  await api("POST", "reboot", {});
+  const answer = await api("POST", "reboot", {});
+  if (!answer.ok) { S.message = { kind: "bad", text: errorText(answer.data && answer.data.error) }; render(); return; }
   S.rebooting = true; render();
   const wait = async () => {
     const r = await api("GET", "session");
@@ -616,6 +621,13 @@ function brandPicker(index, kindChanged) {
   const pick = e => {
     const b = BRANDS[Number(e.target.value)];
     if (!b) return;
+    // what the picker itself put in for the brand chosen before is taken back; what the owner wrote stays
+    const before = BRANDS[current];
+    if (before && before !== b) {
+      if (before[4] && cfg.addresses === before[4]) setValue(base + "addresses", "");
+      if (cfg.maker === DYNESS_MAKER) setValue(base + "maker", "");
+      if (cfg.model === DYNESS_MODEL) setValue(base + "model", "");
+    }
     setValue(base + "kind", b[1]);
     setValue(base + "dialect", b[2]);
     if (b[2] === "rs485") {
@@ -676,7 +688,7 @@ async function readBmsSettings(index) {
     if (!S.bms || S.bms.port !== index) return;
     if (!r.ok) { S.bms = { port: index, state: "error", error: r.data.error, step: 0, total: 0, result: null }; render(); return; }
     S.bms = { port: index, state: r.data.state, error: r.data.error, step: r.data.step, total: r.data.total, result: r.data.result || null };
-    render();
+    if (isPortsPage()) render(false);
     if (r.data.state === "running") setTimeout(poll, 1200);
   };
   setTimeout(poll, 1200);
@@ -778,10 +790,13 @@ async function refreshProbe() {
   if (r.data.state === "running" && isPortsPage()) p.timer = setTimeout(refreshProbe, 1500);
 }
 
+// "All speeds" is offered only where the port can take them.
+const allSpeedsShown = index => (S.cfg.profile === "mux" || index < 3) && ["voltronic", "modbus", "vedirect"].includes(S.cfg.ports[index].kind);
+
 async function startProbe(index, soft) {
   const p = probeState();
   p.log = ""; p.error = ""; p.port = index + 1; p.status = null;
-  const r = await api("POST", "ports/probe?port=" + (index + 1), { action: "start", speeds: p.all ? "all" : "", level: p.line && soft ? "line" : p.extended ? "extended" : "" });
+  const r = await api("POST", "ports/probe?port=" + (index + 1), { action: "start", speeds: p.all && allSpeedsShown(index) ? "all" : "", level: p.line && soft ? "line" : p.extended ? "extended" : "" });
   if (!r.ok) p.error = r.data.error || "error";
   await refreshProbe();
   render();
@@ -844,7 +859,7 @@ function downloadProbe(port) {
 function probeView(index, soft) {
   const p = probeState(), s = p.status, number = index + 1, cfg = S.cfg.ports[index];
   const mine = s && s.port === number, running = s && s.state === "running";
-  const faster = (S.cfg.profile === "mux" || index < 3) && ["voltronic", "modbus", "vedirect"].includes(cfg.kind);
+  const faster = allSpeedsShown(index);
   return el("div", { class: "probe" }, el("h3", {}, t("probeTitle")), el("p", { class: "hint" }, t("probeHint")),
     faster ? el("label", { class: "check" }, el("input", { type: "checkbox", checked: p.all, disabled: running, onchange: e => { p.all = e.target.checked; } }), " " + t("probeAllSpeeds")) : null,
     el("label", { class: "check probe-extended" }, el("input", { type: "checkbox", checked: p.extended, disabled: running || p.line, onchange: e => { p.extended = e.target.checked; } }), " " + t("probeExtended")),
@@ -1016,7 +1031,7 @@ function captureCard() {
   return card(t("captureTitle"), field("captureEnabled", "capture.enabled", { type: "checkbox" }), field("captureFrames", "capture.frames", { type: "number", min: 8, max: 128 }),
     el("p", { class: "muted" }, t("captureHelp")),
     el("div", { class: "actions" }, el("button", { class: "b", disabled: !isAdmin(), onclick: look }, t("captureRefresh")),
-      el("a", { class: "b", href: "api/v1/capture/frames", download: "solar_frames.log" }, t("captureDownload")),
+      isAdmin() ? el("a", { class: "b", href: "api/v1/capture/frames", download: "solar_frames.log" }, t("captureDownload")) : null,
       el("button", { class: "b danger", disabled: !isAdmin(), onclick: clear }, t("captureClear"))), result);
 }
 
@@ -1213,9 +1228,9 @@ function usbPage() {
 // The readings come one port at a time (readings?port=N) and only when that port has a new one: the node never builds or sends them all at once. No inline style in the
 // markup (the panel's content-security policy): the sizes of the bars are set from here. The look is in readings.css.
 
-const num = (value, digits) => (typeof value === "number" ? value.toFixed(digits) : "—");
-const watts = w => (typeof w !== "number" ? "—" : Math.abs(w) >= 10000 ? (w / 1000).toFixed(1) + " kW" : Math.round(w) + " W");
-const isNum = v => typeof v === "number";
+const num = (value, digits) => (Number.isFinite(value) ? value.toFixed(digits) : "—");
+const watts = w => (!Number.isFinite(w) ? "—" : Math.abs(w) >= 10000 ? (w / 1000).toFixed(1) + " kW" : Math.round(w) + " W");
+const isNum = v => Number.isFinite(v);
 
 // What marks a battery as faulty: the node's own settings (these are their defaults). A cell is coloured by [low alarm, low warning, high warning, high alarm] in volts: the settings for
 // lithium iron phosphate (every Pylontech); a battery whose cells go above 3.8 V is another lithium chemistry and has fixed limits.
@@ -1454,7 +1469,7 @@ function gridFlow(m) {
 function inverterSection(port, m) {
   const fault = m.mode === "fault";
   const supply = supplyOf(m, stale(port)), priority = (m.ratings || {}).output_priority, today = (m.energy || {}).pv_today_wh;
-  const two = isNum(m.pv2_v), noAc = noAcSide(m);
+  const two = isNum(m.pv2_v), three = isNum(m.pv3_v), noAc = noAcSide(m);
   const input = (v, a) => num(v, 1) + " V · " + num(a, 1) + " A";
   const tile = (icon, label, value, detail, percent) => el("div", { class: "rv-tile" }, el("span", { class: "rv-icon", "aria-hidden": "true" }, icon), el("span", {}, label), el("strong", {}, value), el("small", {}, detail), percent === undefined ? null : meter(percent, percent >= 90 ? "bad" : percent >= 70 ? "warn" : "ok"));
   const warnings = (m.warnings || []).map(w => w.replace(/_/g, " "));
@@ -1463,8 +1478,9 @@ function inverterSection(port, m) {
       el("div", { class: "rv-pills" }, staleNote(port), psPill(port.state), el("span", { class: "pill " + (fault ? "bad" : m.mode === "battery" ? "warn" : "ok") }, t("sm_" + m.mode)))),
     el("div", { class: "rv-tiles" },
       tile("☀", t("rd_pv"), watts(m.pv_w), [two ? null : input(m.pv_v, m.pv_a), isNum(today) ? t("rd_pvToday") + " " + num(today / 1000, 1) + " kWh" : null].filter(Boolean).join(" · ")),
-      two ? tile("☀", t("rd_pv") + " 1", watts(Math.max(0, m.pv_w - m.pv2_w)), input(m.pv_v, m.pv_a)) : null,
+      two ? tile("☀", t("rd_pv") + " 1", watts(Math.max(0, m.pv_w - m.pv2_w - (isNum(m.pv3_w) ? m.pv3_w : 0))), input(m.pv_v, m.pv_a)) : null,
       two ? tile("☀", t("rd_pv") + " 2", watts(m.pv2_w), input(m.pv2_v, m.pv2_a)) : null,
+      three ? tile("☀", t("rd_pv") + " 3", watts(m.pv3_w), input(m.pv3_v, m.pv3_a)) : null,
       tile("⚡", t("rd_grid"), noAc ? "--" : num(m.grid_v, 0) + " V", [noAc ? null : num(m.grid_hz, 1) + " Hz", gridFlow(m)].filter(Boolean).join(" · ")),
       tile("⌂", t("rd_load"), watts(m.out_w), noAc ? "--" : Math.round(m.out_va) + " VA · " + num(m.out_v, 0) + " V · " + num(m.out_hz, 1) + " Hz · " + Math.round(m.load_percent) + " %", m.load_percent),
       tile("⇄", t("rd_supply"), supply === "unknown" ? "--" : t("sup_" + supply), t("rt_output_priority") + ": " + (priority ? t("rt_output_priority_" + priority) : "--")),
@@ -1489,7 +1505,9 @@ function bankSummary(list) {
   const withSoc = banks.filter(m => isNum(m.soc_percent));
   const soc = known ? sum(banks, m => m.capacity_ah) * 100 / sum(banks, m => m.full_capacity_ah) : withSoc.length ? sum(withSoc, m => m.soc_percent * m.modules) / sum(withSoc, m => m.modules) : undefined;
   const power = sum(banks, m => (isNum(m.power_w) ? m.power_w : m.voltage_v * m.current_a));
-  const low = Math.min(...banks.map(m => m.cell_min_v)), high = Math.max(...banks.map(m => m.cell_max_v));
+  // a battery that does not give its cells or temperatures does not spoil the figures of the others
+  const ends = (key, pick) => { const known = banks.map(m => m[key]).filter(isNum); return known.length ? pick(...known) : undefined; };
+  const low = ends("cell_min_v", Math.min), high = ends("cell_max_v", Math.max);
   // the spread that matters is the one inside a battery: two banks at different voltages are not a fault
   // only the cells that were read, each battery judged by the limits of its own port
   const spreads = list.filter(r => r.m.kind === "battery").flatMap(r => (r.m.stack || []).filter(x => x.present && readCells(x).length)
@@ -1504,7 +1522,7 @@ function bankSummary(list) {
       el("div", { class: "rv-chips" },
         banks.length ? [chip(t("rv_batteriesLabel"), String(modules)), chip(t("rd_voltage"), num(sum(banks, m => m.voltage_v * m.modules) / modules, 2) + " V · " + num(sum(banks, m => m.current_a), 1) + " A"),
           chip(t("rv_power"), watts(power)), chip(t("rv_cellRange"), num(low, 3) + " – " + num(high, 3) + " V"), chip(t("rv_worstDelta"), String(delta), deltaWorst),
-          chip(t("rd_temp"), num(Math.min(...banks.map(m => m.temperature_min_c)), 1) + " – " + num(Math.max(...banks.map(m => m.temperature_max_c)), 1) + " °C"),
+          chip(t("rd_temp"), num(ends("temperature_min_c", Math.min), 1) + " – " + num(ends("temperature_max_c", Math.max), 1) + " °C"),
           known ? chip(t("rd_capacity"), (banks.some(aboutFull) ? "≈ " : "") + num(sum(banks, m => m.capacity_ah), 0) + " / " + num(sum(banks, m => m.full_capacity_ah), 0) + " Ah · " + num(sum(banks, m => m.energy_kwh), 2) + " kWh") : null] : null,
         inverters.length ? [chip(t("rd_pv"), watts(sum(inverters, m => m.pv_w))), chip(t("rd_load"), watts(sum(inverters, m => m.out_w)))] : null)));
   return alarms ? blink(section) : section;
@@ -1617,15 +1635,18 @@ async function githubInstall() {
   const r = await api("POST", "ota/install");
   if (!r.ok) { S.github.installing = false; S.github.error = errorText(r.data.error); render(); return; }
   const restarted = () => { S.rebooting = true; render(); setTimeout(() => { const wait = async () => { const q = await api("GET", "session"); if (q.ok) location.reload(); else setTimeout(wait, 2000); }; wait(); }, 6000); };
+  let unanswered = 0;
   const poll = async () => {
     const q = await api("GET", "ota/progress");
-    if (!q.ok) { restarted(); return; }   // the node is already restarting into the new version
+    // one lost answer is not a restart: only several in a row are
+    if (!q.ok) { if (++unanswered >= 3) restarted(); else setTimeout(poll, 500); return; }
+    unanswered = 0;
     const d = q.data;
     S.github.state = d.state;
     S.github.pct = d.total ? Math.round(d.got * 100 / d.total) : 0;
     if (d.state === "done") { restarted(); return; }
     if (d.state === "failed") { S.github.installing = false; S.github.error = errorText(d.error); render(); return; }
-    render(); setTimeout(poll, 500);
+    if (S.page === "update") render(false); setTimeout(poll, 500);
   };
   setTimeout(poll, 500);
 }
@@ -1872,8 +1893,13 @@ function render(full = true) {
   if (S.rebooting) { $app.replaceChildren(el("div", { class: "center" }, el("div", { class: "login" }, el("h1", {}, t("restarting")), el("p", { class: "muted" }, t("loading"))))); return; }
   if (!S.session || S.session.setup) { $app.replaceChildren(setupScreen()); return; }
   if (!S.session.authenticated) { $app.replaceChildren(loginScreen()); return; }
-  if (!S.cfg) { $app.replaceChildren(el("p", { class: "muted" }, t("loading"))); return; }
-  const focus = document.activeElement && document.activeElement.tagName === "INPUT" && !full;
+  if (!S.cfg) {
+    const retry = async () => { S.cfgError = ""; render(); await loadConfig(); render(); };
+    $app.replaceChildren(S.cfgError ? el("div", { class: "center" }, el("div", { class: "login" }, el("p", { class: "err", role: "alert" }, errorText(S.cfgError)), el("button", { class: "b", onclick: retry }, t("retry"))))
+      : el("p", { class: "muted" }, t("loading")));
+    return;
+  }
+  const focus = !full && document.activeElement && ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName);
   if (focus) return;
   let content;
   switch (S.page) {

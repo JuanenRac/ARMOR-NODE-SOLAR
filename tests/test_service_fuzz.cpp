@@ -202,6 +202,7 @@ void machine_run() {
     }
   }
   std::printf("service fuzz: %zu sessions opened, %zu restored\n", started, restored);
+  CHECK(started > 0 && restored > 0);
   CHECK(machine.find("zz", "zz") == nullptr && machine.find_id("nope") == nullptr);
 }
 }  // namespace

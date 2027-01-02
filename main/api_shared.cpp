@@ -249,7 +249,13 @@ bool needs_restart(const config::Settings& before, const config::Settings& after
 }
 }  // namespace
 
+std::mutex& settings_lock() {
+  static std::mutex lock;
+  return lock;
+}
+
 PutResult put_config(std::string_view document, config::Problems& problems, bool& restart_required) {
+  std::lock_guard<std::mutex> once(settings_lock());
   // On the heap: the web, Bluetooth and serial paths all end here, and a whole Settings is about a kilobyte of the (small) stack of whichever task is saving.
   const std::unique_ptr<config::Settings> before(new (std::nothrow) config::Settings(store::settings()));
   const std::unique_ptr<config::Settings> after(new (std::nothrow) config::Settings());

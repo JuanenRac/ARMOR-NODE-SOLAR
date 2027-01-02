@@ -992,7 +992,8 @@ inline bool cells_match_row(const Module& m, const std::vector<double>& cells) {
 
 inline Stack summarise(const std::vector<Module>& modules) {
   Stack s;
-  double voltage = 0, soc = 0, current = 0;
+  double voltage = 0, soc = 0, current = 0, soc_ah = 0, ah = 0;
+  int with_soc_ah = 0;
   int with_soc = 0, with_health = 0, with_capacity = 0, with_full = 0;
   double health = 0;
   bool first = true, one_maker = true;
@@ -1007,7 +1008,10 @@ inline Stack summarise(const std::vector<Module>& modules) {
     if (m.has_voltage) { voltage += m.voltage_v; ++with_voltage; }
     if (m.has_current) current += m.current_a;
     else s.has_current = false;
-    if (m.soc_percent >= 0) { soc += m.soc_percent; ++with_soc; }
+    if (m.soc_percent >= 0) {
+      soc += m.soc_percent; ++with_soc;
+      if (m.full_capacity_ah > 0) { soc_ah += m.soc_percent * m.full_capacity_ah; ah += m.full_capacity_ah; ++with_soc_ah; }
+    }
     double cell_low = m.cell_low_v, cell_high = m.cell_high_v;
     if (!m.cells_v.empty()) {   // the cells' own extremes are truer than the module's Vlow and Vhigh columns
       cell_low = 0; cell_high = 0;
@@ -1070,7 +1074,8 @@ inline Stack summarise(const std::vector<Module>& modules) {
     s.current_a = s.has_current ? current : 0;                 // and their currents add
     if (s.capacity_ah >= 0 && s.has_voltage) s.energy_kwh = s.capacity_ah * s.voltage_v / 1000.0;
     if (!within(s.energy_kwh, 0, 10000)) s.energy_kwh = -1;
-    if (with_soc > 0) s.soc_percent = static_cast<int>(soc / with_soc + 0.5);
+    // weighted by capacity when every module with a state of charge says its capacity: a large empty battery counts for more than a small full one
+    if (with_soc > 0) s.soc_percent = static_cast<int>((with_soc_ah == with_soc ? soc_ah / ah : soc / with_soc) + 0.5);
     if (with_health > 0) s.health_percent = static_cast<int>(health / with_health + 0.5);
     s.state = !s.has_current ? "" : s.current_a > 0.5 ? "charging" : s.current_a < -0.5 ? "discharging" : "idle";
   }
@@ -1365,8 +1370,8 @@ inline void apply_alarms(const AlarmInfo& a, Module& m) {
   const auto any = [](const std::vector<int>& list, int value) { for (const int v : list) if (v == value) return true; return false; };
   m.voltage_state = (a.status1 & 0x01) ? "OV" : (a.status1 & 0x80) ? "UV" : a.module_voltage == 2 ? "High" : a.module_voltage == 1 ? "Low" : "Normal";
   m.current_state = (a.status1 & 0x14) ? "OC" : (a.charge_current == 2 || a.discharge_current == 2) ? "High" : "Normal";
-  m.temperature_state = (a.status1 & 0x60) ? "OT" : any(a.temperatures, 2) ? "High" : any(a.temperatures, 1) ? "Low" : "Normal";
-  m.cell_voltage_state = (a.status1 & 0x02) ? "UV" : any(a.cells, 2) ? "High" : any(a.cells, 1) ? "Low" : "Normal";
+  m.temperature_state = (a.status1 & 0x60) ? "OT" : any(a.temperatures, 0xF0) ? "Error" : any(a.temperatures, 2) ? "High" : any(a.temperatures, 1) ? "Low" : "Normal";
+  m.cell_voltage_state = (a.status1 & 0x02) ? "UV" : any(a.cells, 0xF0) ? "Error" : any(a.cells, 2) ? "High" : any(a.cells, 1) ? "Low" : "Normal";
   m.protecting = a.status1 != 0;
 }
 

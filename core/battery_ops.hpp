@@ -23,6 +23,7 @@
 
 #include "auth.hpp"
 #include "battery_info.hpp"
+#include "civil_time.hpp"
 #include "json.hpp"
 #include "pylontech.hpp"
 
@@ -168,7 +169,11 @@ struct Step {
   std::function<std::string(const std::string&)> check;   // looks at the answer before anything else is sent: "" goes on, else why the run ends here
 };
 
-struct Capture { std::string label; int phase; std::string text; };
+// `text` is what is kept and shown, with secrets replaced; `raw` is the answer as it came, set only when the two differ and read only to check what was written.
+struct Capture { std::string label; int phase; std::string text; std::string raw = {}; };
+
+// How far the time read back may be from the time written: the clock runs on while it is asked.
+constexpr std::int64_t kClockToleranceS = 90;
 
 struct Plan {
   Op op = Op::kPreflight;
@@ -460,12 +465,17 @@ inline bool build_plan(const Request& request, Plan& plan, std::string& why) {
       steps.push_back(read_step("time", "time", kPhaseVerify));
       plan.canonical = "set_clock";   // the time itself is the node's own at the moment of the order, never a value from the request
       plan.summary = "set the battery clock to " + stamp;
-      plan.verify = [stamp](const std::vector<Capture>& caps) {
+      const std::int64_t written = civil::seconds_as_utc(request.local_year, request.local_month, request.local_day, request.local_hour, request.local_minute, request.local_second);
+      plan.verify = [written](const std::vector<Capture>& caps) {
         const Capture* c = find_capture(caps, "time", kPhaseVerify);
         if (c == nullptr) return std::string("no_readback");
         std::string v;
         if (!line_value(c->text, "Time", v)) return std::string("no_readback");
-        return v.compare(0, stamp.size(), stamp) == 0 ? std::string() : std::string("clock_differs:" + v);
+        // the clock has run since it was written, maybe past the end of a minute: close enough is right
+        int year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0;
+        if (std::sscanf(v.c_str(), "%2d-%2d-%2d %2d:%2d:%2d", &year, &month, &day, &hour, &minute, &second) != 6) return std::string("clock_differs:" + v);
+        const std::int64_t off = civil::seconds_as_utc(2000 + year, month, day, hour, minute, second) - written;
+        return off >= -kClockToleranceS && off <= kClockToleranceS ? std::string() : std::string("clock_differs:" + v);
       };
       break;
     }

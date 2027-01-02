@@ -2,6 +2,7 @@
 // the Voltronic replies and their fields) must never crash and never accept a damaged frame, whatever arrives on the serial line.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <string>
@@ -223,7 +224,8 @@ static void pylontech_text() {
       (void)pylontech::parse_soh(text, module);
       (void)pylontech::parse_getpwr(text, power);
       (void)pylontech::parse_datalist(text, list);
-      CHECK(true);
+      for (const pylontech::Module& read : modules) CHECK(read.number > 0 && std::isfinite(read.voltage_v) && std::isfinite(read.current_a));
+      for (const double cell : cells) CHECK(std::isfinite(cell));
     }
   }
   // the whole real texts still read after all that
@@ -314,7 +316,7 @@ static void voltronic_fields() {
     (void)voltronic::parse_qvfw(text, word);
     (void)voltronic::parse_qmn(text, word);
     (void)voltronic::parse_qet(text, energy);
-    CHECK(true);
+    CHECK(std::isfinite(status.battery_v) && std::isfinite(status.out_w) && std::isfinite(status.pv_w) && std::isfinite(energy) && active.size() <= 64);
   }
 }
 

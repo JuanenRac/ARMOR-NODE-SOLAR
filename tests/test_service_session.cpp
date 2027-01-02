@@ -2,6 +2,7 @@
 // repository, every case of the owner (a short stop, a long retirement, a swap, an addition, a move in two linked sessions), the master and the chain cut, the questions and who may
 // answer them, the QR a new battery needs, two batteries with one serial, the time and the hourly reminder, what survives a restart and the orders kept for a server.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -95,7 +96,10 @@ int main() {
   }
   const std::string shared = std::string(SOURCE_ROOT) + "/../ARMOR-COMMON/src/armor_common/service_phases.json";
   json::Value table;
-  if (json::parse(read_file(shared), table)) {   // skipped when ARMOR-COMMON is not next to this repository
+  const bool found_table = json::parse(read_file(shared), table);   // skipped when ARMOR-COMMON is not next to this repository, unless it is required
+  const char* require = std::getenv("ARMOR_REQUIRE_SIBLINGS");
+  if (require != nullptr && require[0] != '\0' && require[0] != '0') CHECK(found_table);
+  if (found_table) {
     const json::Value* transitions = table.get("transitions");
     CHECK(transitions != nullptr);
     if (transitions != nullptr) {

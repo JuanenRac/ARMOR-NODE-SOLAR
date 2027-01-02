@@ -2,6 +2,7 @@
 // made of the characters a real answer is made of. Whatever arrives, the poller must go on asking, must not crash, and what it publishes must be a message (a topic and a text).
 // The sequence never changes (a fixed seed). It reaches the refusals every driver has (a bad check, a short frame, a wrong length) that a good answer never does. No hardware.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <string>
@@ -30,7 +31,16 @@ struct Rng {
 // One answer: noise, the question damaged, or text made of what the answers are made of.
 std::vector<std::uint8_t> answer(Rng& rng, const std::vector<std::uint8_t>& question) {
   std::vector<std::uint8_t> out;
-  switch (rng.below(4)) {
+  switch (rng.below(5)) {
+    case 4: {   // a reply with a good check and any text, so that what reads the text is reached too
+      out.push_back('(');
+      const std::uint32_t n = 1 + rng.below(120);
+      for (std::uint32_t i = 0; i < n; ++i) out.push_back(static_cast<std::uint8_t>(0x20 + rng.below(95)));
+      const std::array<std::uint8_t, 2> crc = voltronic::wire_crc(out.data(), out.size());
+      out.insert(out.end(), crc.begin(), crc.end());
+      out.push_back('\r');
+      break;
+    }
     case 0: {
       const std::uint32_t n = 1 + rng.below(300);
       for (std::uint32_t i = 0; i < n; ++i) out.push_back(static_cast<std::uint8_t>(rng.next()));

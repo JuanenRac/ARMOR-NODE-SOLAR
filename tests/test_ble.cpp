@@ -207,7 +207,17 @@ static void test_ble_setting() {
   CHECK(!config::load(R"({"ble":{"passkey_mode":"label"}})", s, out, problems) && has_problem(problems, "ble.passkey_mode", "invalid"));
 }
 
+// The settings as they come out of the box, asked by Bluetooth: they are sent whole, or the phone is told too_long; never nothing.
+static void test_ble_factory_settings() {
+  const std::string reply = ble::ok_response(5, config::to_json(config::default_settings("a1b2c3"), false));
+  const std::string sent = ble::answer_frame(5, reply);
+  CHECK(!sent.empty());
+  CHECK(sent == (reply.size() <= ble::kMaxMessage ? ble::frame(reply) : ble::frame(ble::error_response(5, "too_long"))));
+  std::printf("factory settings by Bluetooth: %zu bytes of %zu\n", reply.size(), ble::kMaxMessage);
+}
+
 int main() {
+  test_ble_factory_settings();
   test_ble_framing();
   test_ble_requests();
   test_ble_dispatch();
