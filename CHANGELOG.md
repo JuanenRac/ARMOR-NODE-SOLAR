@@ -4,8 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
-### Fixed
+## [0.8.1.9] - Battery and inverter reading reliability
 
+- ### Fixed
 - A REVO reply whose one-byte checksum is `(` or CR is read whole, also over USB.
 - Victron chargers count as charging while starting up, auto equalising or under external control.
 - A broken temperature or cell sensor of a Pylontech module is reported as an error, not as normal; the state of charge of a stack is weighted by capacity when every module says its capacity.
@@ -46,8 +47,7 @@ All notable changes to this project are documented here.
 - The HTTPS panel respects the memory gate of the node.
 - Panel: the limits of the port's chemistry are always used, a cell that was not read no longer counts as 0 V in the whole-system figures, a lost node is said with the time of what is shown, maintenance offers only ports that take orders, and narrow screens keep the language and sign-out controls.
 - Documentation and the architecture picture say what has been read on a board.
-
-### Changed
+- ### Changed
 
 ## [0.8.1.8] - Steadier battery figures and more protected security changes
 
