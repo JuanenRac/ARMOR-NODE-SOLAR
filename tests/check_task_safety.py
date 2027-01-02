@@ -87,7 +87,8 @@ def functions(text: str) -> list[tuple[str, int, int]]:
     return found
 
 
-TASK_CALL = re.compile(r"\b(xTaskCreate\w*|start_task)\s*\(\s*(?:&)?(?:[\w:]+::)?(\w+)\s*,\s*\"([^\"]+)\"\s*,\s*([^,]+),")
+# The name is a literal, or one put together at start-up from a literal (`("port" + std::to_string(i + 1)).c_str()`): the literal part then names the task.
+TASK_CALL = re.compile(r"\b(xTaskCreate\w*|start_task)\s*\(\s*(?:&)?(?:[\w:]+::)?(\w+)\s*,\s*(?:\"([^\"]+)\"|[^;{}\"]*\"([^\"]+)\"[^;{}]*?\.c_str\(\))\s*,\s*([^,]+),")
 CONSTANT = re.compile(r"constexpr\s+(?:unsigned|int|std::size_t|size_t|std::uint32_t|uint32_t)\s+(\w+)\s*=\s*([\d' *<]+);")
 
 
@@ -134,17 +135,19 @@ def analyse(root: Path) -> tuple[list[tuple[str, int, str, str]], list[str]]:
         by_space.setdefault(space or path.stem, []).append(path)
     bodies: dict[tuple[Path, str], list[tuple[int, int]]] = {}
     constants: dict[str, int] = {}
-    for path, text in sources.items():
+    headers = [strip(path.read_text(encoding="utf-8", errors="replace")) for folder in ("core", "main", "main/core") for path in sorted((root / folder).glob("*.hpp"))]
+    for text in headers + list(sources.values()):
         for m in CONSTANT.finditer(text):
             try:
                 constants[m.group(1)] = int(eval(m.group(2).replace("'", ""), {"__builtins__": {}}, {}))
             except Exception:   # noqa: BLE001
                 pass
+    for path, text in sources.items():
         for name, a, b in functions(text):
             bodies.setdefault((path, name), []).append((a, b))
     for path, text in sources.items():
         for m in TASK_CALL.finditer(text):
-            function, name, size_text = m.group(2), m.group(3), m.group(4)
+            function, name, size_text = m.group(2), m.group(3) or m.group(4) + "*", m.group(5)
             size = value_of(size_text, constants)
             where = f"{path.name}:{line_of(text, m.start())}"
             if size is None:
@@ -192,10 +195,14 @@ def analyse(root: Path) -> tuple[list[tuple[str, int, str, str]], list[str]]:
                     if not any(mark in context for mark in SAFE):
                         contributions.append((SETTINGS_BYTES, f"{path.name}:{number} {reached}() takes a config::Settings by value"))
                 for pattern, kind in ((r"\bconfig::Settings\s+\w+\s*(?:=|;|\{|\()", "settings"),
-                                      (r"\b(?:char|uint8_t|unsigned char|int16_t|int32_t|float)\s+\w+\s*\[\s*(\d+)\s*\]", "array")):
+                                      (r"\b(?:char|uint8_t|unsigned char|int16_t|int32_t|float)\s+\w+\s*\[\s*([\w' *+<]+?)\s*\]", "array"),
+                                      (r"\bstd::array<\s*(?:std::)?(?:char|uint8_t|unsigned char|int16_t|int32_t|float)\s*,\s*([\w' *+<]+?)\s*>", "array")):
                     for m in re.finditer(pattern, body):
                         if kind == "array":
-                            weight = int(m.group(1)) * (1 if re.match(r"(?:char|uint8_t|unsigned char)", m.group(0)) else 4)
+                            elements = value_of(m.group(1), constants)
+                            if elements is None:
+                                continue   # not a number this check can read
+                            weight = elements * (1 if re.search(r"(?:char|uint8_t)\b", m.group(0).split(m.group(1))[0]) else 4)
                             if weight <= BUFFER_LIMIT:
                                 continue
                         else:
@@ -308,8 +315,10 @@ def http_buffer_problems(root: Path, sources: dict[Path, str]) -> list[str]:
             number = re.fullmatch(r"\d+", expression)
             if "kRequestBuffer" not in expression and not (number and int(expression) >= 2048):
                 problems.append(f"{path.name}:{line_of(text, m.start())}: buffer_size_tx = {expression} is not release::kRequestBuffer nor a number of 2048 or more")
-    release = root / "main" / "core" / "release_assets.hpp"
-    if updater and release.is_file():
+    release = next((path for path in (root / "main" / "core" / "release_assets.hpp", root / "core" / "release_assets.hpp") if path.is_file()), None)
+    if release is None and any(re.search(r'#include\s+"[^"]*release_assets\.hpp"', path.read_text(encoding="utf-8", errors="replace")) for path, _ in updater):
+        problems.append("release_assets.hpp: the updater includes it and it is neither in core/ nor in main/core/")
+    if updater and release is not None:
         text = release.read_text(encoding="utf-8")
         for name in ("kHeaderBufferInternal", "kHeaderBufferExternal"):
             m = re.search(rf"{name}\s*=\s*(\d+)", text)

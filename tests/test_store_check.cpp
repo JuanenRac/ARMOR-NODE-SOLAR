@@ -35,13 +35,6 @@ static std::string answer_text(bool enabled, bool flag, const std::string& versi
 }
 
 static void test_setting() {
-  json::Value v;
-  CHECK(json::parse("{}", v) && !enabled_in(v));
-  CHECK(json::parse("{\"firmware_store_check\":true}", v) && enabled_in(v));
-  CHECK(json::parse("{\"firmware_store_check\":false}", v) && !enabled_in(v));
-  CHECK(json::parse("{\"firmware_store_check\":\"true\"}", v) && !enabled_in(v));
-  CHECK(json::parse("{\"firmware_store_check\":1}", v) && !enabled_in(v));
-  CHECK(json::parse("{\"firmware_store_check\":null}", v) && !enabled_in(v));
   CHECK(!kDefaultEnabled);
 }
 

@@ -307,6 +307,9 @@ def run(samples: list[tuple[str, dict]]) -> int:
     other = "someone-else" if node != "someone-else" else "someone-more"
     messages = [(found[0], token, payload) for token, payload, found in lines if found[1] == node and found[2]]
     orders = sorted({found[0] for _, _, found in lines if found[1] == node and not found[2]} | {f"armor/control/{node}/command"})
+    if not messages:
+        print(f"MOSQUITTO=FAILED the samples of {name or 'a node'} hold no message of a node to send", file=sys.stderr)
+        return 1
     health = f"armor/health/{node}"
     acl = (f"user {user}\ntopic write armor/health/{node}\ntopic write armor/+/{node}/#\n" + "".join(f"topic read {topic}\n" for topic in orders)
            + "\nuser armor-server\ntopic readwrite armor/#\n")

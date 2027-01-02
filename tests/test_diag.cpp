@@ -356,6 +356,18 @@ static void test_the_washing_functions() {
   CHECK(diag::secret_path("wifi.password") && diag::secret_path("mqtt.Token") && diag::secret_path("a.b.PSK") && !diag::secret_path("wifi.channel"));
   CHECK(!diag::allowed_leaf("ssid") && !diag::allowed_leaf("password") && !diag::allowed_leaf("") && diag::allowed_leaf("channel"));
   CHECK(diag::wash("the pass is hunter2 ok", {"hunter2"}) == "the pass is *** ok");
+  CHECK(diag::wash_json("{\"node_id\":\"node-1\",\"log\":\"user node\"}", {"node"}) == "{\"node_id\":\"***-1\",\"log\":\"user ***\"}");
+  CHECK(diag::wash_json("{\"a\\\"node\":\"x\"}", {"node"}) == "{\"a\\\"node\":\"x\"}");
+  {
+    std::string many = "{";
+    for (int i = 0; i < 65; ++i) many += std::string(i ? "," : "") + "\"ports." + std::to_string(i) + ".baud\":9600";
+    many += "}";
+    std::vector<diag::Entry> kept;
+    std::vector<std::string> secrets;
+    bool cut = false;
+    CHECK(diag::collect(many, kept, secrets, &cut) && cut);
+    CHECK(kept.size() == diag::kMaxConfigEntries + 1 && kept.back().path == "omitted_entries" && kept.back().text == "\"1\"");
+  }
   CHECK(diag::wash("ab", {"ab"}) == "ab");   // a value shorter than four characters would eat ordinary words
   CHECK(diag::wash("ab\\\"cd", {"ab\"cd"}) == "***");   // the escaped form inside JSON text is washed too
   const std::string log = diag::sanitize_log("password=abc123 token: zzz9 ok bearer qqq1 mqtt://u:p@h:1/x deadbeefdeadbeefdeadbeefdeadbeefdeadbeef end", 1000, {});

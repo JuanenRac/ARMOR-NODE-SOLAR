@@ -6,6 +6,9 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- A battery model whose chip changes with the board revision names no chip while the serial number that holds the revision is unread.
+- The diagnostic package no longer rewrites the names of its fields when a password or user name is an ordinary word, and says how many settings did not fit (`omitted_entries`).
+- The build checks no longer pass without looking: tasks named at start-up, large buffers named by a constant or written as `std::array`, the release file, the build folder of a local image and a broker check with no message.
 - A retained order found on the broker is ignored instead of being carried out again at every connection.
 - A signed order that has been pushed out of the memory of nonces is no longer taken again while the node runs.
 - A password that merely begins with `enc1:` is kept as the text it is.

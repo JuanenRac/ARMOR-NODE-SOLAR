@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR - asking the server's store of firmware packages whether a newer version exists for this node's type and board. Pure: tested on a computer.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
-// Off by default (setting `firmware_store_check`). The node asks ONLY when somebody presses "look for an update" on its panel (or Studio asks for it): never on a timer, never on its own.
+// Off by default (setting `firmware_store.check`). The node asks ONLY when somebody presses "look for an update" on its panel (or Studio asks for it): never on a timer, never on its own.
 // It only TELLS ("version X available"): it downloads and installs nothing from this answer, and the notice lives in RAM only (it is gone after a restart). The installation stays on the
 // update path that exists today (Ed25519 signature of the manifest and SHA-256, both checked on the node).
 //
@@ -19,15 +19,11 @@
 
 namespace armor::store_check {
 
-constexpr const char* kSettingName = "firmware_store_check";
 constexpr bool kDefaultEnabled = false;
 constexpr const char* kPath = "/api/v1/firmware/store/check";
 constexpr std::size_t kMaxPart = 64;          // kind, board and node id
 constexpr std::size_t kMaxVersion = 32;       // "0.8.1.10" and a pre-release suffix fit with room to spare
 constexpr std::size_t kMaxAnswer = 2048;      // the answer is a few hundred bytes: a longer one is not the store's
-
-// The setting: true only when the document says `"firmware_store_check": true`; anything else (absent, null, 1, "true") is off.
-inline bool enabled_in(const json::Value& settings) { return settings.bool_or(kSettingName, kDefaultEnabled); }
 
 // A part of the address: lower-case letters, digits, '.', '_' and '-', nothing else (no '%', '/', '?', '&', space: nothing that could change the shape of the address).
 inline bool part_is_valid(std::string_view part, std::size_t max = kMaxPart) {

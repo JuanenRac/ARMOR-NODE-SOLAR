@@ -383,7 +383,7 @@ static void test_improv_parser() {
   const std::vector<std::uint8_t> whole = rpc_wifi("zz", "yy");
   half.insert(half.end(), whole.begin(), whole.end());
   const std::optional<improv::Packet> after_cut = feed_all(cut, half);
-  CHECK(after_cut.has_value() || cut.rejected() >= 1);   // the cut one is lost; the stream is not wedged
+  CHECK(!after_cut.has_value() && cut.rejected() == 1);   // the cut one and the one it ran into are lost, and counted once
   CHECK(feed_all(cut, rpc_wifi("q", "r")).has_value());
   // an empty stream and a lone byte do nothing
   improv::Parser nothing;
@@ -752,7 +752,7 @@ static void test_stored_settings_survive_an_update() {
   for (int i = 0; i < 300; ++i) many += std::string(i ? "," : "") + "{\"level\":99}";
   many += "]}";
   const bool loaded = load_stored(many, base, out, dropped);
-  CHECK(loaded || dropped.size() <= 128);
+  CHECK(!loaded && dropped.size() == 128);   // it gives up after 128 rounds, and the list is no longer than that
 }
 
 static void test_login_limit_per_minute() {

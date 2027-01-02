@@ -63,7 +63,7 @@ def differences(asked: dict[str, str], made: dict[str, str]) -> list[str]:
 
 def profile_of(sdkconfig: Path) -> str:
     """`publica-s3-eth` -> `s3-eth`; `generic-s3-wifi` -> `s3-wifi`; anything else -> ''."""
-    match = re.search(r"(s3-eth|s3-wifi)$", sdkconfig.parent.name)
+    match = re.search(r"(s3-eth|s3-wifi)(?:-local)?$", sdkconfig.parent.name)
     return match.group(1) if match else ""
 
 
@@ -106,6 +106,7 @@ def self_test() -> int:
     assert got == ["CONFIG_C: asked 4096, generated 16384", "CONFIG_D=y: not in the generated file"], got
     assert differences({"CONFIG_X": "n"}, {}) == []   # an unset symbol that the build never heard of is the same thing
     assert profile_of(Path("x/.compile/publica-s3-eth/sdkconfig")) == "s3-eth"
+    assert profile_of(Path("x/build/generic-s3-eth-local/sdkconfig")) == "s3-eth"
     assert profile_of(Path("x/build/foo/sdkconfig")) == ""
     assert idf_problems({"CONFIG_IDF_INIT_VERSION": '"5.5.5"'}) == []
     assert idf_problems({"CONFIG_IDF_INIT_VERSION": '"5.4.2"'}) != []
