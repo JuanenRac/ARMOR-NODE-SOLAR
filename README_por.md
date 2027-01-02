@@ -27,14 +27,14 @@ GPL-3.0-or-later - see LICENSE
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 or later">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Language">
   <img src="https://img.shields.io/badge/Devices-Voltronic%20%C2%B7%20Pylontech-ffb020.svg" alt="Devices">
-  <img src="https://img.shields.io/badge/Tests-80%20host%20programs-2ea44f.svg" alt="Tests">
-  <img src="https://img.shields.io/badge/Version-0.8.1.8-0f6cbd.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Tests-81%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Version-0.8.1.9-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturity">
 </p>
 
 ---
 
-**Verificação de honestidade - o que funciona hoje:** O firmware compila no contentor ESP-IDF 5.5.5, o seu núcleo (as definições, a troca com cada tipo de equipamento, a aritmética da UART emulada, o canal Bluetooth, as verificações de versão e assinatura: 33 000+ verificações em 80 programas de teste) é testado num computador com equipamentos de substituição, as mensagens que produz são aceites pelo ARMOR-COMMON e o painel foi exercitado num navegador contra um nó de substituição. **Numa placa real leu baterias Pylontech pelas suas portas e um inversor PI30 de 5 kW por RS232, serviu Wi-Fi, MQTT e o painel web, funcionou na placa ESP32-S3-ETH e foi atualizado pela rede, e as baterias veem-se com todas as células no ARMOR-STUDIO e na app do telemóvel.** Tirando a reposição a zero dos contadores de uma bateria, ordenada no ecrã solar, não se escreveu nada em nenhuma bateria; o resto não está confirmado em hardware. As tramas ANT-BMS dos seus testes foram capturadas por outras pessoas nas suas próprias unidades: este projeto ainda não leu nenhuma por si.
+**Verificação de honestidade - o que funciona hoje:** O firmware compila no contentor ESP-IDF 5.5.5, o seu núcleo (as definições, a troca com cada tipo de equipamento, a aritmética da UART emulada, o canal Bluetooth, as verificações de versão e assinatura: 33 000+ verificações em 81 programas de teste) é testado num computador com equipamentos de substituição, as mensagens que produz são aceites pelo ARMOR-COMMON e o painel foi exercitado num navegador contra um nó de substituição. **Numa placa real leu baterias Pylontech pelas suas portas e um inversor PI30 de 5 kW por RS232, serviu Wi-Fi, MQTT e o painel web, funcionou na placa ESP32-S3-ETH e foi atualizado pela rede, e as baterias veem-se com todas as células no ARMOR-STUDIO e na app do telemóvel.** Tirando a reposição a zero dos contadores de uma bateria, ordenada no ecrã solar, não se escreveu nada em nenhuma bateria; o resto não está confirmado em hardware. As tramas ANT-BMS dos seus testes foram capturadas por outras pessoas nas suas próprias unidades: este projeto ainda não leu nenhuma por si.
 
 ---
 
@@ -42,11 +42,11 @@ GPL-3.0-or-later - see LICENSE
 
 | | |
 |---|---|
-| Versão | `0.8.1.8` |
+| Versão | `0.8.1.9` |
 | Maturidade | Funcional |
 | Função | Nó de campo solar para ESP32-S3: inversores e baterias (família: Field Nodes, pai: ARMOR-COMMON) |
 | Tecnologia | C++17, ESP-IDF 5.5.5, ESP32-S3 |
-| Testes | 80 programas de anfitrião e 16 em Python (`ctest`) |
+| Testes | 81 programas de anfitrião e 16 em Python (`ctest`) |
 | Equipamentos | Inversores Voltronic / MPP Solar, baterias Pylontech, ANT-BMS; 10 portas série |
 | Funciona em | ESP32-S3-WROOM-1 N16R8 ou Waveshare ESP32-S3-ETH; testes de anfitrião em qualquer computador |
 | Em hardware real | Leitura de baterias Pylontech e de um inversor PI30 de 5 kW, Wi-Fi, a placa ESP32-S3-ETH, MQTT, painel web e uma atualização pela rede. Escrita nas baterias: apenas a reposição dos contadores. Nível de evidência: apenas bancada (uma placa na bancada do autor); não comprovado em campo |
@@ -63,7 +63,7 @@ Cada linha é uma parte deste repositório e a luz diz até onde chega hoje. É 
 | Área | Estado | O que significa aqui |
 |---|---|---|
 | Software | 🟢 | O firmware compila no contentor ESP-IDF 5.5.5 para as duas placas (Wi-Fi e Ethernet). |
-| Testes | 🟢 | Passam 33.000+ verificações em 80 programas de anfitrião (`ctest`): as definições, a troca com cada tipo de equipamento, a UART emulada, o canal Bluetooth e as verificações de versão. |
+| Testes | 🟢 | Passam 33.000+ verificações em 81 programas de anfitrião (`ctest`): as definições, a troca com cada tipo de equipamento, a UART emulada, o canal Bluetooth e as verificações de versão. |
 | Protocolos e dados | 🟡 | As tramas, somas de verificação e leituras Voltronic, Pylontech e ANT-BMS são verificadas contra as tramas documentadas e amostras gravadas; numa placa foram lidas baterias Pylontech e um inversor. |
 | Interface | 🟡 | O painel web foi usado numa placa e é também exercitado num navegador contra uma simulação do nó. |
 | Hardware | 🟡 | Testado numa placa: leitura de baterias Pylontech e de um inversor PI30 de 5 kW por RS232, Wi-Fi, a placa ESP32-S3-ETH, MQTT, painel web, a deteção de porta muda e uma atualização pela rede. A única escrita testada numa bateria é a reposição dos contadores. |
@@ -223,7 +223,7 @@ cmake -S tests -B build/host && cmake --build build/host && ctest --test-dir bui
 python -I tools/armor_ci_validate.py
 ```
 
-80 programas de teste de anfitrião e 16 verificações Python correm com `ctest`, compiladas com `-Werror`.
+81 programas de teste de anfitrião e 16 verificações Python correm com `ctest`, compiladas com `-Werror`.
 
 Verificações Python: os textos do painel em oito línguas, as tarefas, os caminhos de gravação, a sessão Bluetooth sob o seu bloqueio e as rotas que o painel chama (e, em alguns nós, os códigos HTTP ou os glifos dos tipos de letra)
 
