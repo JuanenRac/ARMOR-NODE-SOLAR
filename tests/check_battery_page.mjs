@@ -52,7 +52,7 @@ const sandbox = {
 };
 sandbox.addEventListener = () => {};
 vm.createContext(sandbox);
-vm.runInContext(read("text.js") + "\n" + read("app.js") + "\n" + read("maintenance.js") + "\nthis.T = { S, B, moduleHealth, cellLimits, bankSummary, refreshLive, isStale, contactNote, supplyOf, batterySection, inverterSection, batteryPage, bmRefresh, bmOrder, L, setLang: n => { lang = n; }, say: t };", sandbox);
+vm.runInContext(read("text.js") + "\n" + read("app.js") + "\n" + read("maintenance.js") + "\nthis.T = { S, B, moduleHealth, cellLimits, bankSummary, refreshLive, isStale, contactNote, supplyOf, batterySection, inverterSection, batteryPage, bmRefresh, bmOrder, reboot, brandPicker, loadConfig, save, L, setLang: n => { lang = n; }, say: t };", sandbox);
 const T = sandbox.T;
 const wait = () => new Promise(resolve => setImmediate(resolve));
 
@@ -180,6 +180,56 @@ check("the password is forgotten", T.B.password === "");
 // a viewer sees nothing of it
 T.S.session.role = "viewer";
 check("a viewer gets no form", page().all("input").length === 0 && page().all("button").length === 0);
+
+// only the current changing does not draw the page again: a field keeps its cursor
+T.S.page = "battery";
+T.S.session.role = "admin";
+T.S.status = null;
+await show(base);
+const drawn = T.B.drawn;
+await show({ ...base, facts: { ...base.facts, current_ma: 5000 } });
+check("a change of current alone redraws nothing and is written in its place", T.B.drawn === drawn && T.B.amps.textContent === "5.0 A", T.B.amps && T.B.amps.textContent);
+
+// bad data does not spoil the page
+T.setLang(0);
+T.S.session.role = "admin";
+T.S.page = "battery";
+const live = { port: 2, state: "reporting" };
+const noCells = { device: "meter", kind: "battery", modules: 1, voltage_v: 51, current_a: 1, stack: [] };
+const withCells = { device: "bat", kind: "battery", modules: 1, voltage_v: 52, current_a: 2, cell_min_v: 3.2, cell_max_v: 3.3, temperature_min_c: 20, temperature_max_c: 22, stack: [] };
+const mixed = T.bankSummary([{ port: live, m: withCells }, { port: live, m: noCells }]).textContent;
+check("a battery with no cells leaves no NaN and does not hide the others", !mixed.includes("NaN") && mixed.includes("3.200 – 3.300 V") && mixed.includes("20.0 – 22.0 °C"), mixed);
+const three = T.inverterSection(T.S.ports[0], { device: "t", mode: "line", warnings: [], pv_w: 600, pv_v: 300, pv_a: 1, pv2_w: 200, pv2_v: 200, pv2_a: 1, pv3_w: 300, pv3_v: 150, pv3_a: 2 }).textContent;
+check("the third panel input is shown and is not counted in the first", three.includes(T.say("rd_pv") + " 3") && three.includes("100 W") && three.includes("300 W"), three);
+answer = () => ({ error: "battery_busy" });
+T.S.status = null;
+const plain = sandbox.fetch;
+sandbox.fetch = async () => ({ ok: false, status: 409, json: async () => ({ error: "battery_busy" }) });
+await T.reboot();
+check("a refused restart does not say it is restarting", !T.S.rebooting);
+await T.loadConfig();
+check("a configuration that could not be read is said", T.S.cfgError === "battery_busy");
+sandbox.fetch = plain;
+// what is typed while the node saves is kept
+T.S.cfg = { node_name: "before" };
+sandbox.fetch = async (url, init) => {
+  if (init.method === "PUT") { T.S.cfg.node_name = "typed while saving"; return { ok: true, status: 200, json: async () => ({}) }; }
+  return { ok: true, status: 200, json: async () => ({ config: { node_name: "before" } }) };
+};
+await T.save(false);
+check("a change typed while saving is not thrown away", T.S.cfg.node_name === "typed while saving", JSON.stringify(T.S.cfg));
+sandbox.fetch = plain;
+// another brand: what the picker wrote for the old one goes, what the owner wrote stays
+T.S.cfg = { profile: "direct", ports: [{ kind: "none", dialect: "auto" }] };
+const pick = name => {
+  const select = T.brandPicker(0, () => {}).all("select")[0];
+  const option = select.all("option").find(o => o.textContent.trim().startsWith(name));
+  select.listeners.change({ target: { value: option.value } });
+};
+pick("Dyness B4850 / Turbo Energy (RS485)");
+const dyness = { ...T.S.cfg.ports[0] };
+pick("Pylontech");
+check("the maker, the model and the address of the brand before are taken back", !!dyness.maker && !!dyness.addresses && !T.S.cfg.ports[0].maker && !T.S.cfg.ports[0].model && T.S.cfg.ports[0].addresses !== dyness.addresses, JSON.stringify([dyness, T.S.cfg.ports[0]]));
 
 console.log(`${checks} checks, ${failed} failed`);
 process.exit(failed ? 1 : 0);

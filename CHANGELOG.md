@@ -6,6 +6,22 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- A REVO reply whose one-byte checksum is `(` or CR is read whole, also over USB.
+- Victron chargers count as charging while starting up, auto equalising or under external control.
+- A broken temperature or cell sensor of a Pylontech module is reported as an error, not as normal; the state of charge of a stack is weighted by capacity when every module says its capacity.
+- A Modbus battery keeps the number of each cell when one of them gives no reading.
+- A CAN battery that sends text where others send the cell extremes no longer shows letters as voltages.
+- A Seplos pack at address 0 can be listed with the others.
+- A console answer longer than is kept ends cut short instead of timing out.
+- Setting the battery clock is accepted when the time read back is within 90 seconds; a short service password no longer spoils the check of what was written.
+- The BOOT button is left alone when any function has been given to its pin.
+- The CAN card of the panel gets the transmit record; lost bytes of the hardware serial ports are counted.
+- Two changes of the settings at once keep both; the first set-up saves the network before it creates the administrator.
+- A change of role ends the sessions of that user at once; the equipment export sends the security headers; a serial converter on USB no longer answers a question with an old reply.
+- A final result of a battery operation that found the broker away is sent when it comes back.
+- Panel: no more `NaN` for missing figures, the third solar input is shown, a refused restart and unread settings are said, what is typed while saving is kept, the address filled in for a brand is taken back when the brand changes, and the battery page no longer redraws itself on every change of current.
+- Panel texts: ten multiplexer ports, no firmware update where there is none, and the same form of address in Spanish.
+- The host tests fail when a neighbouring repository or a tool they need is missing and they were told to require it.
 - A battery model whose chip changes with the board revision names no chip while the serial number that holds the revision is unread.
 - The diagnostic package no longer rewrites the names of its fields when a password or user name is an ordinary word, and says how many settings did not fit (`omitted_entries`).
 - The build checks no longer pass without looking: tasks named at start-up, large buffers named by a constant or written as `std::array`, the release file, the build folder of a local image and a broker check with no message.

@@ -77,7 +77,7 @@ int main() {
         case 2: changed.erase(changed.begin() + rng.below(static_cast<std::uint32_t>(changed.size()))); break;
         default: changed = frame_like(rng); break;
       }
-      (void)pr::read_only(changed);
+      (void)pr::read_only(changed);   // a random change may leave another reading, so only its safety is tried here (test_port_probe tries the lock)
       CHECK(!pr::read_only(Bytes()));
 
       Bytes got;

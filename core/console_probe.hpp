@@ -69,7 +69,7 @@ inline bool allowed(std::string_view text, std::string& canonical) {
 class Probe {
  public:
   static constexpr std::uint64_t kTimeoutMs = 8'000;
-  static constexpr std::size_t kMaxAnswer = 12'288;
+  static constexpr std::size_t kMaxAnswer = 12'288, kTail = 64;
 
   bool running() const { return state_ == State::kRunning; }
   const char* state() const { return state_ == State::kIdle ? "idle" : state_ == State::kRunning ? "running" : state_ == State::kDone ? "done" : "error"; }
@@ -84,6 +84,7 @@ class Probe {
     if (!allowed(text, canonical)) { why = "not_allowed"; return false; }
     command_ = canonical;
     text_.clear();
+    tail_.clear();
     error_.clear();
     truncated_ = false;
     pending_ = true;
@@ -108,8 +109,11 @@ class Probe {
     for (std::size_t i = 0; i < length; ++i) {
       if (text_.size() < kMaxAnswer) text_ += static_cast<char>(data[i]);
       else truncated_ = true;
+      // the end of the answer is looked for in what arrives, kept or not: an answer longer than is kept is done, cut short, and not a timeout
+      tail_ += static_cast<char>(data[i]);
+      if (tail_.size() > kTail) tail_.erase(0, tail_.size() - kTail);
     }
-    if (pylontech::console_done(text_)) { state_ = State::kDone; return; }
+    if (pylontech::console_done(text_) || (truncated_ && pylontech::console_done(tail_))) { state_ = State::kDone; return; }
     if (now_ms - started_ms_ > kTimeoutMs) fail("timeout");
   }
 
@@ -122,7 +126,7 @@ class Probe {
   void fail(const char* why) { state_ = State::kError; error_ = why; }
 
   State state_ = State::kIdle;
-  std::string command_, text_, error_;
+  std::string command_, text_, error_, tail_;
   bool pending_ = false, truncated_ = false;
   std::uint64_t started_ms_ = 0;
 };

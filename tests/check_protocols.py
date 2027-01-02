@@ -7,6 +7,7 @@ Skipped when ARMOR-COMMON is not next to this repository, or does not have the c
 Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 """
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -40,6 +41,9 @@ def main() -> int:
         return 1
     shared = ROOT.parent / "ARMOR-COMMON" / "src" / "armor_common" / "solar_protocols.json"
     if not shared.is_file():
+        if os.environ.get("ARMOR_REQUIRE_SIBLINGS", "0") not in ("", "0"):
+            print(f"PROTOCOLS=FAIL ARMOR-COMMON is not at {shared} and ARMOR_REQUIRE_SIBLINGS is set")
+            return 1
         print(f"PROTOCOLS=SKIP {len(table)} protocols; ARMOR-COMMON has no catalogue next to this repository")
         return 0
     catalogue = {p["id"]: (p["port_kind"], p["dialect"], p["baud"], p["message"]) for p in json.loads(shared.read_text(encoding="utf-8"))["protocols"]}

@@ -76,7 +76,7 @@ void setup_reminder_task(void*) {
 }
 
 // Holding the BOOT button for 8 seconds in the first 30 after power-up erases the settings and the users: the node is back in setup.
-// (Skipped when the operator gave GPIO 0 to a serial port.)
+// (Skipped when the settings give GPIO 0 to anything else: a port, the multiplexer board, the LEDs or the CAN link.)
 void boot_button_task(void*) {
   constexpr gpio_num_t kButton = GPIO_NUM_0;
   gpio_config_t io{};
@@ -228,8 +228,7 @@ extern "C" void app_main() {
   if (settings.auto_restart_hours > 0) armor::web::restart_after(static_cast<unsigned>(settings.auto_restart_hours) * 3600u * 1000u);
 
   if (setup) xTaskCreate(setup_reminder_task, "setup-hint", 3072, nullptr, 2, nullptr);
-  bool button_is_a_pin = false;
-  for (const armor::config::PortConfig& port : settings.ports) if (port.enabled && (port.rx == 0 || port.tx == 0 || port.de == 0)) button_is_a_pin = true;
+  const bool button_is_a_pin = armor::config::uses_gpio(settings, 0);
 #if CONFIG_ARMOR_BOOT_FACTORY_RESET
   if (!button_is_a_pin) xTaskCreate(boot_button_task, "boot-button", 3072, nullptr, 2, nullptr);
 #endif

@@ -166,7 +166,8 @@ int main() {
       CHECK(!plan.steps.empty());
       CHECK(static_cast<bool>(plan.verify));
       if (plan.verify) {
-        (void)plan.verify(std::vector<bt::Capture>());
+        const std::string blind = plan.verify(std::vector<bt::Capture>());
+        if (request.op != bt::Op::kExpertCommand) CHECK(!blind.empty());   // with nothing read back, nothing is ever "ok"
         (void)plan.verify(random_captures(rng, plan));
         (void)plan.verify(random_captures(rng, plan));
       }

@@ -58,6 +58,8 @@ class Driver {
   virtual void set_keep_replies(bool) {}
   // A battery on a bus: the addresses to ask and whether it knows only its values and parameters (see PylontechRs485Driver). Ignored by the others.
   virtual void set_bus(const std::vector<int>&, bool) {}
+  // The lowest address a battery of this protocol may be at (1 for most).
+  virtual int lowest_address() const { return 1; }
   // What the equipment answered about itself, for the copy the owner can export.
   const ReplyBook& replies() const { return replies_; }
 

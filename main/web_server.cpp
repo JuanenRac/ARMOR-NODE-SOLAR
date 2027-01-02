@@ -362,13 +362,15 @@ esp_err_t post_setup(httpd_req_t* r) {
   {
     // The plain port and the HTTPS one can both be answering a set-up at the same moment: "there is still no administrator" and "create the first one" are one step, so two cannot be made.
     std::lock_guard<std::mutex> once(g_setup_lock);
-    result = store::users_empty() ? store::user_add(user, password, auth::Role::kAdmin) : auth::Result::kExists;
+    // the settings (the Wi-Fi network among them) are saved first: an administrator on a node whose network was not saved would close the setup with no way in
+    if (!store::users_empty()) result = auth::Result::kExists;
+    else if (!auth::valid_password(password)) result = auth::Result::kWeakPassword;
+    else result = store::save_settings(s) ? store::user_add(user, password, auth::Role::kAdmin) : auth::Result::kStorage;
   }
   if (result == auth::Result::kExists) return send_error(r, 403, "forbidden");
   if (result == auth::Result::kInvalidName) return send_error(r, 422, "invalid_name");
   if (result == auth::Result::kWeakPassword) return send_error(r, 422, "weak_password");
   if (result != auth::Result::kOk) return send_error(r, 500, "storage");
-  store::save_settings(s);
   {
     std::lock_guard<std::mutex> guard(g_lock);
     g_throttle.success(source);
@@ -606,6 +608,7 @@ esp_err_t get_equipment_copy(httpd_req_t* r) {
   Who who;
   if (!require(r, who, true, false)) return ESP_OK;
   const auto settings = settings_copy();
+  security_headers(r);
   httpd_resp_set_type(r, "application/json");
   httpd_resp_set_hdr(r, "Cache-Control", "no-store");
   httpd_resp_set_hdr(r, "Content-Disposition", "attachment; filename=\"armor-equipment-copy.json\"");
@@ -870,6 +873,8 @@ esp_err_t put_user(httpd_req_t* r, const std::string& name) {
   if (!role.empty()) {
     const auth::Result result = store::user_set_role(name, role == "admin" ? auth::Role::kAdmin : auth::Role::kViewer);
     if (result != auth::Result::kOk) return answer_user_result(r, result);
+    std::lock_guard<std::mutex> guard(g_lock);
+    g_sessions.end_user(name);   // at once: a password that cannot be saved below must not leave a session with the old role
   }
   if (!password.empty()) {
     const auth::Result result = store::user_set_password(name, password);

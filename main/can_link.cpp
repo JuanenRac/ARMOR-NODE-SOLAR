@@ -149,7 +149,7 @@ void start(const config::CanBus& settings, const std::string& node_id, manager::
 std::string status_json() {
   std::lock_guard<std::mutex> guard(g_lock);
   const std::string raw = g_battery.raw_json(uptime_ms());
-  return std::string("{\"state\":\"") + g_state + "\",\"reading\":" + (g_reading.empty() ? std::string("null") : g_reading) + "," + raw.substr(1);
+  return std::string("{\"state\":\"") + g_state + "\",\"tx\":" + g_gate.status_json() + ",\"reading\":" + (g_reading.empty() ? std::string("null") : g_reading) + "," + raw.substr(1);
 }
 
 }  // namespace armor::canbus

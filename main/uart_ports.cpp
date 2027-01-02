@@ -74,7 +74,7 @@ class HardwarePort final : public Port {
   }
 
   bool soft() const override { return false; }
-  std::uint32_t overruns() const override { return 0; }
+  std::uint32_t overruns() const override { return overruns_; }
   std::uint32_t framing_errors() const override { return errors_; }
   bool set_format(bool even_parity, bool two_stop_bits) override {
     if (uart_set_parity(uart_, even_parity ? UART_PARITY_EVEN : UART_PARITY_DISABLE) != ESP_OK) return false;
@@ -89,13 +89,16 @@ class HardwarePort final : public Port {
  private:
   void count_errors() {
     uart_event_t event{};
-    while (events_ != nullptr && xQueueReceive(events_, &event, 0) == pdTRUE)
+    while (events_ != nullptr && xQueueReceive(events_, &event, 0) == pdTRUE) {
       if (event.type == UART_FRAME_ERR || event.type == UART_PARITY_ERR) ++errors_;
+      else if (event.type == UART_FIFO_OVF || event.type == UART_BUFFER_FULL) ++overruns_;   // bytes lost because they were read too late
+    }
   }
 
   uart_port_t uart_;
   QueueHandle_t events_ = nullptr;
   std::uint32_t errors_ = 0;
+  std::uint32_t overruns_ = 0;
 };
 
 // ---- emulated ---------------------------------------------------------------------------------------------------------------------------

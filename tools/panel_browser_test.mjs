@@ -28,6 +28,7 @@ let edge;
 const cleanup = () => { for (const p of [mock, fresh, edge]) try { p?.kill(); } catch { /* ignore */ } };
 process.on("exit", cleanup);
 const results = [];
+let failed = false;
 const check = (name, ok, extra = "") => { results.push(ok); console.log(ok ? "PASS" : "FAIL", name, ok ? "" : extra); };
 try {
   await sleep(1500);
@@ -76,7 +77,7 @@ try {
   const cards = await ev("[...document.querySelectorAll('section.card')].map(c => c.querySelector('h2')?.textContent ?? '')");
   const portCards = cards.filter(h => /^Port \d+/.test(h));
   check("ten port cards, in their groups", portCards.length === 10 && portCards[0].includes("Group A · channel 1") && portCards[3].includes("Group A · channel 4") && portCards[4].includes("Group B · channel 1") && portCards[7].includes("Group B · channel 4") && portCards[8].includes("Group C · channel 1") && portCards[9].includes("Group C · channel 2"), JSON.stringify(portCards));
-  check("a port in the mux profile has no pins of its own", !body.includes("RX pin (receives") || true);
+  check("a port in the mux profile has no pins of its own", !body.includes("RX pin (receives"));
   const rxLabels = await ev("[...document.querySelectorAll('section.card')].filter(c => /^Port \d+/.test(c.querySelector('h2')?.textContent ?? '')).filter(c => /RX pin|TX pin|Driver-enable/i.test(c.innerText)).length");
   check("no port card asks for RX, TX or driver-enable pins", rxLabels === 0, String(rxLabels));
   check("the inversion and the rotation settings are there", body.includes("Signals arrive inverted") && body.includes("Modules' cells per cycle"));
@@ -230,4 +231,4 @@ try {
   const real = errors.filter(e => !/favicon|401|403|422/.test(e));
   check("no errors in the browser console", real.length === 0, JSON.stringify(real).slice(0, 400));
   console.log(`${results.filter(Boolean).length}/${results.length} checks passed`);
-} catch (e) { console.log("FAILED", e); } finally { cleanup(); process.exit(0); }
+} catch (e) { console.log("FAILED", e); failed = true; } finally { cleanup(); process.exit(failed || results.some(ok => !ok) ? 1 : 0); }

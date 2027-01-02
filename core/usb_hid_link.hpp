@@ -105,7 +105,8 @@ class Link {
     ++counters.reports_in;
     if (std::all_of(data, data + length, [](std::uint8_t b) { return b == 0; })) return;
     const std::uint8_t* end = std::find(data, data + length, static_cast<std::uint8_t>('\r'));
-    const std::size_t n = end == data + length ? length : static_cast<std::size_t>(end - data) + 1;
+    std::size_t n = end == data + length ? length : static_cast<std::size_t>(end - data) + 1;
+    while (n < length && data[n] == '\r') ++n;   // a REVO checksum may be 0x0D: the CR that follows it is the end of the reply, and the frame reader tells them apart
     in_.append(reinterpret_cast<const char*>(data), n);
     counters.bytes_in += static_cast<std::uint32_t>(n);
     if (in_.size() > kBufferLimit) {

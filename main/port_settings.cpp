@@ -11,6 +11,7 @@ extern "C" {
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 }
+#include "api_shared.hpp"
 #include "battery_maintenance.hpp"
 #include "core/command_sig.hpp"
 #include "core/port_settings.hpp"
@@ -31,6 +32,7 @@ std::string g_order;   // owned by the one short task
 // The reading and the writing to flash are done by a short task of its own, one at a time.
 void work(void*) {
   {
+    std::lock_guard<std::mutex> once(api::settings_lock());
     const std::unique_ptr<config::Settings> s(new (std::nothrow) config::Settings(store::settings()));
     if (s) {
       portsettings::Order order;

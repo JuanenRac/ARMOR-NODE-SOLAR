@@ -101,7 +101,18 @@ inline bool parse_reply_revo(const std::uint8_t* frame, std::size_t length, std:
 class ReplyFramer {
  public:
   bool feed(std::uint8_t byte, std::vector<std::uint8_t>& frame) {
-    if (byte == '(') { buffer_.clear(); buffer_.push_back(byte); return false; }
+    // The REVO checksum may be 0x28, the very byte that opens a frame: when the sum of what has come says so, it is taken as the checksum if a CR follows, and as a new frame otherwise.
+    if (maybe_checksum_ && byte != '\r') { buffer_.assign(1, '('); }
+    maybe_checksum_ = false;
+    if (byte == '(') {
+      if (revo_ && buffer_.size() >= 2 && buffer_.size() < kMaxReply && buffer_.back() != '(') {
+        unsigned sum = 1;
+        for (const std::uint8_t b : buffer_) sum += b;
+        if ((sum & 0xFF) == '(') { buffer_.push_back(byte); maybe_checksum_ = true; return false; }
+      }
+      buffer_.assign(1, byte);
+      return false;
+    }
     if (buffer_.empty()) return false;
     if (buffer_.size() >= kMaxReply) { buffer_.clear(); return false; }
     buffer_.push_back(byte);
@@ -125,6 +136,7 @@ class ReplyFramer {
  private:
   static constexpr std::size_t kMaxReply = 256;
   bool revo_ = false;
+  bool maybe_checksum_ = false;
   std::vector<std::uint8_t> buffer_;
 };
 

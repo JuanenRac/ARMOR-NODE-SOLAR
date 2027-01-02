@@ -83,7 +83,10 @@ class Battery {
       for (int i = 0; i < 8; ++i) pairs_[i] = i < f.length ? f.data[i] : 0;
       pairs_at_ = now_ms + 1;
     } else if (f.id == kExtremes && f.length >= 8) {
-      set_range(u16(6) * 0.001, u16(4) * 0.001, s16(2) * 0.1, s16(0) * 0.1, now_ms);
+      // some equipment puts the name of its BMS as text in this identifier: letters are not voltages
+      bool text = true;
+      for (int i = 0; i < 8; ++i) if (f.data[i] < 0x20 || f.data[i] > 0x7E) text = false;
+      if (!text && u16(6) >= 500 && u16(4) <= 5000) set_range(u16(6) * 0.001, u16(4) * 0.001, s16(2) * 0.1, s16(0) * 0.1, now_ms);
     } else if (f.id == kCellRange && f.length >= 8) {
       set_range(u16(0) * 0.001, u16(2) * 0.001, u16(4) - 273.15, u16(6) - 273.15, now_ms);
     } else if (f.id == kExtremeModules && f.length >= 4) {

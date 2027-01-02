@@ -941,8 +941,8 @@ static void test_pylontech_real_console_answers() {
   std::vector<double> cells;
   double remaining = -1;
   int balancing = -1;
-  CHECK(pylontech::parse_bat(kRealBat, cells, &remaining, &balancing) == 15 || pylontech::parse_bat(kRealBat, cells, &remaining, &balancing) == 14);
-  CHECK(cells.size() >= 14 && cells.size() <= 15);
+  CHECK(pylontech::parse_bat(kRealBat, cells, &remaining, &balancing) == 15);
+  CHECK(cells.size() == 15);
   const double last = cells.back();
   CHECK(last > 3.30 && last < 3.31);
   CHECK(remaining > 33.4 && remaining < 33.5);   // 33424 mAH

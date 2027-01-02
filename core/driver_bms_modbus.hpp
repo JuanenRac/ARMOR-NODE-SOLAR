@@ -101,7 +101,8 @@ class BmsModbusDriver final : public Driver {
   }
 
   void add_cell(std::uint16_t millivolts) {
-    if (millivolts > 0 && millivolts < 10000 && module_.cells_v.size() < 32) module_.cells_v.push_back(millivolts * 0.001);
+    // a place is kept for a register with no reading, so that the cells after it keep their numbers (the ones at the end are dropped in finish)
+    if (module_.cells_v.size() < 32) module_.cells_v.push_back(millivolts < 10000 ? millivolts * 0.001 : 0.0);
   }
   void add_temperature(double celsius) {
     if (celsius > -50 && celsius < 200) module_.temperatures_c.push_back(celsius);
@@ -169,6 +170,9 @@ class BmsModbusDriver final : public Driver {
 
   Rx finish() {
     module_.has_temperature = !module_.temperatures_c.empty();
+    while (!module_.cells_v.empty() && module_.cells_v.back() <= 0) module_.cells_v.pop_back();   // registers past the pack's last cell
+    module_.cells_unread.clear();
+    for (std::size_t i = 0; i < module_.cells_v.size(); ++i) if (module_.cells_v[i] <= 0) module_.cells_unread.push_back(static_cast<int>(i));
     module_.cell_count = module_.cells_v.empty() ? -1 : static_cast<int>(module_.cells_v.size());
     module_.manufacturer = map_ == BmsMap::kPace ? "PACE" : map_ == BmsMap::kDaly ? "Daly" : map_ == BmsMap::kJk ? "JK" : "Seplos";
     module_.manufacturer_deduced = true;

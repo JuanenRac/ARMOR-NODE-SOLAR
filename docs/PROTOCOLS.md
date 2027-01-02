@@ -226,7 +226,7 @@ read and configure it); the node uses the cable, which is the more stable of the
 ## Growatt and Seplos
 
 - **Growatt** (`modbus`, variant `growatt`): function 04 only, the first group of input registers of the maker's "Inverter Modbus RTU Protocol II" V1.39. That revision lists the group for TL3-X (MAX, MID, MAC), MAX 1500V, MAX-X LV, MIX, SPH and WIT TL3. TL-X / TL-XH (MIN) keep theirs from register 3000, SPA from 1000, and the SPF off-grid family is not in the document: none of them is read. State, both panel inputs, output power, grid voltage and frequency, PV energy in all and temperature; no fault list.
-- **Seplos** (protocol 2.0): the telemetry (`0x42`, in the layout of the Apache-2.0 project syssi/esphome-seplos-bms) and the alarms (`0x44`, from the maker's document) of the pack at address 0, or of the packs at the addresses of the port (1 to 15). The alarms are told by name, with the switches and the balancing cells.
+- **Seplos** (protocol 2.0): the telemetry (`0x42`, in the layout of the Apache-2.0 project syssi/esphome-seplos-bms) and the alarms (`0x44`, from the maker's document) of the pack at address 0, or of the packs at the addresses of the port (0 to 15). The alarms are told by name, with the switches and the balancing cells.
 
 ## PACE, the Pylontech system commands and what else the batteries say
 

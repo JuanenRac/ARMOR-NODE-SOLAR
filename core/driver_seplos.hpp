@@ -20,9 +20,11 @@ class SeplosDriver final : public Driver {
 
   bool inverter() const override { return false; }
 
+  int lowest_address() const override { return 0; }   // a pack may be at address 0
+
   void set_bus(const std::vector<int>& addresses, bool) override {
     addresses_.clear();
-    for (const int a : addresses) if (a >= 1 && a <= 15 && addresses_.size() < kMostPacks) addresses_.push_back(static_cast<unsigned>(a));
+    for (const int a : addresses) if (a >= 0 && a <= 15 && addresses_.size() < kMostPacks) addresses_.push_back(static_cast<unsigned>(a));
     if (addresses_.empty()) addresses_.push_back(kAddress);
   }
 

@@ -181,6 +181,9 @@ struct PanelState {
   bp::Campaign campaign;
 };
 std::mutex g_panel_lock;
+// The last final result of each port that could not be told to the server because the broker was away: it is sent when the broker is back (the server waits for it).
+std::mutex g_unsent_lock;
+std::string g_unsent[bat::Guard::kPorts];
 std::unique_ptr<PanelState> g_panel;   // made only when the panel is first used with the writes on, in the external memory
 
 // Call with g_panel_lock held.
@@ -236,9 +239,28 @@ void record(const Reply& r) {
   else if (r.ctx.panel && r.stage == "rejected") note(user, r.ctx.port, "refused", r.ctx.op, r.code.empty() ? r.refusal : r.code, serial);
 }
 
+std::string result_topic() { return "armor/solar/" + g_node + "/maintenance/result"; }
+
+void publish_unsent() {
+  std::lock_guard<std::mutex> guard(g_unsent_lock);
+  for (std::string& reply : g_unsent) {
+    if (reply.empty() || !mqtt_link::connected()) continue;
+    mqtt_link::publish(result_topic(), reply);
+    reply.clear();
+  }
+}
+
 void say(const Reply& r) {
   record(r);
-  if (!r.ctx.panel) { mqtt_link::publish("armor/solar/" + g_node + "/maintenance/result", reply_json(r, true)); return; }
+  if (!r.ctx.panel) {
+    const std::string reply = reply_json(r, true);
+    if (r.stage == "final" && r.ctx.port >= 1 && r.ctx.port <= bat::Guard::kPorts) {
+      std::lock_guard<std::mutex> guard(g_unsent_lock);
+      g_unsent[r.ctx.port - 1] = mqtt_link::connected() ? std::string() : reply;
+    }
+    mqtt_link::publish(result_topic(), reply);
+    return;
+  }
   std::lock_guard<std::mutex> guard(g_panel_lock);
   if (!g_panel || r.ctx.port < 1 || r.ctx.port > bat::Guard::kPorts) return;
   PanelPort& kept = g_panel->ports[r.ctx.port - 1];
@@ -592,7 +614,7 @@ bool under_way(const std::string& stage) { return stage == "arming" || stage == 
 // An arm that waited too long is over. Call with g_panel_lock held.
 void lapse(PanelState& state, int port) {
   PanelPort& kept = state.ports[port - 1];
-  if (kept.stage != "armed" || uptime_ms() - kept.armed_ms <= bat::Guard::kArmWindowMs) return;
+  if (!bp::arm_lapsed(kept.stage, kept.armed_ms, uptime_ms(), bat::Guard::kArmWindowMs)) return;
   kept.stage = "expired";
   kept.token.clear();
   if (kept.campaign && state.campaign.port == port) { state.campaign.lapsed("expired"); keep_campaign(); }
@@ -655,9 +677,10 @@ std::string execute_from_panel(const std::string& user, const std::string& sessi
     PanelState& state = panel_data();
     lapse(state, port);
     PanelPort& kept = state.ports[port - 1];
-    if (kept.stage == "expired") return bat::refusal::kExpired;
     // only the session that armed may execute: the token never left the node
-    if (kept.stage != "armed" || kept.token.empty() || kept.session != session || !bat::op_from_name(kept.op, op)) return bat::refusal::kNotArmed;
+    const std::string refused = bp::execute_refusal(kept.stage, !kept.token.empty(), kept.session, session);
+    if (!refused.empty()) return refused;
+    if (!bat::op_from_name(kept.op, op)) return bat::refusal::kNotArmed;
     if (!state.orders.allow(uptime_ms())) return "too_many_orders";
     if (kept.campaign) {
       const std::string why = state.campaign.can_execute(serial);
@@ -684,7 +707,8 @@ std::string cancel_from_panel(const std::string& user, int port) {
     stage = g_panel->ports[port - 1].stage;
     op = g_panel->ports[port - 1].op;
   }
-  if (stage == "armed") {
+  const bp::Cancel what = bp::cancel_action(stage);
+  if (what == bp::Cancel::kWithdraw) {
     { std::lock_guard<std::mutex> guard(g_lock); g_guard.forget(port); }
     {
       std::lock_guard<std::mutex> guard(g_panel_lock);
@@ -696,7 +720,7 @@ std::string cancel_from_panel(const std::string& user, int port) {
     note(user, port, "withdrawn", op, "", "");
     return "";
   }
-  if (stage == "starting" || stage == "started" || stage == "running") {
+  if (what == bp::Cancel::kStopRun) {
     if (!manager::cancel_battery_job(static_cast<std::size_t>(port - 1))) return bat::refusal::kNotCancellable;
     note(user, port, "withdrawn", op, "cancel_requested", "");
     return "";
@@ -779,7 +803,7 @@ void start(const config::Settings& settings) {
     g_ready = xSemaphoreCreateBinary();
     if (g_ready == nullptr || xTaskCreate(worker, "battery-ops", 12288, nullptr, 4, nullptr) != pdPASS) { ESP_LOGE(kTag, "the battery maintenance task could not be started: it stays off"); g_ready = nullptr; g_enabled = false; }
   }
-  mqtt_link::subscribe("armor/solar/" + g_node + "/maintenance/command", on_message);
+  mqtt_link::subscribe("armor/solar/" + g_node + "/maintenance/command", on_message, publish_unsent);
   ESP_LOGI(kTag, "battery maintenance %s", g_enabled ? "is ON" : "is off");
 }
 

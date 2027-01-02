@@ -155,9 +155,9 @@ class VedirectDriver final : public Driver {
       s.has_pv_w = true;
       s.pv_a = s.pv_v > 1 ? s.pv_w / s.pv_v : 0;
       s.pv_a_calculated = true;
-      // charger state: 2 fault, 3 bulk, 4 absorption, 5 float, 7 equalise
+      // charger state: 2 fault, 3 bulk, 4 absorption, 5 float, 7 equalise, 245 starting up, 247 auto equalise, 252 external control
       const long cs = fields_.cs ? fields_.cs_value : -1;
-      s.scc_charging = cs == 3 || cs == 4 || cs == 5 || cs == 7;
+      s.scc_charging = cs == 3 || cs == 4 || cs == 5 || cs == 7 || cs == 245 || cs == 247 || cs == 252;   // also starting up, auto equalise and external control
       s.charging = s.scc_charging;
       out_.mode = cs == 2 ? 'F' : cs == 0 ? 'S' : 0;
       out_.warnings.clear();

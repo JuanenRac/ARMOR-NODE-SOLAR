@@ -208,7 +208,20 @@ static void test_campaign_kept() {
   CHECK(!again.from_json("{\"state\":\"nonsense\"}") && again.state.empty());
 }
 
+// An armed order lapses, only its own session executes it, and cancel withdraws it or stops the run.
+static void test_orders_of_the_panel() {
+  CHECK(!bp::arm_lapsed("armed", 1000, 61000, 60000) && bp::arm_lapsed("armed", 1000, 61001, 60000) && !bp::arm_lapsed("running", 0, 999999, 60000));
+  CHECK(bp::execute_refusal("armed", true, "one", "one").empty());
+  CHECK(bp::execute_refusal("armed", true, "one", "two") == bat::refusal::kNotArmed);
+  CHECK(bp::execute_refusal("armed", false, "one", "one") == bat::refusal::kNotArmed);
+  CHECK(bp::execute_refusal("starting", true, "one", "one") == bat::refusal::kNotArmed);
+  CHECK(bp::execute_refusal("expired", false, "one", "one") == bat::refusal::kExpired);
+  CHECK(bp::cancel_action("armed") == bp::Cancel::kWithdraw && bp::cancel_action("running") == bp::Cancel::kStopRun && bp::cancel_action("started") == bp::Cancel::kStopRun && bp::cancel_action("starting") == bp::Cancel::kStopRun);
+  CHECK(bp::cancel_action("final") == bp::Cancel::kNothing && bp::cancel_action("arming") == bp::Cancel::kNothing && bp::cancel_action("") == bp::Cancel::kNothing);
+}
+
 int main() {
+  test_orders_of_the_panel();
   test_gate();
   test_image();
   test_audit();

@@ -387,7 +387,10 @@ class UsbPort : public ports::Port {
   bool write(const std::uint8_t* data, std::size_t length) override {
     std::lock_guard<std::mutex> sending(g_send_lock);
     close_pending();
-    if (g_serial != nullptr) return g_serial->tx_blocking(const_cast<std::uint8_t*>(data), length, 1000) == ESP_OK;   // a serial converter: the bytes go as they are
+    if (g_serial != nullptr) {
+      { std::lock_guard<std::mutex> guard(g_serial_lock); g_serial_fifo.clear(); }   // a late answer to an earlier question is not the answer to this one
+      return g_serial->tx_blocking(const_cast<std::uint8_t*>(data), length, 1000) == ESP_OK;   // a serial converter: the bytes go as they are
+    }
     hid_host_device_handle_t device = nullptr;
     usbhid::Link cut;   // the reports are made outside the lock: a SET_REPORT waits for the device, and the input reports need the lock meanwhile
     {
